@@ -55,6 +55,10 @@ object FynxBackendClient {
         return httpError?.status == 403 || httpError?.status == 404
     }
 
+    internal fun isNeonTestingBackendUrl(value: String): Boolean =
+        runCatching { URL(value.trim()).host.equals("br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech", ignoreCase = true) }
+            .getOrDefault(false)
+
     fun availability(context: Context): FynxBackendAvailability = if (baseUrl(context).isBlank()) FynxBackendAvailability.DISABLED else FynxBackendAvailability.CONFIGURED
     fun baseUrl(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -100,7 +104,7 @@ object FynxBackendClient {
         // Release builds never fall back to the testing API. A custom HTTPS endpoint
         // may be explicitly configured, but the known Neon test endpoint is rejected.
         val configuredProductionUrl = normalized ?: com.fynx.app.BuildConfig.FYNX_PRODUCTION_BASE_URL.trimEnd('/')
-        return configuredProductionUrl.takeUnless { it == DEBUG_TEST_BASE_URL }.orEmpty()
+        return configuredProductionUrl.takeUnless(::isNeonTestingBackendUrl).orEmpty()
     }
     fun configureBaseUrl(context: Context, value: String) { val normalized = value.trim().trimEnd('/'); require(normalized.isBlank() || normalized.startsWith("https://")) { "FYNX backend must use HTTPS." }; context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_BASE_URL, normalized).putBoolean(KEY_BASE_URL_EXPLICIT, true).apply() }
     fun saveAccessToken(context: Context, token: String?) { if (token.isNullOrBlank()) { FynxAuthStore.clear(context); return }; FynxSecureTokenStore.save(context, token) }
