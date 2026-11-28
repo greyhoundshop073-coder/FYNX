@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,6 +41,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The launch screen is black and is shown before FynxTheme enters composition.
+        // Force light system-bar icons for this splash-only window state; FynxTheme
+        // replaces both flags with the user's effective Light/Dark appearance afterward.
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         updateDeepLink(intent?.data?.toString())
         FynxNotificationFoundation.createChannels(this)
         registerNotificationTokenIfSignedIn()
