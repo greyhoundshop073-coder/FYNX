@@ -26,6 +26,12 @@ Configure these variable names on the existing backend service:
 
 The adapter also accepts Neon's standard environment names `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as alternatives for endpoint, region and credentials. Keep `FYNX_NEON_STORAGE_BUCKET` explicit.
 
+## Android endpoint separation
+
+The Android debug build uses the populated `fynx-testing` Neon Function endpoint. It is not a production endpoint. The release build reads its API URL from `FYNX_PRODUCTION_BACKEND_URL` (or Gradle property `fynxProductionBackendUrl`), and the value must be HTTPS. The known `fynx-testing` endpoint is explicitly rejected as a production value.
+
+If no approved production endpoint is configured, a release build reports the backend as unconfigured and does not silently fall back to the testing API. CI must not define `FYNX_PRODUCTION_BASE_URL` as the testing endpoint. Before a production release can be enabled, provision and verify the production API function and private `fynx-media` bucket on the intended production branch, then configure the exact verified endpoint in the protected release build environment. Do not guess the URL or copy testing credentials.
+
 ## Upload and finalization
 
 1. The signed-in Android client calls `POST /api/media/upload-intent` with MIME type and exact byte size. The backend checks the account, supported image/video/audio MIME type and 1–12 MiB size limit.

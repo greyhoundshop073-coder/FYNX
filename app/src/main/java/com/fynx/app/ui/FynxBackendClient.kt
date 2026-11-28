@@ -29,7 +29,6 @@ object FynxBackendClient {
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_BASE_URL_EXPLICIT = "base_url_explicit"
     private const val LEGACY_ACCESS_TOKEN = "access_token"
-    private const val PRODUCTION_BASE_URL = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech"
     private const val DEBUG_TEST_BASE_URL = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech"
     private const val MAX_IDEMPOTENT_RETRIES = 2
     private const val RETRY_DELAY_MS = 750L
@@ -74,7 +73,7 @@ object FynxBackendClient {
             // Persist the replacement URL, not just return it for this request.
             // Otherwise each app start can rediscover the retired host, and callers
             // inspecting preferences still see no migrated endpoint.
-            val replacementUrl = if (isDebuggable) DEBUG_TEST_BASE_URL else PRODUCTION_BASE_URL
+            val replacementUrl = if (isDebuggable) DEBUG_TEST_BASE_URL else com.fynx.app.BuildConfig.FYNX_PRODUCTION_BASE_URL
             prefs.edit()
                 .putString(KEY_BASE_URL, replacementUrl)
                 .putBoolean(KEY_BASE_URL_EXPLICIT, false)
@@ -87,7 +86,6 @@ object FynxBackendClient {
             val explicitlyConfigured = prefs.getBoolean(KEY_BASE_URL_EXPLICIT, false)
             val safeExplicitOverride = explicitlyConfigured &&
                 normalized != null &&
-                normalized != PRODUCTION_BASE_URL &&
                 normalized != DEBUG_TEST_BASE_URL
             if (safeExplicitOverride) return checkNotNull(normalized)
             if (normalized != DEBUG_TEST_BASE_URL || !explicitlyConfigured) {
@@ -99,7 +97,10 @@ object FynxBackendClient {
             return DEBUG_TEST_BASE_URL
         }
 
-        return normalized ?: PRODUCTION_BASE_URL
+        // Release builds never fall back to the testing API. A custom HTTPS endpoint
+        // may be explicitly configured, but the known Neon test endpoint is rejected.
+        val configuredProductionUrl = normalized ?: com.fynx.app.BuildConfig.FYNX_PRODUCTION_BASE_URL.trimEnd('/')
+        return configuredProductionUrl.takeUnless { it == DEBUG_TEST_BASE_URL }.orEmpty()
     }
     fun configureBaseUrl(context: Context, value: String) { val normalized = value.trim().trimEnd('/'); require(normalized.isBlank() || normalized.startsWith("https://")) { "FYNX backend must use HTTPS." }; context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_BASE_URL, normalized).putBoolean(KEY_BASE_URL_EXPLICIT, true).apply() }
     fun saveAccessToken(context: Context, token: String?) { if (token.isNullOrBlank()) { FynxAuthStore.clear(context); return }; FynxSecureTokenStore.save(context, token) }
