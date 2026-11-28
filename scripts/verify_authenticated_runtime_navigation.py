@@ -559,6 +559,93 @@ def tap_control(xml_text:str, labels:list[str], name:str, expected_labels:list[s
     return next_xml
 
 
+def read_saved_fynx_appearance() -> str:
+    """Read the user's FYNX Appearance value from the disposable emulator's private preferences."""
+    result = run("adb", "shell", "run-as", PACKAGE, "cat", "shared_prefs/fynx_preferences.xml")
+    if result.returncode != 0:
+        return "System"
+    try:
+        root = ET.fromstring(result.stdout or "")
+        for item in root.findall("string"):
+            if item.attrib.get("name") == "appearance":
+                return (item.text or "System").strip() or "System"
+    except ET.ParseError:
+        pass
+    return "System"
+
+
+def tap_theme_choice_and_capture(xml_text: str, label: str, name: str) -> str:
+    """Select one real Appearance card and capture the resulting app/system-bar state."""
+    control = find_control(xml_text, [label])
+    if not control:
+        FAILURES.append(name + ": Appearance option not found: " + label)
+        return ""
+    _, x, y = control
+    run("adb", "shell", "input", "tap", str(x), str(y))
+    time.sleep(1.2)
+    latest = dump_ui(name + ".xml")
+    if not latest:
+        FAILURES.append(name + ": UI hierarchy unavailable after choosing " + label)
+        return ""
+    (ROOT / (name + ".xml")).write_text(latest + "\\n", encoding="utf-8")
+    screenshot(name + ".png")
+    return latest
+
+
+def capture_cross_theme_system_bar_states(appearance_xml: str) -> str:
+    """
+    Exercise the mismatch that motivated the fix:
+    FYNX Light on Android Dark, and FYNX AMOLED on Android Light.
+    Capture real installed-app screenshots/UI hierarchies, then restore the prior setting.
+    """
+    original_appearance = read_saved_fynx_appearance()
+    latest = appearance_xml
+    original_label = {
+        "System": "System Default",
+        "Light": "Light",
+        "Dark": "AMOLED",
+        "Charcoal Black": "AMOLED",
+        "Black AMOLED": "AMOLED",
+    }.get(original_appearance, "System Default")
+
+    try:
+        dark_system = run("adb", "shell", "cmd", "uimode", "night", "yes", timeout=15)
+        if dark_system.returncode != 0:
+            FAILURES.append("Cross-theme status-bar test could not set Android system theme to Dark")
+            return latest
+        time.sleep(1.0)
+        light_app_xml = tap_theme_choice_and_capture(
+            latest, "Light", "statusbar-system-dark-fynx-light"
+        )
+        if light_app_xml:
+            latest = light_app_xml
+            report.append("- Captured real FYNX Light / Android system Dark status-bar screenshot and UI hierarchy.")
+
+        light_system = run("adb", "shell", "cmd", "uimode", "night", "no", timeout=15)
+        if light_system.returncode != 0:
+            FAILURES.append("Cross-theme status-bar test could not set Android system theme to Light")
+            return latest
+        time.sleep(1.0)
+        dark_app_xml = tap_theme_choice_and_capture(
+            latest, "AMOLED", "statusbar-system-light-fynx-amoled"
+        )
+        if dark_app_xml:
+            latest = dark_app_xml
+            report.append("- Captured real FYNX AMOLED / Android system Light status-bar screenshot and UI hierarchy.")
+    finally:
+        # The remaining authenticated Home/Marketplace checks expect Android Light mode.
+        run("adb", "shell", "cmd", "uimode", "night", "no", timeout=15)
+        time.sleep(0.8)
+        restored = tap_theme_choice_and_capture(
+            latest, original_label, "statusbar-original-fynx-appearance-restored"
+        )
+        if restored:
+            latest = restored
+        report.append("- Restored the disposable emulator's original FYNX Appearance preference and Android Light system mode.")
+
+    return latest
+
+
 def wait_for_controls(xml_text: str, labels: list[str], name: str, *, timeout: float = 12.0) -> str:
     """Wait for all visible accessibility controls, not merely the first page marker."""
     current = xml_text or dump_ui(name)
@@ -7090,6 +7177,17 @@ if not FAILURES:
             settings_xml=tap_control(profile_xml,["Settings"],"settings-home",["Search settings","Account & Profile","Notifications"])
             if settings_xml:
                 report.append("- PASS actual Settings home screenshot/UI hierarchy captured from the running APK")
+                appearance_xml = tap_control(
+                    settings_xml,
+                    ["Appearance"],
+                    "settings-appearance",
+                    ["System Default", "Light", "AMOLED"]
+                )
+                if appearance_xml:
+                    report.append("- PASS Settings -> Appearance opened with System, Light and AMOLED choices")
+                    appearance_xml = capture_cross_theme_system_bar_states(appearance_xml)
+                else:
+                    FAILURES.append("Settings -> Appearance did not open for cross-theme status-bar verification")
             else:
                 FAILURES.append("profile -> Settings home did not open")
         else:
