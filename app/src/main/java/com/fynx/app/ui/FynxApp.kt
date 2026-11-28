@@ -905,7 +905,7 @@ fun FynxApp(deepLinkDestination: FynxDeepLinkDestination? = null, deepLinkReques
                 FynxAuthStore.clear(context)
                 authSession = AuthSession()
                 clearSessionScopedState()
-            }, onAppearanceChanged = { appearance = it; FynxPreferencesStore.saveAppearance(context, it) }, onAccentChanged = { accent = it }, onOpenPrivacy = { openProfileSettings = false; selected = "Privacy" }, onOpenNotifications = { openProfileSettings = false; notificationPreferencesOnly = true; selected = "Notifications" }, onOpenMarketplaceListing = { listingId -> marketplaceListingId = listingId; selected = "Marketplace" }, onUsernameUpdated = { nextUsername ->
+            }, onAppearanceChanged = { appearance = it; FynxPreferencesStore.saveAppearance(context, it) }, onAccentChanged = { accent = it }, onOpenPrivacy = { openProfileSettings = true; selected = "Privacy" }, onOpenNotifications = { openProfileSettings = true; notificationPreferencesOnly = true; selected = "Notifications" }, onOpenMarketplaceListing = { listingId -> marketplaceListingId = listingId; selected = "Marketplace" }, onUsernameUpdated = { nextUsername ->
                 if (nextUsername.isNotBlank() && !nextUsername.equals(authSession.username, ignoreCase = true)) {
                     FynxAuthStore.save(context, nextUsername)
                     authSession = authSession.copy(username = nextUsername)
