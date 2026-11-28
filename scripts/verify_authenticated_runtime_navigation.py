@@ -206,7 +206,7 @@ DIAGNOSTIC_MARKERS = (
     "Chat settings", "Chat Settings", "Message composer",
     "Chat message composer area", "No messages here yet", "Recent updates",
     "FYNX Features", "Search FYNX tools", "FYNX Wallet", "Understand your money", "Balance details", "Reserved", "Withdrawal pending", "Marketplace", "Search products, sellers or categories", "Cart", "Sell something", "Switch front/back camera", "Recording",
-    "Video preview", "Play video full screen", "Pause full-screen video", "Play full-screen video", "Unmute full-screen video", "Mute full-screen video", "Close media viewer", "Open Discovery video", "Like video", "Unlike video", "Open comments", "Share video", "Unmute Discovery video", "Mute Discovery video", "Pause Discovery video", "Play Discovery video", "Close Discovery",
+    "Video preview", "Play video full screen", "Pause full-screen video", "Play full-screen video", "Unmute full-screen video", "Mute full-screen video", "Back", "Open Discovery video", "Like video", "Unlike video", "Open comments", "Share video", "Unmute Discovery video", "Mute Discovery video", "Pause Discovery video", "Play Discovery video", "Back",
     "Welcome back", "Sign In", "Signing in", "Create a new account", "Username", "Password",
     "Your communities in one place", "Open create group dialog", "Create group dialog", "New group", "No groups yet",
     "Group name", "Description"
@@ -727,7 +727,7 @@ def _home_header_is_restored(xml_text: str) -> bool:
 def restore_home_header(current_xml: str, prefix: str, attempts: int = 6) -> tuple[str, bool]:
     """Restore the real Home header without dragging across a tappable video surface."""
     latest = current_xml
-    if find_control(latest, ["Close viewer"]):
+    if find_control(latest, ["Back"]):
         latest = _dismiss_home_media_viewer(latest, prefix + "-dismiss-viewer") or ""
         if not latest:
             FAILURES.append(prefix + ": could not close the Home media viewer safely")
@@ -752,7 +752,7 @@ def restore_home_header(current_xml: str, prefix: str, attempts: int = 6) -> tup
         run("adb", "shell", "input", "swipe", str(x), str(start_y), str(x), str(end_y), "600")
         time.sleep(0.8)
         candidate = dump_ui(f"{prefix}-scroll-top-{attempt}.xml") or latest
-        if find_control(candidate, ["Close viewer"]):
+        if find_control(candidate, ["Back"]):
             candidate = _dismiss_home_media_viewer(candidate, prefix + "-dismiss-viewer-" + str(attempt)) or candidate
         latest = candidate
         if _home_header_is_restored(latest):
@@ -4337,8 +4337,8 @@ def is_home_feed_runtime_surface(xml_text: str) -> bool:
         return False
     # These markers identify a different modal/viewer route rather than the feed.
     if any(find_control(xml_text, [label]) for label in (
-        "Write a comment", "Close comments", "Close media viewer",
-        "Close viewer",
+        "Write a comment", "Back", "Back",
+        "Back",
     )):
         return False
     # Home intentionally hides its floating navigation after a meaningful scroll.
@@ -4353,7 +4353,7 @@ def is_home_feed_runtime_surface(xml_text: str) -> bool:
 def restore_home_after_comment_probe_failure(name: str, fallback: str = "") -> str:
     """Dismiss the Comments sheet explicitly, then verify that Home is restored."""
     latest = fallback
-    close_target = find_control(latest, ["Close comments"]) if latest else None
+    close_target = find_control(latest, ["Back"]) if latest else None
     if close_target:
         _, close_x, close_y = close_target
         run("adb", "shell", "input", "tap", str(close_x), str(close_y))
@@ -4371,7 +4371,7 @@ def restore_home_after_comment_probe_failure(name: str, fallback: str = "") -> s
             # A semantics-only close target can be present but not receive the
             # first tap while the sheet animation settles. Retry once, then Back.
             if attempt == 5:
-                target = find_control(candidate, ["Close comments"])
+                target = find_control(candidate, ["Back"])
                 if target:
                     _, close_x, close_y = target
                     run("adb", "shell", "input", "tap", str(close_x), str(close_y))
@@ -4691,7 +4691,7 @@ def scroll_home_action_row_into_safe_viewport(xml_text: str, name: str, action_f
 
 def _dismiss_home_media_viewer(xml_text: str, prefix: str, timeout: float = 12.0) -> str:
     """Use the viewer's own Close action and wait for the real Home destination."""
-    close_control = find_control(xml_text, ["Close viewer"])
+    close_control = find_control(xml_text, ["Back"])
     if not close_control:
         return ""
     _, x, y = close_control
@@ -4701,7 +4701,7 @@ def _dismiss_home_media_viewer(xml_text: str, prefix: str, timeout: float = 12.0
     while time.monotonic() < deadline:
         time.sleep(0.4)
         latest = dump_ui(prefix + "-return-home.xml")
-        if latest and is_home_feed_runtime_surface(latest) and not find_control(latest, ["Close viewer"]):
+        if latest and is_home_feed_runtime_surface(latest) and not find_control(latest, ["Back"]):
             screenshot(prefix + "-returned-home.png")
             return latest
     screenshot(prefix + "-return-home-failed.png")
@@ -4735,7 +4735,7 @@ def scroll_home_feed_page(index: int, home_xml: str) -> str:
                 continue
             current = candidate
             continue
-        if candidate and find_control(candidate, ["Close viewer"]):
+        if candidate and find_control(candidate, ["Back"]):
             restored = _dismiss_home_media_viewer(candidate, f"authenticated-home-feed-scan-page-{index}")
             if restored:
                 current = restored
@@ -5004,7 +5004,7 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                     current,
                     ["Play video full screen", "Video preview"],
                     "authenticated-home-fullscreen-video-open",
-                    ["Unmute full-screen video", "Mute full-screen video", "Pause full-screen video", "Play full-screen video", "Close media viewer"]
+                    ["Unmute full-screen video", "Mute full-screen video", "Pause full-screen video", "Play full-screen video", "Back"]
                 )
                 if fullscreen_xml:
                     # Opening the media viewer intentionally leaves playback paused.
@@ -5061,8 +5061,8 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                         missing_fullscreen_actions.append("Elapsed / total playback time")
                     if not find_control(fullscreen_xml, ["Video playback progress"]):
                         missing_fullscreen_actions.append("Playback progress track")
-                    if not find_control(fullscreen_xml, ["Close media viewer"]):
-                        missing_fullscreen_actions.append("Close viewer")
+                    if not find_control(fullscreen_xml, ["Back"]):
+                        missing_fullscreen_actions.append("Back")
                     if missing_fullscreen_actions:
                         FAILURES.append("Full-screen Home video is missing controls: " + ", ".join(missing_fullscreen_actions))
                         screenshot("authenticated-home-fullscreen-video-actions-missing.png")
@@ -5072,14 +5072,14 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                         (ROOT / "authenticated-home-fullscreen-video.xml").write_text(fullscreen_xml + chr(10), encoding="utf-8")
                         restored_xml = tap_control(
                             fullscreen_xml,
-                            ["Close media viewer"],
+                            ["Back"],
                             "authenticated-home-fullscreen-video-close",
                             ["FYNX Visual Fixture", "Video preview"]
                         )
                         if (
                             restored_xml
                             and is_home_feed_runtime_surface(restored_xml)
-                            and not find_control(restored_xml, ["Close media viewer"])
+                            and not find_control(restored_xml, ["Back"])
                             and find_control(restored_xml, ["Video duration"])
                         ):
                             current = restored_xml
@@ -5190,7 +5190,7 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                     )
                 # Prefer the visible in-app close affordance so this journey proves
                 # the button itself works; Android Back remains a bounded recovery path.
-                close_control = find_control(viewer_xml, ["Close Discovery"])
+                close_control = find_control(viewer_xml, ["Back"])
                 if close_control:
                     _, close_x, close_y = close_control
                     run("adb", "shell", "input", "tap", str(close_x), str(close_y))
@@ -5220,13 +5220,13 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                     return dump_ui("authenticated-discovery-return-home-timeout.xml") or viewer_xml
                 current = discovery_home
             elif latest_viewer_probe and (
-                find_control(latest_viewer_probe, ["Close Discovery"])
+                find_control(latest_viewer_probe, ["Back"])
                 or any(node.attrib.get("class") == "android.widget.VideoView" for node in nodes(latest_viewer_probe))
             ):
                 # Even a viewer that fails readiness must be dismissed. Leaving
                 # it open hides the Home navigation and corrupts every later
                 # cross-destination check in this runtime journey.
-                close_control = find_control(latest_viewer_probe, ["Close Discovery"])
+                close_control = find_control(latest_viewer_probe, ["Back"])
                 if close_control:
                     _, close_x, close_y = close_control
                     run("adb", "shell", "input", "tap", str(close_x), str(close_y))
