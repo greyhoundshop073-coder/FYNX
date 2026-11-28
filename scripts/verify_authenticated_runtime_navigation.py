@@ -587,7 +587,7 @@ def tap_theme_choice_and_capture(xml_text: str, label: str, name: str) -> str:
     if not latest:
         FAILURES.append(name + ": UI hierarchy unavailable after choosing " + label)
         return ""
-    (ROOT / (name + ".xml")).write_text(latest + "\\n", encoding="utf-8")
+    (ROOT / (name + ".xml")).write_text(latest + chr(10), encoding="utf-8")
     screenshot(name + ".png")
     return latest
 
@@ -641,7 +641,7 @@ def capture_cross_theme_system_bar_states(appearance_xml: str) -> str:
         )
         if restored:
             latest = restored
-        report.append("- Restored the disposable emulator's original FYNX Appearance preference and Android Light system mode.")
+        report.append(f"- Restored FYNX appearance ({original_appearance} / {original_label}) and Android Light system mode on the disposable emulator.")
 
     return latest
 
