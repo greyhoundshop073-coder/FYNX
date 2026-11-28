@@ -100,7 +100,7 @@ checks = [
         and "visible_home_video_preview_ratios(candidate)" in RUNTIME_NAVIGATION
         and "x = max(64, int(width * 0.075))" not in RUNTIME_NAVIGATION
         and "start_y, end_y = int(height * 0.78), int(height * 0.22)" not in RUNTIME_NAVIGATION),
-    ("Home scanner closes an accidentally opened media viewer safely", "def _dismiss_home_media_viewer(" in RUNTIME_NAVIGATION and 'find_control(xml_text, ["Close viewer"])' in RUNTIME_NAVIGATION),
+    ("Home scanner returns from an accidentally opened media viewer with its Back arrow", "def _dismiss_home_media_viewer(" in RUNTIME_NAVIGATION and 'find_control(xml_text, ["Back"])' in RUNTIME_NAVIGATION),
     ("video comments are matched to the same post card", "def find_home_video_post_comment_action(" in RUNTIME_NAVIGATION and "find_home_video_post_comment_action(current)" in RUNTIME_NAVIGATION),
     ("comments capture recognizes the reply-count-free Open replies accessibility action", "def has_visible_home_comment_row(" in RUNTIME_NAVIGATION and "and has_visible_home_comment_row(candidate)" in RUNTIME_NAVIGATION and '"open replies", "collapse replies"' in RUNTIME_NAVIGATION),
     ("comment capture restores Home after an unsuccessful Comments row probe instead of leaving a modal over the feed", "def restore_home_after_comment_probe_failure(" in RUNTIME_NAVIGATION and "return restore_home_after_comment_probe_failure(" in RUNTIME_NAVIGATION),
