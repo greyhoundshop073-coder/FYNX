@@ -397,7 +397,8 @@ class FynxMarketplaceScreensComposeTest {
             }
         }
 
-        compose.onNodeWithText("FYNX Wallet").assertIsDisplayed()
+        // The app shell owns the single "Wallet" page title; keep the in-card brand label.
+        compose.onNodeWithText("FYNX WALLET").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 3_000) {
             compose.onAllNodesWithText("TEST MODE — simulated balance; cannot spend or withdraw")
                 .fetchSemanticsNodes().isNotEmpty()
