@@ -206,7 +206,7 @@ DIAGNOSTIC_MARKERS = (
     "Chat settings", "Chat Settings", "Message composer",
     "Chat message composer area", "No messages here yet", "Recent updates",
     "FYNX Features", "Search FYNX tools", "FYNX Wallet", "Understand your money", "Balance details", "Reserved", "Withdrawal pending", "Marketplace", "Search products, sellers or categories", "Cart", "Sell something", "Switch front/back camera", "Recording",
-    "Video preview", "Play video full screen", "Pause full-screen video", "Play full-screen video", "Unmute full-screen video", "Mute full-screen video", "Back", "Open Discovery video", "Like video", "Unlike video", "Open comments", "Share video", "Unmute Discovery video", "Mute Discovery video", "Pause Discovery video", "Play Discovery video", "Back",
+    "Video preview", "Play video full screen", "Pause full-screen video", "Play full-screen video", "Unmute full-screen video", "Mute full-screen video", "Back", "Open Discovery video", "Like video", "Unlike video", "Open comments", "Share video", "Unmute Discovery video", "Mute Discovery video", "Pause Discovery video", "Play Discovery video",
     "Welcome back", "Sign In", "Signing in", "Create a new account", "Username", "Password",
     "Your communities in one place", "Open create group dialog", "Create group dialog", "New group", "No groups yet",
     "Group name", "Description"
@@ -4337,8 +4337,7 @@ def is_home_feed_runtime_surface(xml_text: str) -> bool:
         return False
     # These markers identify a different modal/viewer route rather than the feed.
     if any(find_control(xml_text, [label]) for label in (
-        "Write a comment", "Back", "Back",
-        "Back",
+        "Write a comment", "Comments", "Back",
     )):
         return False
     # Home intentionally hides its floating navigation after a meaningful scroll.
