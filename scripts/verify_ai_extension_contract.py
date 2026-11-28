@@ -36,6 +36,7 @@ android_panel = read("app/src/main/java/com/fynx/app/ui/FynxAiAssistantPanel.kt"
 translation = read("app/src/main/java/com/fynx/app/ui/FynxAiTranslation.kt")
 translation_test = read("app/src/test/java/com/fynx/app/ui/FynxAiTranslationTest.kt")
 backend_client = read("app/src/main/java/com/fynx/app/ui/FynxBackendClient.kt")
+backend_gradle = read("app/build.gradle.kts")
 runtime_capture = read("scripts/verify_authenticated_runtime_navigation.py")
 runtime_runner = read("scripts/run_android_runtime_certification.sh")
 android_workflow = read(".github/workflows/android-build.yml")
@@ -98,7 +99,7 @@ checks = [
     ("voice provider credentials stay server-side", "process.env.OPENAI_API_KEY" in voice and "OPENAI_API_KEY" not in android_voice and "OPENAI_API_KEY" not in android_panel),
     ("Android text AI stays on FYNX backend transport", "FynxBackendClient.get" in android_client and "FynxBackendClient.postJson" in android_client),
     ("Android realtime session stays on FYNX backend transport", "FynxBackendClient.postJson" in android_voice),
-    ("central HTTPS transport remains the Android network boundary", "PRODUCTION_BASE_URL = \"https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech\"" in backend_client and "startsWith(\"https://\")" in backend_client),
+    ("central HTTPS transport remains the Android network boundary", "BuildConfig.FYNX_PRODUCTION_BASE_URL" in backend_client and "DEBUG_TEST_BASE_URL" in backend_client and "startsWith(\"https://\")" in backend_client and "FYNX_PRODUCTION_BACKEND_URL" in backend_gradle and "startsWith(\"https://\")" in backend_gradle),
     ("voice setup cancellation tears down the Android WebRTC handshake", "voiceConnectionJob?.cancel()" in android_panel and "catch (cancelled: CancellationException)" in android_voice_engine and "throw cancelled" in android_voice_engine),
     ("voice UI reports connected only after the realtime data channel is ready", android_voice_engine.index("dataChannelReady?.awaitWithTimeout()") < android_voice_engine.index("setState(State.CONNECTED, null)")),
     ("voice setup timeouts provide an actionable network error", "FYNX AI voice connection timed out" in android_voice_engine),
