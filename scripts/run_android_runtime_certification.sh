@@ -65,10 +65,27 @@ if [ "${FYNX_CHAT_OFFLINE_INSTRUMENTATION_ONLY:-0}" = "1" ]; then
   exit "${TEST_EXIT}"
 fi
 
-./gradlew connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.notClass=com.fynx.app.FynxRemoteConfigLiveFetchTest \
-  --no-daemon --build-cache
-TEST_EXIT=$?
+# Run the three real WebRTC media-engine acceptance tests first and separately.
+# This isolates a native media/ICE hang from the rest of the 101-test app suite,
+# and caps the focused call gate so a stuck emulator cannot consume the full CI window.
+CALL_TEST_CLASSES="com.fynx.app.ui.FynxCallEngineTwoParticipantInstrumentationTest,com.fynx.app.ui.FynxGroupCallThreeParticipantLoopbackInstrumentationTest,com.fynx.app.ui.FynxWebRtcTwoParticipantLoopbackTest"
+timeout --signal=INT --kill-after=30s 8m ./gradlew connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class="${CALL_TEST_CLASSES}" \
+  --no-daemon --build-cache --console=plain --info \
+  > fynx-runtime-screenshots/call-instrumentation-gradle.log 2>&1
+CALL_EXIT=$?
+cat fynx-runtime-screenshots/call-instrumentation-gradle.log
+if [ "${CALL_EXIT}" -ne 0 ]; then
+  echo "::error::Focused FYNX WebRTC acceptance tests failed or exceeded the 8-minute diagnostic limit (exit ${CALL_EXIT})."
+  TEST_EXIT="${CALL_EXIT}"
+else
+  # Run every remaining Android instrumentation test without rerunning the
+  # three isolated call tests or the separately managed live Remote Config test.
+  ./gradlew connectedDebugAndroidTest \
+    -Pandroid.testInstrumentationRunnerArguments.notClass="com.fynx.app.FynxRemoteConfigLiveFetchTest,${CALL_TEST_CLASSES}" \
+    --no-daemon --build-cache --console=plain
+  TEST_EXIT=$?
+fi
 
 # Name the failing tests as CI annotations; this never alters TEST_EXIT.
 python3 scripts/report_instrumentation_failures.py || true
