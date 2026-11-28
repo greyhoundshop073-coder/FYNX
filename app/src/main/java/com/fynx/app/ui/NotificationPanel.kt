@@ -166,30 +166,17 @@ fun NotificationPanel(notifications: List<FynxNotification>, onBack: () -> Unit,
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp).navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back to Settings", tint = MaterialTheme.colorScheme.onSurface) }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = androidx.compose.ui.graphics.Color(0xFFEF8B42).copy(alpha = 0.14f)
+        if (!preferencesOnly) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Notifications, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFEF8B42), modifier = Modifier.padding(10.dp).size(24.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (preferencesOnly) "Notification Preferences" else "Notifications", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    if (!preferencesOnly) {
-                        val unread = maxOf(remoteUnreadCount, current.count { !it.read })
-                        if (unread > 0) {
-                            Spacer(Modifier.width(8.dp))
-                            Badge { Text(if (unread > 99) "99+" else unread.toString()) }
-                        }
-                    }
+                val unread = maxOf(remoteUnreadCount, current.count { !it.read })
+                if (unread > 0) {
+                    Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                    Spacer(Modifier.width(8.dp))
                 }
-                Text(if (preferencesOnly) "Choose which FYNX alerts you receive" else "Stay up to date with FYNX",
-                    style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary)
-            }
-            if (!preferencesOnly) {
                 Box {
                     IconButton(onClick = { showOverflow = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Notification options") }
                     DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
