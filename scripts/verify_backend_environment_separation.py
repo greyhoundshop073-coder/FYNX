@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 client = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxBackendClient.kt").read_text(encoding="utf-8")
+workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
 
 testing_url = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech"
 checks = {
@@ -15,6 +16,7 @@ checks = {
     "release builds read the configured production URL": "BuildConfig.FYNX_PRODUCTION_BASE_URL" in client,
     "release builds do not fall back to the testing endpoint": "takeUnless { it == DEBUG_TEST_BASE_URL }.orEmpty()" in client,
     "hardcoded production alias to testing endpoint is removed": "PRODUCTION_BASE_URL = " not in client,
+    "CI does not inject the testing URL as a production endpoint": "FYNX_PRODUCTION_BASE_URL: " not in workflow,
 }
 for name, ok in checks.items():
     print(("PASS: " if ok else "FAIL: ") + name)
