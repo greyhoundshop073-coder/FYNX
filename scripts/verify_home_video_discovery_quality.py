@@ -263,7 +263,7 @@ checks = [
     ),
     (
         "runtime feed detection does not mistake visible video actions for a modal",
-        '"Close viewer",' in navigation
+        '"Back",' in navigation
         and '"Like video", "Open comments"' not in navigation,
     ),
     (
