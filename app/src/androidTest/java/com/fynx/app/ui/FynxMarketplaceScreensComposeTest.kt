@@ -184,7 +184,12 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Phone").performTextInput("08000000000")
         compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        compose.onNodeWithText("State").performTextInput("Rivers")
+        // State is a picker, not an editable text field: exercise the actual list selection.
+        compose.onNodeWithText("State").performClick()
+        compose.waitUntil(timeoutMillis = 3_000) {
+            compose.onAllNodesWithText("Rivers").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Rivers").performClick()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
