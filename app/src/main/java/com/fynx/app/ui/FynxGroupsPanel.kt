@@ -151,13 +151,16 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
     }
 
     Column(Modifier.fillMaxSize().background(FynxDesign.Background).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Groups", style = MaterialTheme.typography.headlineSmall)
-                Text("Your communities in one place", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FilledIconButton(onClick = { createError = null; showCreateDialog = true }) {
-                Icon(Icons.Default.Add, "Create group")
+        // The app shell owns the Groups page title. Keep only the page action here
+        // so the child panel does not repeat the same heading a second time.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            FilledTonalButton(
+                onClick = { createError = null; showCreateDialog = true },
+                shape = MaterialTheme.shapes.large
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Create group")
             }
         }
         Spacer(Modifier.height(12.dp))
