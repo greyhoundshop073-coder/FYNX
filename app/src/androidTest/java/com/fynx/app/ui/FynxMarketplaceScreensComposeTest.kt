@@ -184,12 +184,10 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Phone").performTextInput("08000000000")
         compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        // State is a picker, not an editable text field: exercise the actual list selection.
-        compose.onNodeWithText("State").performClick()
-        compose.waitUntil(timeoutMillis = 3_000) {
-            compose.onAllNodesWithText("Rivers").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Rivers").performClick()
+        // Checkout currently exposes State as an editable OutlinedTextField.
+        // Enter the state directly; waiting for a dropdown option that does not exist
+        // caused the instrumentation suite to fail before quote calculation ran.
+        compose.onNodeWithText("State").performTextInput("Rivers")
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
