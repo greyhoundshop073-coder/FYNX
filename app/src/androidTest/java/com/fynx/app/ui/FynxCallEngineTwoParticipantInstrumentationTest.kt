@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.webrtc.IceCandidate
 import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
 import java.util.concurrent.ConcurrentLinkedQueue
 import androidx.test.uiautomator.UiDevice
 import java.io.File
@@ -51,6 +52,12 @@ class FynxCallEngineTwoParticipantInstrumentationTest {
         val sellerReceivedBuyerAudio = CompletableDeferred<Unit>()
         val errors = ConcurrentLinkedQueue<String>()
         val mediaEvents = ConcurrentLinkedQueue<String>()
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions()
+        )
+        // One emulator has one microphone. Both simulated participants must share
+        // one WebRTC audio-device module while retaining independent peer connections.
+        val sharedFactory = PeerConnectionFactory.builder().createPeerConnectionFactory()
         lateinit var buyer: FynxWebRtcCallEngine
         lateinit var seller: FynxWebRtcCallEngine
 
@@ -82,7 +89,8 @@ class FynxCallEngineTwoParticipantInstrumentationTest {
                     connected(buyerConnected, it)
                 },
                 onError = { errors.add("buyer: $it") }
-            )
+            ),
+            injectedFactory = sharedFactory
         )
         seller = FynxWebRtcCallEngine(
             context = context,
@@ -102,7 +110,8 @@ class FynxCallEngineTwoParticipantInstrumentationTest {
                     connected(sellerConnected, it)
                 },
                 onError = { errors.add("seller: $it") }
-            )
+            ),
+            injectedFactory = sharedFactory
         )
 
         val callId = "call-local-buyer-seller-01"
@@ -206,6 +215,7 @@ class FynxCallEngineTwoParticipantInstrumentationTest {
         } finally {
             buyer.disconnect()
             seller.disconnect()
+            sharedFactory.dispose()
         }
         Unit
     }
