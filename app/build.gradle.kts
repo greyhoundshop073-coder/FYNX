@@ -1,3 +1,5 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,8 +17,9 @@ val fynxProductionBackendUrl = providers.gradleProperty("fynxProductionBackendUr
 require(fynxProductionBackendUrl.isBlank() || fynxProductionBackendUrl.startsWith("https://")) {
     "FYNX_PRODUCTION_BACKEND_URL must be an HTTPS URL."
 }
-require(fynxProductionBackendUrl != "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech") {
-    "The Neon testing endpoint cannot be used as the production backend URL."
+val fynxProductionBackendHost = runCatching { URL(fynxProductionBackendUrl).host }.getOrNull()
+require(!fynxProductionBackendHost.equals("br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech", ignoreCase = true)) {
+    "The Neon testing host cannot be used as the production backend URL."
 }
 
 android {

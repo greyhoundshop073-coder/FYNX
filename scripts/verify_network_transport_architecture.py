@@ -22,7 +22,7 @@ currency = Path("app/src/main/java/com/fynx/app/ui/CurrencyConverterPanel.kt").r
 required = [
     'DEBUG_TEST_BASE_URL = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech"',
     'BuildConfig.FYNX_PRODUCTION_BASE_URL',
-    'takeUnless { it == DEBUG_TEST_BASE_URL }',
+    'takeUnless(::isNeonTestingBackendUrl)',
 
     'val requestToken = if (useRequestTokenOverride) requestTokenOverride else if (isPublicAuthPath(path)) null else accessToken(context)',
     'FynxSecureTokenStore',
