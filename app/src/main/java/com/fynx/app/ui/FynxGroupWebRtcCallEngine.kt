@@ -49,6 +49,7 @@ class FynxGroupWebRtcCallEngine(
     private val appContext = context.applicationContext
     private val audioRouter = FynxCallAudioRouter(appContext)
     private val handler = Handler(Looper.getMainLooper())
+    private val ownsFactory = injectedFactory == null
     private val factory: PeerConnectionFactory = injectedFactory ?: run {
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
@@ -409,6 +410,9 @@ class FynxGroupWebRtcCallEngine(
         runCatching { audioSource?.dispose() }
         audioSource = null
         runCatching { audioRouter.stop() }
+        // The SFU transport is disconnected by the owner before this engine.
+        // Release only factories created here; injected factories belong to the caller.
+        if (ownsFactory) runCatching { factory.dispose() }
     }
 
     private open class SdpObserverAdapter : SdpObserver {
