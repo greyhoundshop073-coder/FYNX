@@ -164,6 +164,7 @@ class FynxWebRtcTwoParticipantLoopbackTest {
             audioSource?.dispose()
             factory.dispose()
         }
+        Unit
     }
 
     private fun createPeer(factory: PeerConnectionFactory, probe: PeerProbe): PeerConnection {
