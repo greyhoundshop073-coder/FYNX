@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.webrtc.IceCandidate
 import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
@@ -37,6 +38,12 @@ class FynxGroupCallThreeParticipantLoopbackInstrumentationTest {
             "The emulator must grant microphone permission for the FYNX group-call test."
         }
 
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions()
+        )
+        // Three logical participants on one emulator share its single physical
+        // microphone through one factory, but keep separate peer connections/tracks.
+        val sharedFactory = PeerConnectionFactory.builder().createPeerConnectionFactory()
         val users = listOf("101", "202", "303")
         val engines = ConcurrentHashMap<String, FynxGroupWebRtcCallEngine>()
         val connectedEdges = ConcurrentHashMap.newKeySet<String>()
@@ -88,7 +95,8 @@ class FynxGroupCallThreeParticipantLoopbackInstrumentationTest {
                         }
                     },
                     onError = { errors.add("$localUserId: $it") }
-                )
+                ),
+                sharedFactory
             )
             engines[localUserId] = engine
         }
@@ -140,6 +148,7 @@ class FynxGroupCallThreeParticipantLoopbackInstrumentationTest {
         } finally {
             signalingExecutor.shutdownNow()
             engines.values.forEach { runCatching { it.disconnect() } }
+            sharedFactory.dispose()
         }
         Unit
     }
