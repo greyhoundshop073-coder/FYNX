@@ -11,7 +11,7 @@ testing_url = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aw
 checks = {
     "production endpoint is build-time configurable": "FYNX_PRODUCTION_BACKEND_URL" in gradle and "FYNX_PRODUCTION_BASE_URL" in gradle,
     "production URL must use HTTPS": 'startsWith("https://")' in gradle,
-    "testing host is rejected in every production URL path/port variant": "java.net.URI(fynxProductionBackendUrl).host" in gradle and "cannot be used as the production backend URL" in gradle and "isNeonTestingBackendUrl" in client,
+    "testing host is rejected in every production URL path/port variant": "import java.net.URL" in gradle and "URL(fynxProductionBackendUrl).host" in gradle and "cannot be used as the production backend URL" in gradle and "isNeonTestingBackendUrl" in client,
     "debug builds retain the known testing endpoint": f'DEBUG_TEST_BASE_URL = "{testing_url}"' in client,
     "release builds read the configured production URL": "BuildConfig.FYNX_PRODUCTION_BASE_URL" in client,
     "release builds reject testing host variants instead of falling back": "takeUnless(::isNeonTestingBackendUrl).orEmpty()" in client,
