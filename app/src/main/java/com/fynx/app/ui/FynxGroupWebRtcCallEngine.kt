@@ -25,7 +25,8 @@ import org.webrtc.VideoTrack
  */
 class FynxGroupWebRtcCallEngine(
     context: Context,
-    private val callbacks: Callbacks
+    private val callbacks: Callbacks,
+    private val injectedFactory: PeerConnectionFactory? = null
 ) {
     data class Callbacks(
         val onOffer: (String, String) -> Unit,
@@ -48,7 +49,12 @@ class FynxGroupWebRtcCallEngine(
     private val appContext = context.applicationContext
     private val audioRouter = FynxCallAudioRouter(appContext)
     private val handler = Handler(Looper.getMainLooper())
-    private val factory: PeerConnectionFactory
+    private val factory: PeerConnectionFactory = injectedFactory ?: run {
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
+        )
+        PeerConnectionFactory.builder().createPeerConnectionFactory()
+    }
     private val peers = linkedMapOf<String, PeerState>()
     private val iceAttempts = mutableMapOf<String, Int>()
     private val iceRecovery = mutableMapOf<String, Runnable>()
@@ -70,13 +76,6 @@ class FynxGroupWebRtcCallEngine(
         PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
     )
-
-    init {
-        PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
-        )
-        factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
-    }
 
     fun start(video: Boolean) {
         disconnect()
