@@ -48,6 +48,7 @@ class FynxWebRtcCallEngine(
     private var recoveryJob: Job? = null
     private var iceRestartInFlight = false
     private var iceRecoveryAttempts = 0
+    private val ownsFactory = injectedFactory == null
     private val factory: PeerConnectionFactory = injectedFactory ?: run {
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
@@ -286,6 +287,9 @@ class FynxWebRtcCallEngine(
         runCatching { audioSource?.dispose() }
         audioSource = null
         runCatching { audioRouter.stop() }
+        // The SFU transport is disconnected by the owner before this engine.
+        // Release only factories created here; injected factories belong to the caller.
+        if (ownsFactory) runCatching { factory.dispose() }
     }
     private open class SdpObserverAdapter : SdpObserver { override fun onCreateSuccess(description: SessionDescription) = Unit; override fun onSetSuccess() = Unit; override fun onCreateFailure(error: String) = Unit; override fun onSetFailure(error: String) = Unit }
 }
