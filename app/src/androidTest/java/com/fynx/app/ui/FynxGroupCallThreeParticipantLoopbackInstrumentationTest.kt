@@ -12,6 +12,7 @@ import org.webrtc.IceCandidate
 import org.webrtc.PeerConnection
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 
 /**
  * Three-participant, backend-independent test of the production FYNX group mesh
@@ -41,22 +42,34 @@ class FynxGroupCallThreeParticipantLoopbackInstrumentationTest {
         val connectedEdges = ConcurrentHashMap.newKeySet<String>()
         val remoteAudioByUser = users.associateWith { ConcurrentHashMap.newKeySet<String>() }
         val errors = ConcurrentLinkedQueue<String>()
+        // Never call another PeerConnection synchronously from a WebRTC observer.
+        // Native callbacks can run on a shared signaling thread; re-entering a
+        // second engine there can deadlock the whole three-peer mesh.
+        val signalingExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "fynx-group-loopback-signaling").apply { isDaemon = true }
+        }
 
         users.forEach { localUserId ->
             val engine = FynxGroupWebRtcCallEngine(
                 context,
                 FynxGroupWebRtcCallEngine.Callbacks(
                     onOffer = { peerId, sdp ->
-                        engines[peerId]?.acceptOfferAndCreateAnswer(localUserId, sdp)
-                            ?: errors.add("$localUserId could not route an offer to $peerId")
+                        signalingExecutor.execute {
+                            engines[peerId]?.acceptOfferAndCreateAnswer(localUserId, sdp)
+                                ?: errors.add("$localUserId could not route an offer to $peerId")
+                        }
                     },
                     onAnswer = { peerId, sdp ->
-                        engines[peerId]?.applyAnswer(localUserId, sdp)
-                            ?: errors.add("$localUserId could not route an answer to $peerId")
+                        signalingExecutor.execute {
+                            engines[peerId]?.applyAnswer(localUserId, sdp)
+                                ?: errors.add("$localUserId could not route an answer to $peerId")
+                        }
                     },
                     onIceCandidate = { peerId, candidate: IceCandidate ->
-                        engines[peerId]?.addRemoteIceCandidate(localUserId, candidate)
-                            ?: errors.add("$localUserId could not route ICE to $peerId")
+                        signalingExecutor.execute {
+                            engines[peerId]?.addRemoteIceCandidate(localUserId, candidate)
+                                ?: errors.add("$localUserId could not route ICE to $peerId")
+                        }
                     },
                     onLocalVideoTrack = {},
                     onRemoteVideoTrack = { _, _ -> },
@@ -125,6 +138,7 @@ class FynxGroupCallThreeParticipantLoopbackInstrumentationTest {
                 "PASS: three FYNX participants formed all three peer-to-peer media edges; all six directions reached ICE CONNECTED and each participant received both remote audio tracks"
             )
         } finally {
+            signalingExecutor.shutdownNow()
             engines.values.forEach { runCatching { it.disconnect() } }
         }
         Unit
