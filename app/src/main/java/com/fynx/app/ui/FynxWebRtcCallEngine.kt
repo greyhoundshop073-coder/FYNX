@@ -29,7 +29,8 @@ class FynxWebRtcCallEngine(
         PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
     ),
-    private val callbacks: CallCallbacks = CallCallbacks()
+    private val callbacks: CallCallbacks = CallCallbacks(),
+    private val injectedFactory: PeerConnectionFactory? = null
 ) : FynxCallMediaEngine {
     data class CallCallbacks(
         val onOffer: (String) -> Unit = {},
@@ -47,7 +48,12 @@ class FynxWebRtcCallEngine(
     private var recoveryJob: Job? = null
     private var iceRestartInFlight = false
     private var iceRecoveryAttempts = 0
-    private val factory: PeerConnectionFactory
+    private val factory: PeerConnectionFactory = injectedFactory ?: run {
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
+        )
+        PeerConnectionFactory.builder().createPeerConnectionFactory()
+    }
     private var peerConnection: PeerConnection? = null
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
@@ -59,7 +65,6 @@ class FynxWebRtcCallEngine(
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
     private var remoteDescriptionSet = false
     private var iceRestartPending = false
-    init { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()); factory = PeerConnectionFactory.builder().createPeerConnectionFactory() }
     override fun connect(session: FynxCallSession) {
         disconnect(); remoteDescriptionSet = false; pendingRemoteCandidates.clear(); iceRestartInFlight = false; iceRestartPending = false; iceRecoveryAttempts = 0; audioRouter.start(session.type == FynxCallType.VIDEO)
         peerConnection = factory.createPeerConnection(PeerConnection.RTCConfiguration(iceServers), object : PeerConnection.Observer {
