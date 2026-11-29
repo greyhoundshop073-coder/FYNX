@@ -32,6 +32,8 @@ This rule applies equally to every parallel chat, AI agent, and human contributo
 
 Every ChatGPT conversation, coding agent, and human contributor MUST follow [docs/MULTI_CHAT_ENGINEERING_PROTOCOL.md](docs/MULTI_CHAT_ENGINEERING_PROTOCOL.md) and check [docs/MULTI_CHAT_WORKSTREAM_REGISTER.md](docs/MULTI_CHAT_WORKSTREAM_REGISTER.md) before starting or resuming work.
 
+For any Private Chat or Group Chat work, contributors MUST also read and follow [docs/PRIVATE_CHAT_AND_GROUP_CHAT_SHARED_HANDOFF.md](docs/PRIVATE_CHAT_AND_GROUP_CHAT_SHARED_HANDOFF.md). It is the shared product/engineering contract, active PR/evidence snapshot, ownership boundary and finite acceptance checklist for both messaging workstreams.
+
 - Multiple parallel chats are explicitly supported. Do not ask the owner to use only one chat. Each chat must have a clearly bounded workstream and a named/recorded owner label (for example, “Chat — Video Calls”); ownership is coordination metadata, not a claim about a person's identity.
 - Before editing, check the shared register, current canonical head, open PRs, and overlapping files. Claim/update a workstream in the register before making changes. If another active workstream owns overlapping files or shared contracts, coordinate first; do not silently race or overwrite.
 - Use one dedicated feature branch per workstream, created from the latest canonical branch. Feature branches and PRs are separate; all approved work converges through PRs into the single canonical integration branch.
