@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
+import java.security.MessageDigest
 
 @Composable
 fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit = {}, onCreateGroup: () -> Unit = {}, onOpenContacts: () -> Unit = {}) {
@@ -41,6 +42,62 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
     var showArchived by remember { mutableStateOf(false) }
     var openMenuFor by remember { mutableStateOf<String?>(null) }
     var chatSearch by remember { mutableStateOf("") }
+    var draftPreviews by remember { mutableStateOf(emptyMap<String, String>()) }
+    var pendingRecipients by remember { mutableStateOf(emptySet<String>()) }
+    var manuallyUnreadRecipients by remember { mutableStateOf(emptySet<String>()) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val latestChats by rememberUpdatedState(chats)
+
+    suspend fun refreshChatIndicators(sourceChats: List<ChatPreview>) {
+        val snapshot = withContext(Dispatchers.IO) {
+            val drafts = mutableMapOf<String, String>()
+            val pending = mutableSetOf<String>()
+            val manualUnread = mutableSetOf<String>()
+            sourceChats.forEach { preview ->
+                val identity = chatListIdentity(preview.username)
+                FynxChatDraftStore.load(context, preview.username)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { drafts[identity] = it }
+                if (FynxChatStore.load(context, preview.username).any { it.fromMe && !it.delivered && !it.deleted }) {
+                    pending += identity
+                }
+                if (loadChatListManualUnread(context, preview.username)) manualUnread += identity
+            }
+            Triple(drafts, pending, manualUnread)
+        }
+        draftPreviews = snapshot.first
+        pendingRecipients = snapshot.second
+        manuallyUnreadRecipients = snapshot.third
+    }
+
+    suspend fun markChatRead(chat: ChatPreview) {
+        val messages = withContext(Dispatchers.IO) { FynxChatStore.load(context, chat.username) }
+        val unreadMessages = messages.filter { !it.fromMe && !it.read && !it.deleted }
+        val serverIds = unreadMessages.mapNotNull { it.id.toLongOrNull() }.distinct()
+        if (chat.unreadCount > 0 && serverIds.isEmpty()) {
+            throw IllegalStateException("Open this conversation to refresh its unread messages before marking it read.")
+        }
+        if (serverIds.isNotEmpty()) {
+            val updated = FynxProductionMessaging.markRead(context, serverIds).getOrThrow()
+            if (updated < serverIds.size) {
+                throw IllegalStateException("Some messages could not be marked as read. Please try again.")
+            }
+        }
+        withContext(Dispatchers.IO) {
+            if (unreadMessages.isNotEmpty()) {
+                FynxChatStore.save(
+                    context,
+                    chat.username,
+                    messages.map { message ->
+                        if (!message.fromMe && !message.deleted) message.copy(read = true) else message
+                    }
+                )
+            }
+            saveChatListManualUnread(context, chat.username, false)
+        }
+        manuallyUnreadRecipients = manuallyUnreadRecipients - chatListIdentity(chat.username)
+        refreshChats()
+    }
 
     suspend fun refreshChats() {
         val expectedAccountKey = FynxAuthStore.accountStorageKey(context)
@@ -92,14 +149,17 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             withContext(Dispatchers.IO) { FynxChatStore.savePreviews(context, merged, expectedAccountUsername) }
             if (FynxAuthStore.storedUsername(context)?.trim()?.lowercase() != expectedAccountUsername) return
             chats = merged
+            refreshChatIndicators(merged)
         } else {
             if (FynxAuthStore.storedUsername(context)?.trim()?.lowercase() != expectedAccountUsername) return
-            chats = withContext(Dispatchers.IO) {
+            val refreshed = withContext(Dispatchers.IO) {
                 local.map { preview ->
                     val unread = FynxChatStore.load(context, preview.username).count { !it.fromMe && !it.read }
                     preview.copy(unreadCount = unread)
                 }
             }
+            chats = refreshed
+            refreshChatIndicators(refreshed)
         }
     }
 
@@ -124,12 +184,14 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         }
         listView = initialListView
         selfUsername = initialSelfUsername
-        chats = withContext(Dispatchers.IO) {
+        val initialChats = withContext(Dispatchers.IO) {
             stored.map { preview ->
                 val unread = FynxChatStore.load(context, preview.username).count { !it.fromMe && !it.read }
                 preview.copy(unreadCount = unread)
             }
         }
+        chats = initialChats
+        refreshChatIndicators(initialChats)
         refreshChats()
         refreshGroups()
     }
@@ -138,6 +200,13 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         FynxChatStore.previewUpdates.conflate().collectLatest {
             delay(700)
             refreshChats()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        FynxChatDraftStore.updates.conflate().collectLatest {
+            delay(120)
+            refreshChatIndicators(latestChats)
         }
     }
 
@@ -158,17 +227,26 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         normalizedChatSearch.isBlank() ||
             chat.name.contains(normalizedChatSearch, ignoreCase = true) ||
             chat.username.contains(normalizedChatSearch, ignoreCase = true) ||
-            chat.lastMessage.contains(normalizedChatSearch, ignoreCase = true)
+            chat.lastMessage.contains(normalizedChatSearch, ignoreCase = true) ||
+            draftPreviews[chatListIdentity(chat.username)]?.contains(normalizedChatSearch, ignoreCase = true) == true
     }.sortedWith(compareByDescending<ChatPreview> { FynxPreferencesStore.isChatPinned(context, it.username) })
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text(if (section == "Chats") "Chats" else "Groups", style = MaterialTheme.typography.headlineSmall)
-                Text(if (showArchived) "Archived conversations" else "Messages and groups in one place", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (showArchived) {
+                Text(
+                    "Archived conversations",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
             }
-            TextButton(onClick = { section = if (section == "Chats") "Groups" else "Chats" }) {
+            TextButton(
+                onClick = { section = if (section == "Chats") "Groups" else "Chats" },
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = if (section == "Chats") "Open Groups" else "Open Chats"
+                }
+            ) {
                 Text(if (section == "Chats") "Groups" else "Chats")
             }
         }
@@ -210,14 +288,26 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                         }
                     }
                     items(visibleChats, key = { it.username }) { chat ->
+                        val identity = chatListIdentity(chat.username)
                         val pinned = FynxPreferencesStore.isChatPinned(context, chat.username)
                         val muted = FynxPreferencesStore.isChatMuted(context, chat.username)
-                        val unread = chat.unreadCount
+                        val manuallyUnread = identity in manuallyUnreadRecipients
+                        val unread = chatListUnreadBadgeCount(chat.unreadCount, manuallyUnread)
+                        val draft = draftPreviews[identity]
+                        val pending = identity in pendingRecipients
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenChat(chat) }
+                                .clickable {
+                                    if (manuallyUnread) {
+                                        manuallyUnreadRecipients = manuallyUnreadRecipients - identity
+                                        scope.launch(Dispatchers.IO) {
+                                            saveChatListManualUnread(context, chat.username, false)
+                                        }
+                                    }
+                                    onOpenChat(chat)
+                                }
                                 .semantics { contentDescription = "Open chat with ${chat.name}" }
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -259,11 +349,13 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        buildString {
-                                            if (pinned) append("Pinned • ")
-                                            if (muted) append("Muted • ")
-                                            append(chat.lastMessage.ifBlank { "No messages yet" })
-                                        },
+                                        chatListPreviewText(
+                                            lastMessage = chat.lastMessage,
+                                            draft = draft,
+                                            pinned = pinned,
+                                            muted = muted,
+                                            pending = pending
+                                        ),
                                         modifier = Modifier.weight(1f),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -304,6 +396,32 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                     expanded = openMenuFor == chat.username,
                                     onDismissRequest = { openMenuFor = null }
                                 ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (unread > 0) "Mark as read" else "Mark unread on this device") },
+                                        onClick = {
+                                            openMenuFor = null
+                                            if (unread > 0) {
+                                                scope.launch {
+                                                    try {
+                                                        markChatRead(chat)
+                                                    } catch (error: Exception) {
+                                                        snackbarHostState.showSnackbar(error.message ?: "Could not mark conversation as read.")
+                                                    }
+                                                }
+                                            } else {
+                                                scope.launch {
+                                                    val saved = withContext(Dispatchers.IO) {
+                                                        saveChatListManualUnread(context, chat.username, true)
+                                                    }
+                                                    if (saved) {
+                                                        manuallyUnreadRecipients = manuallyUnreadRecipients + identity
+                                                    } else {
+                                                        snackbarHostState.showSnackbar("Could not save the unread reminder.")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    )
                                     DropdownMenuItem(
                                         text = { Text(if (pinned) "Unpin" else "Pin") },
                                         onClick = {
@@ -375,7 +493,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             Spacer(Modifier.height(10.dp))
             OutlinedButton(onClick = onCreateGroup, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Create group" }) { Text("＋ Create group") }
         } else {
-            Button(onClick = onCreateGroup) { Text("＋ New group") }
+            Button(onClick = onCreateGroup, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Create group" }) { Text("＋ New group") }
             Spacer(Modifier.height(10.dp))
             if (groups.isEmpty()) {
                 Text("No groups yet", style = MaterialTheme.typography.titleMedium)
@@ -396,6 +514,12 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             }
         }
     }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(
+                bottom = 76.dp + LocalFynxBottomBarSpace.current
+            )
+        )
         FloatingActionButton(
             onClick = onOpenContacts,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 22.dp + LocalFynxBottomBarSpace.current),
@@ -406,4 +530,34 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         }
     }
 
+}
+
+private fun chatListIdentity(username: String): String =
+    username.trim().removePrefix("@").lowercase()
+
+private fun chatListManualUnreadKey(context: android.content.Context, username: String): String? {
+    val account = FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        ?: return null
+    val identity = chatListIdentity(username).takeIf { it.isNotBlank() } ?: return null
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest("$account|$identity".toByteArray(Charsets.UTF_8))
+        .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+    return "manual_unread_$digest"
+}
+
+private fun loadChatListManualUnread(context: android.content.Context, username: String): Boolean {
+    val key = chatListManualUnreadKey(context, username) ?: return false
+    return context.getSharedPreferences("fynx_chat_list_unread_v1", android.content.Context.MODE_PRIVATE)
+        .getBoolean(key, false)
+}
+
+private fun saveChatListManualUnread(
+    context: android.content.Context,
+    username: String,
+    value: Boolean
+): Boolean {
+    val key = chatListManualUnreadKey(context, username) ?: return false
+    val editor = context.getSharedPreferences("fynx_chat_list_unread_v1", android.content.Context.MODE_PRIVATE).edit()
+    if (value) editor.putBoolean(key, true) else editor.remove(key)
+    return editor.commit()
 }
