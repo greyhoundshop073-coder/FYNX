@@ -3,6 +3,7 @@ package com.fynx.app.ui
 import android.content.Context
 import android.content.SharedPreferences
 import java.security.MessageDigest
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * Durable, account-scoped local drafts for private and group conversations.
@@ -19,6 +20,9 @@ import java.security.MessageDigest
 internal object FynxChatDraftStore {
     private const val PREFS_PREFIX = "fynx_chat_drafts_"
     private const val DRAFT_PREFIX = "draft_"
+
+    /** Notifies the Chat directory after a composer draft changes. */
+    val updates = MutableSharedFlow<String>(extraBufferCapacity = 64)
 
     @Synchronized
     fun load(context: Context, conversationKey: String): String? {
@@ -40,14 +44,18 @@ internal object FynxChatDraftStore {
         } else {
             editor.putString(key, draft)
         }
-        return editor.commit()
+        val saved = editor.commit()
+        if (saved) updates.tryEmit(conversationKey.trim().removePrefix("@").lowercase())
+        return saved
     }
 
     @Synchronized
     fun clear(context: Context, conversationKey: String): Boolean {
         val key = draftKey(conversationKey) ?: return false
         val prefs = preferences(context) ?: return false
-        return prefs.edit().remove(key).commit()
+        val cleared = prefs.edit().remove(key).commit()
+        if (cleared) updates.tryEmit(conversationKey.trim().removePrefix("@").lowercase())
+        return cleared
     }
 
     private fun preferences(context: Context): SharedPreferences? {
