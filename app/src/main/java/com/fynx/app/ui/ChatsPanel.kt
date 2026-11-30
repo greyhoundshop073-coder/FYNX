@@ -296,7 +296,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                         val pinned = FynxPreferencesStore.isChatPinned(context, chat.username)
                         val muted = FynxPreferencesStore.isChatMuted(context, chat.username)
                         val manuallyUnread = identity in manuallyUnreadRecipients
-                        val unread = chatListUnreadBadgeCount(chat.unreadCount, manuallyUnread)
+                        val unread = chat.unreadCount
+                        val displayedUnread = chatListUnreadBadgeCount(unread, manuallyUnread)
                         val draft = draftPreviews[identity]
                         val pending = identity in pendingRecipients
 
@@ -367,7 +368,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                         style = MaterialTheme.typography.bodyMedium
                                     )
 
-                                    if (unread > 0) {
+                                    if (displayedUnread > 0) {
                                         Spacer(Modifier.width(8.dp))
                                         Surface(
                                             modifier = Modifier.size(22.dp),
@@ -380,7 +381,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    if (unread > 99) "99+" else unread.toString(),
+                                                    if (displayedUnread > 99) "99+" else displayedUnread.toString(),
                                                     style = MaterialTheme.typography.labelSmall
                                                 )
                                             }
@@ -404,7 +405,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                         text = { Text(if (unread > 0) "Mark as read" else "Mark unread on this device") },
                                         onClick = {
                                             openMenuFor = null
-                                            if (unread > 0) {
+                                            if (displayedUnread > 0) {
                                                 scope.launch {
                                                     try {
                                                         markChatRead(chat)
