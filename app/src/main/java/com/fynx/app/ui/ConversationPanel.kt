@@ -1568,18 +1568,9 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                     if (message.text.isNotBlank()) SelectionContainer { Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp) }
                                 }
                                 if (message.edited) Text("Edited", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
-                                val deliveryState = when {
-                                    !message.fromMe -> null
-                                    message.id.startsWith("offline-") || message.messagePayload["pendingLocalUpload"] == "true" -> FynxMessageDeliveryState.PENDING
-                                    message.messagePayload["deliveryState"] == "failed" -> FynxMessageDeliveryState.FAILED
-                                    message.messagePayload["deliveryState"] == "sending" -> FynxMessageDeliveryState.SENDING
-                                    message.read -> FynxMessageDeliveryState.READ
-                                    message.delivered -> FynxMessageDeliveryState.DELIVERED
-                                    else -> FynxMessageDeliveryState.SENT
-                                }
                                 FynxConversationMessageMetadata(
                                     timestamp = formatMessageClock(message.timestamp),
-                                    deliveryState = deliveryState,
+                                    deliveryState = message.fynxDeliveryState(),
                                     modifier = Modifier.align(Alignment.End),
                                     timestampColor = if (message.fromMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     deliveryColor = glassPalette.messageMuted,
