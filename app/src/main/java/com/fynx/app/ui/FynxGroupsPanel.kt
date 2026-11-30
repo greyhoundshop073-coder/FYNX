@@ -10,8 +10,10 @@ import android.os.Build
 import android.util.Base64
 import java.io.File
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
@@ -456,6 +459,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var showMembers by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
+    var showGroupInfo by remember { mutableStateOf(false) }
+    var showGroupCallMenu by remember { mutableStateOf(false) }
+    var showInvitesDirectly by remember { mutableStateOf(false) }
     var showPollsDirectly by remember { mutableStateOf(false) }
     var showLocationShare by remember { mutableStateOf(false) }
     var showContactShare by remember { mutableStateOf(false) }
@@ -1110,7 +1116,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 shape = RoundedCornerShape(28.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
             ) {
-                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp).clickable(role = Role.Button) { showGroupInfo = true }, verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
                         if (selectedGroup?.groupPhotoMediaId.isNullOrBlank()) {
                             Box(Modifier.fillMaxSize().background(Color(0xFF007FFF)), contentAlignment = Alignment.Center) {
@@ -1132,6 +1138,26 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        IconButton(onClick = { showGroupCallMenu = true }, enabled = selectedGroup != null, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Call, contentDescription = "Group call options", tint = Color(0xFF58A6FF), modifier = Modifier.size(22.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showGroupCallMenu,
+                            onDismissRequest = { showGroupCallMenu = false },
+                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xE612161F)).border(1.dp, Color(0x66007FFF), RoundedCornerShape(18.dp))
+                        ) {
+                            DropdownMenuItem(text = { Text("Voice call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            DropdownMenuItem(text = { Text("Video call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                            Text(
+                                "Group calling is not connected to this build yet. Voice and video actions stay disabled until the separate calling integration is reconciled.",
+                                Modifier.widthIn(max = 260.dp).padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFB7C3D0)
+                            )
+                        }
+                    }
                     IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, modifier = Modifier.size(48.dp)) {
                         Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, "Search", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
@@ -1815,6 +1841,16 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     }
 
     selectedGroup?.let { groupForDialogs ->
+        if (showGroupInfo) FynxGroupInfoDialog(
+            group = groupForDialogs,
+            messages = messages,
+            canInvite = canAddMembers && hasRemoteAccessToken,
+            onDismiss = { showGroupInfo = false },
+            onManageMembers = { showGroupInfo = false; showMembers = true },
+            onInvite = { showGroupInfo = false; showInvitesDirectly = true; showTools = true },
+            onOpenTools = { showGroupInfo = false; showTools = true },
+            onOpenSettings = { showGroupInfo = false; showSettings = true }
+        )
         if (showMembers) FynxGroupMembersDialog(
             group = groupForDialogs,
             currentUsername = currentUsername,
@@ -1830,7 +1866,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         )
         if (showCatchMeUp) FynxCatchMeUpSheet(messages = messages, title = groupForDialogs.name, onDismiss = { showCatchMeUp = false })
         if (showConversationMoments) FynxConversationMomentsSheet(messages = messages, title = groupForDialogs.name, onDismiss = { showConversationMoments = false })
-        if (showTools) FynxGroupSocialDialog(groupForDialogs, { showTools = false; showPollsDirectly = false }, currentUsername = currentUsername, onInvite = { username ->
+        if (showTools) FynxGroupSocialDialog(groupForDialogs, { showTools = false; showPollsDirectly = false; showInvitesDirectly = false }, currentUsername = currentUsername, onInvite = { username ->
             val cleanUsername = username.trim().removePrefix("@")
             when {
                 !canAddMembers -> Result.failure(IllegalStateException("Adding members is disabled in Group Settings."))
@@ -1849,7 +1885,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             }
         }, onMedia = { uri, type ->
             sendGroupAttachment(uri, type)
-        }, openContentInitially = showPollsDirectly)
+        }, openContentInitially = showPollsDirectly, openInvitesInitially = showInvitesDirectly)
         if (showLocationShare) FynxGroupLocationShareDialog(onDismiss = { showLocationShare = false }) { label, details ->
             val mapsQuery = java.net.URLEncoder.encode(listOf(label, details).filter { it.isNotBlank() }.joinToString(" "), "UTF-8")
             shareGroupTextMessage("📍 Shared location: $label${if (details.isBlank()) "" else " — $details"}\nhttps://maps.google.com/?q=$mapsQuery")
