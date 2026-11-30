@@ -140,15 +140,40 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
                 }
             }
             if (!sessionIsCurrent()) return@LaunchedEffect
+            // Capture the account-scoped local revision immediately before the
+            // remote snapshot request. A create/edit/leave/member mutation while
+            // the request is in flight must win over this older server response.
+            val requestedRevision = withContext(Dispatchers.IO) {
+                FynxGroupsStore.revision(context, expectedAccountKey)
+            }
             FynxGroupRemoteClient.loadMyGroups(context, expectedAccountKey, requestToken).onSuccess { remoteGroups ->
                 if (sessionIsCurrent()) {
-                    val pendingIds = FynxGroupsStore.pendingSyncGroups(context, expectedAccountKey)
-                    val unsyncedLocalGroups = localGroups.filter {
+                    val latestLocalGroups = withContext(Dispatchers.IO) {
+                        FynxGroupsStore.load(context, expectedAccountKey)
+                    }
+                    val pendingIds = withContext(Dispatchers.IO) {
+                        FynxGroupsStore.pendingSyncGroups(context, expectedAccountKey)
+                    }
+                    val unsyncedLocalGroups = latestLocalGroups.filter {
                         it.id in pendingIds && remoteGroups.none { remote -> remote.id == it.id }
                     }
                     val reconciled = (remoteGroups + unsyncedLocalGroups).distinctBy { it.id }
-                    withContext(Dispatchers.IO) { FynxGroupsStore.save(context, reconciled, expectedAccountKey) }
-                    if (sessionIsCurrent()) groups = reconciled
+                    val saved = withContext(Dispatchers.IO) {
+                        FynxGroupsStore.saveIfRevisionMatches(
+                            context,
+                            reconciled,
+                            expectedAccountKey,
+                            requestedRevision
+                        )
+                    }
+                    if (sessionIsCurrent()) {
+                        // If the local revision changed during the request, do not
+                        // publish the stale remote snapshot. Reload the winning local
+                        // state so the list reflects the user's latest mutation.
+                        groups = if (saved) reconciled else withContext(Dispatchers.IO) {
+                            FynxGroupsStore.load(context, expectedAccountKey)
+                        }
+                    }
                 }
             }
         }
