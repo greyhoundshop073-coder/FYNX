@@ -97,3 +97,8 @@ fun decideFynxConversationScroll(
         }
     }
 }
+
+
+/** Keep unread arrivals visible while the reader is inside an active search. */
+fun shouldClearFynxUnreadCount(isNearBottom: Boolean, isSearchActive: Boolean): Boolean =
+    isNearBottom && !isSearchActive

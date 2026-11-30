@@ -114,6 +114,21 @@ class FynxConversationScrollPolicyTest {
         assertEquals(1, decision.unreadMessageDelta)
     }
 
+    @Test
+    fun unreadCountIsPreservedWhileSearchIsActiveEvenAtLatestSearchResult() {
+        assertFalse(shouldClearFynxUnreadCount(isNearBottom = true, isSearchActive = true))
+    }
+
+    @Test
+    fun unreadCountClearsWhenReaderReturnsToLatestOutsideSearch() {
+        assertTrue(shouldClearFynxUnreadCount(isNearBottom = true, isSearchActive = false))
+    }
+
+    @Test
+    fun unreadCountDoesNotClearWhenReaderIsAwayFromLatest() {
+        assertFalse(shouldClearFynxUnreadCount(isNearBottom = false, isSearchActive = false))
+    }
+
     private fun assertPreservesPosition(mutation: FynxConversationListMutation) {
         val decision = decideFynxConversationScroll(
             mutation,

@@ -1089,8 +1089,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         }
     }
 
-    LaunchedEffect(isNearLatestMessage) {
-        if (isNearLatestMessage) unreadIncomingCount = 0
+    LaunchedEffect(isNearLatestMessage, searchQuery) {
+        if (shouldClearFynxUnreadCount(isNearLatestMessage, searchQuery.isNotBlank())) {
+            unreadIncomingCount = 0
+        }
     }
 
     if (showChatSettings) {

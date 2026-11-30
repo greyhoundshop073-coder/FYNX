@@ -1042,8 +1042,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             if (lastIndex >= 0) messageListState.animateScrollToItem(lastIndex)
         }
     }
-    LaunchedEffect(isNearLatestGroupMessage) {
-        if (isNearLatestGroupMessage) unreadIncomingCount = 0
+    LaunchedEffect(isNearLatestGroupMessage, searchQuery) {
+        if (shouldClearFynxUnreadCount(isNearLatestGroupMessage, searchQuery.isNotBlank())) {
+            unreadIncomingCount = 0
+        }
     }
 
     if (!groupLoadComplete || selectedGroup == null) {
