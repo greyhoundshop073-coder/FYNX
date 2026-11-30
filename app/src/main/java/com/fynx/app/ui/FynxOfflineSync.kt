@@ -119,6 +119,9 @@ object FynxOfflineSync {
                 completed++
             } else {
                 val failure = result.exceptionOrNull()
+                // Expired/unauthorized sessions are recoverable after the user
+                // re-authenticates; do not turn them into terminal Failed sends.
+                if (failure != null && FynxBackendClient.isUnauthorizedFailure(failure)) break
                 if (failure != null && !FynxBackendClient.isOfflineQueueableFailure(failure)) {
                     val chatKey = conversationStoreKey(context, item)
                     val fallback = ChatMessage(
