@@ -11,6 +11,7 @@ def read(relative: str) -> str:
 
 
 production = read("app/src/main/java/com/fynx/app/ui/FynxProductionMessaging.kt")
+backend_client = read("app/src/main/java/com/fynx/app/ui/FynxBackendClient.kt")
 outbox = read("app/src/main/java/com/fynx/app/ui/FynxOfflineOutbox.kt")
 sync = read("app/src/main/java/com/fynx/app/ui/FynxOfflineSync.kt")
 store = read("app/src/main/java/com/fynx/app/ui/FynxChatStore.kt")
@@ -43,7 +44,8 @@ checks = [
     ("structured payload is restored from durable storage", 'o.optJSONObject("messagePayload")' in outbox and "messagePayload = payload" in outbox),
     ("structured sends have an opt-out used during retry", "allowOfflineQueue: Boolean = true" in structured and "!allowOfflineQueue" in structured),
     ("structured sends preserve a stable idempotency key", 'put("clientMessageId", requestId)' in structured and "requestId = requestId" in structured),
-    ("structured transport failures are queued only when eligible", "isAmbiguousTransportFailure(result.exceptionOrNull())" in structured and "FynxOfflineOutbox.enqueue(context, item, expectedAccountKey)" in structured),
+    ("structured transport failures require a current account token and typed eligibility", "canQueueOffline(result.exceptionOrNull())" in structured and "!expectedAccountKey.isNullOrBlank()" in structured and "!requestToken.isNullOrBlank()" in structured and "FynxBackendClient.hasAccessToken(context)" in structured and "FynxOfflineOutbox.enqueue(context, item, expectedAccountKey)" in structured),
+    ("offline queue policy rejects expired sessions and uses explicit retry status codes", "FynxBackendClient.isOfflineQueueableFailure(error)" in production and "FynxUnauthorizedException -> return false" in backend_client and "isOfflineQueueableHttpStatus(status: Int)" in backend_client),
     ("queued structured previews preserve type and payload", "messageType = normalizedType" in structured and "messagePayload = normalizedPayload" in structured),
     ("sync retries structured messages with original request ID", 'if (item.messageType == "text")' in sync and "sendStructuredMessage(" in sync and "requestId = item.requestId" in sync),
     ("sync never recursively queues failed retries", "allowOfflineQueue = false" in sync),
