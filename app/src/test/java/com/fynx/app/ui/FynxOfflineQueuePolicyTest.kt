@@ -1,0 +1,32 @@
+package com.fynx.app.ui
+
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FynxOfflineQueuePolicyTest {
+    @Test
+    fun onlyTypedNetworkFailuresAreEligibleForOfflineRetry() {
+        assertTrue(FynxProductionMessaging.canQueueOffline(UnknownHostException("Unable to resolve host")))
+        assertTrue(FynxProductionMessaging.canQueueOffline(ConnectException("Connection refused")))
+        assertTrue(FynxProductionMessaging.canQueueOffline(SocketTimeoutException("Read timed out")))
+        assertFalse(FynxProductionMessaging.canQueueOffline(IllegalArgumentException("A recipient is required.")))
+        assertFalse(FynxProductionMessaging.canQueueOffline(IllegalStateException("HTTP 401 unauthorized")))
+        assertFalse(FynxProductionMessaging.canQueueOffline(IllegalStateException("HTTP 403 forbidden")))
+        assertFalse(FynxProductionMessaging.canQueueOffline(IOException("connection text inside a validation response")))
+    }
+
+    @Test
+    fun onlyBackendRetryStatusCodesAreEligibleForOutbox() {
+        listOf(408, 425, 429, 500, 502, 503, 504).forEach {
+            assertTrue("HTTP $it should be retryable", FynxBackendClient.isOfflineQueueableHttpStatus(it))
+        }
+        listOf(400, 401, 403, 404, 422, 501).forEach {
+            assertFalse("HTTP $it must not enter the offline outbox", FynxBackendClient.isOfflineQueueableHttpStatus(it))
+        }
+    }
+}

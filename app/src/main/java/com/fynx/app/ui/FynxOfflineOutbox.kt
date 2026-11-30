@@ -69,10 +69,10 @@ object FynxOfflineOutbox {
         val name = preferencesName(context, expectedAccountKey) ?: return
         val current = loadForPreferences(context, name)
         val removed = current.firstOrNull { it.id == id }
-        removed?.localMediaPath?.let { path -> runCatching { File(path).delete() } }
         check(save(context, name, current.filterNot { it.id == id })) {
             "Pending message could not be removed from the durable outbox."
         }
+        removed?.localMediaPath?.let { path -> runCatching { File(path).delete() } }
         removed?.let { notifyRecipient(it.recipient) }
     }
 
