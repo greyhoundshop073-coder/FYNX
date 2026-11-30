@@ -138,7 +138,7 @@ Before changing a shared file:
 5. Add a regression test for the reproduced failure and a source/runtime gate only when it checks a real contract.
 6. Review the complete diff and all callers before pushing.
 
-## 6. Current GitHub ownership and evidence snapshot (2026-11-29)
+## 6. GitHub ownership and evidence snapshots
 
 The following was checked against GitHub on 2026-11-29. Re-fetch before relying on it.
 
@@ -180,6 +180,44 @@ The following was checked against GitHub on 2026-11-29. Re-fetch before relying 
 - PR #523 remains an older open Chat/Groups candidate with overlapping behavior and a stale base. Do not merge it wholesale or overwrite newer #537/#588/#628 work. Compare its unique changes against current canonical and port only an approved, still-missing requirement.
 - PR #535 and mixed candidate #580 are not to be merged wholesale. Inspect for unique requirements only; preserve the selective canonical integration strategy.
 - Calls/Marketplace Live Proof is a separate Calls workstream. Do not mix call feature changes into Chat/Groups reliability or UI PRs without explicit coordination.
+
+### 2026-11-30 — current cross-chat ownership and exact PR snapshot
+
+Rechecked against live GitHub on 2026-11-30. Canonical remains `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571` on `integration/fynx-single-apk-20261013`. All feature PRs below target canonical; none is merged by this handoff.
+
+**PR #631 — Chat 1 foundation reconciliation**
+- Branch: `foundation/chat-groups-reconciliation-20261129`; base canonical `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571`.
+- Code checkpoint: `5670dec554d0f9b2466b6dbb9d11f367147119f5`; latest handoff-document checkpoint: `d94e88be7c8495aa26eced1ddec4b2bf65f56d44`.
+- Selectively ports durable private-history and server-ack replacement, outbox cleanup-after-commit, account-scoped group revisions and stale-snapshot rejection, typed offline retry classification, per-account/per-group read-receipt capability, backend search/receipt flags and focused regression tests. It does not edit Compose UI files.
+- Exact code checkpoint passed Backend CI [46376014359](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46376014359), Chat Final Closure [46376014328](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46376014328), Chat/Group Parity [46376014235](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46376014235), and Android Build [46376014385](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46376014385). Android Build's fast build/test/lint passed; full build, emulator instrumentation, screenshot capture and production backend reachability were skipped. Latest docs-only checkpoint requires its own exact-head checks.
+- The added instrumentation tests are present but have not been executed by these workflows. No live backend certification or APK is claimed.
+
+**PR #588 — historical recovery source, not the current merge candidate**
+- Its head `ac7b4725ee4a2407d9e0cd7663e61d77aeae6591` is 51 commits behind current canonical. Use only as a source for unique missing behavior; do not merge it wholesale. The safe foundation port is PR #631.
+
+**PR #628 — Chat 2 Telegram-glass Group UI**
+- Current head: `4103b4aa6daccfe8694eb7bdcf3a2d922282a3c7`; base is one commit behind current canonical. Android Build [46374128343](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46374128343), Chat/Group Parity [46374128417](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46374128417) and Chat Final Closure [46374128324](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46374128324) passed. Full emulator instrumentation/screenshots were skipped. Keep the draft and reconcile shared files selectively.
+
+**PR #630 — Chat 3 conversation presentation primitives**
+- Current head: `89c0ffa67df72ab6056af7fdc186586b4f42f689`; Android Build [46373446160](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46373446160), Chat/Group Parity [46373446254](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46373446254) and Chat Final Closure [46373446257](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46373446257) passed. The primitives are not yet integrated into active message screens. The PR body/comment test count differs (20 vs 19); reconcile it.
+
+**PR #632 — Chat 4 account-scoped draft persistence**
+- Current head: `d0bb24c534f093c067370ca9ef2136baa1751250`; Android Build [46374284063](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46374284063), Chat/Group Parity [46374284005](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46374284005) and Chat Final Closure [46374284067](https://github.com/greyhoundshop073-coder/FYNX/actions/runs/46374284067) passed. Draft store exists, but `ChatsPanel.kt` integration, draft preview/indicators, unread controls and cold-restart proof remain open.
+
+### Exact cross-chat file and hunk ownership
+
+- **Chat 1 — foundation:** `FynxBackendClient.kt`, `FynxChatStore.kt`, `FynxGroupsStore.kt`, `FynxGroupRemoteClient.kt`, `FynxOfflineOutbox.kt`, `FynxOfflineSync.kt`, `FynxProductionMessaging.kt`, related backend capability route/tests and foundation tests. Other chats must not edit these without explicit coordination.
+- **Chat 2 — Group manager/tools:** `FynxGroupSettingsPanel.kt`, `FynxGroupSocialBatch.kt`, and group-directory/member/tools regions of `FynxGroupsPanel.kt`. Chat 2 owns wiring `FynxGroupsStore.revision` and `saveIfRevisionMatches` into the group refresh flow. It must not add conversation bubble/message-list changes.
+- **Chat 3 — conversation experience:** `ConversationPanel.kt` and the conversation-message/bubble/composer/scroll region of `FynxGroupsPanel.kt`, but only after Chat 2 releases that hunk or both owners agree on a non-overlapping patch. Chat 3 owns wiring `RemoteMessagePage.supportsReadReceipts` and `applyGroupReadReceiptUpdates`, using only server-returned reader data.
+- **Chat 4 — Chat directory/list:** `ChatsPanel.kt`; may integrate `FynxChatDraftStore` from PR #632, draft preview/indicator, unread/read actions and pending/failed row states. Chat 4 must not edit `FynxGroupsPanel.kt` or group refresh logic.
+- **Shared-file rule:** `FynxGroupsPanel.kt` has separate Chat 2 and Chat 3 regions; no simultaneous edits. PR #628 contains historical `ConversationPanel.kt` hunks that must be selectively reconciled with Chat 3, not copied wholesale.
+
+### Foundation integration actions still required
+
+1. Chat 2: capture the group revision before a remote refresh, verify the initiating session remains current, then call `saveIfRevisionMatches`; preserve/reload local groups when the revision changed.
+2. Chat 3: ensure offline-first pending bubbles retain the local sender identity even when `currentUserId` cannot be fetched, keep the pending bubble visible before clearing the composer, and durably persist its local snapshot. Consume group receipt capability only when advertised and apply server-returned reader lists only.
+3. Chat 4: wire account-scoped drafts into list/conversation entry/exit, draft preview, unread controls and pending/failed indicators; add process-death/cold-restart coverage.
+4. Keep all group membership, ownership, permissions and moderation server-authoritative. Local revisions protect against stale snapshots; they do not grant authorization.
 
 ## 7. Finite acceptance checklist — Private Chat
 
