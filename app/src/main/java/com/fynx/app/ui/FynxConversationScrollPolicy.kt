@@ -44,7 +44,8 @@ fun decideFynxConversationScroll(
 ): FynxConversationScrollDecision {
     if (mutation == FynxConversationListMutation.SEARCH_RESULTS || isSearchActive) {
         return FynxConversationScrollDecision(
-            action = FynxConversationScrollAction.SHOW_SEARCH_RESULTS
+            action = FynxConversationScrollAction.SHOW_SEARCH_RESULTS,
+            unreadMessageDelta = if (isSearchActive && mutation == FynxConversationListMutation.INCOMING_MESSAGE) 1 else 0
         )
     }
 
