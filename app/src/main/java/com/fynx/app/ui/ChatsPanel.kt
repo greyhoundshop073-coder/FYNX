@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,7 +59,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                 FynxChatDraftStore.load(context, preview.username)
                     ?.takeIf { it.isNotBlank() }
                     ?.let { drafts[identity] = it }
-                if (FynxChatStore.load(context, preview.username).any { it.fromMe && !it.delivered && !it.deleted }) {
+                if (hasPendingOutgoingChatMessage(FynxChatStore.load(context, preview.username))) {
                     pending += identity
                 }
                 if (loadChatListManualUnread(context, preview.username)) manualUnread += identity
@@ -409,6 +410,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                                 scope.launch {
                                                     try {
                                                         markChatRead(chat)
+                                                    } catch (cancelled: CancellationException) {
+                                                        throw cancelled
                                                     } catch (error: Exception) {
                                                         snackbarHostState.showSnackbar(error.message ?: "Could not mark conversation as read.")
                                                     }
