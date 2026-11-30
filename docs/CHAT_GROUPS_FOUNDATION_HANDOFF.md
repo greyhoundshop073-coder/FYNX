@@ -7,7 +7,7 @@
 **Documentation checkpoint:** `0ffdf54e105dd94fc877ebd59ea5b01474e50699`  
 **Canonical base:** `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571`  
 **Target:** `integration/fynx-single-apk-20261013`  
-**Status:** Draft/open; not merged. No feature APK produced.
+**Status:** Draft/open; not merged. No feature APK produced. The live PR head is the source of truth for the latest grouped commit SHA.
 
 ## What this foundation delivers
 
@@ -16,6 +16,8 @@
 - `FynxGroupsStore.revision(context, accountKey): Long` and `saveIfRevisionMatches(context, groups, accountKey, expectedRevision): Boolean` provide account-scoped compare-before-save protection against stale remote group snapshots. Local mutations increment the revision.
 - `FynxBackendClient.isOfflineQueueableFailure(error)` uses typed network failures and explicit retryable HTTP statuses (408, 425, 429, 500, 502, 503, 504). Unauthorized and permanent/validation failures are not queued.
 - `FynxProductionMessaging.sendText` and structured sends preserve the original client request ID for idempotent retry and use the typed offline-queue policy.
+- Locally generated `offline-*` message IDs are always converted to outgoing bubbles, even when a cold-offline `/api/me` lookup cannot resolve the numeric sender ID; JVM regression tests cover outgoing and incoming direction.
+- `sendText` accepts an optional `marketplaceListingId` and persists it with an offline item so reconnect sync can attach listing context only after server acceptance.
 - `FynxGroupRemoteClient.RemoteMessagePage.supportsReadReceipts` exposes explicit server capability; the in-memory capability cache is scoped to the signed-in account and group. `markMessagesRead` is gated on that capability.
 - `applyGroupReadReceiptUpdates` applies server-provided reader lists only to matching messages.
 
@@ -37,10 +39,17 @@ PR #628 contains historical `ConversationPanel.kt` changes; those hunks must be 
 
 1. **Chat List / Groups owner:** capture `requestedRevision = FynxGroupsStore.revision(context, accountKey)` before requesting remote groups; after confirming the initiating account/session is still current, call `saveIfRevisionMatches(context, remoteGroups, accountKey, requestedRevision)`. If false, preserve/reload the latest local list. This UI caller is not changed in PR #631.
 2. **Group conversation owner:** consume `RemoteMessagePage.supportsReadReceipts`; apply successful server read responses with `applyGroupReadReceiptUpdates`. Do not infer receipt support from pagination cursors or synthesize readers locally.
-3. **Private conversation owner (Chat 3):** the offline send result currently obtains its sender ID via `FynxBackendClient.currentUserId(context)`. On a cold offline start that lookup may fail. Ensure the current user's local identity is available to the pending-message renderer, the pending bubble is shown before the composer clears, and its snapshot is committed with `saveDurably`. This UI behavior remains an integration check; PR #631 does not change the protected conversation UI.
+3. **Private conversation owner (Chat 3):** pass the composer’s optional Marketplace listing ID into `sendText(..., marketplaceListingId = ...)` when sending a listing-context message. Do not call the listing-attachment endpoint against a local `offline-*` ID; `FynxOfflineSync` already persists the accepted server message ID, attaches the listing, and retains the outbox item until that attachment succeeds. Keep the pending bubble visible before clearing the composer and commit its snapshot with `saveDurably`. Chat 1 now guarantees `offline-*` IDs convert to outgoing messages even when `/api/me` is unavailable; Chat 3 still owns UI rendering and composer integration.
 4. Keep membership, ownership, group permissions and moderation server-authoritative. A local revision guard is not an authorization check.
 
-## Exact-head validation evidence
+## Grouped offline identity and runtime-gate correction
+
+- Added a deterministic rule and JVM coverage so `offline-*` messages remain outgoing when the numeric sender ID cannot be retrieved while offline.
+- Added an optional Marketplace listing context parameter to `sendText` and persisted it to the retry item; reconnect drain already handles server acceptance, listing attachment and durable cleanup.
+- Added this foundation branch to the Android workflow's full-build/KVM/emulator/screenshot gates. Its next PR validation should run Android instrumentation and capture real app screens instead of skipping those jobs.
+- Separated `push` and `pull_request` concurrency groups so the two event types for the same branch cannot cancel each other. Same-event reruns still replace older in-progress checks.
+
+## Previous-head validation evidence (before the grouped correction)
 
 | Workflow | Run | Result | What actually ran |
 |---|---:|---|---|
@@ -49,7 +58,7 @@ PR #628 contains historical `ConversationPanel.kt` changes; those hunks must be 
 | FYNX Android Build | 46376014385 | Success | Fast build/test/lint passed; full build and Android emulator/runtime capture were skipped |
 | FYNX Backend CI | 46376014359 | Success | Backend tests including private-message history pagination/isolation, group search/cursor scope, route registration and group authorization |
 
-**Not executed / not certified:** the added Android instrumentation tests have not been run by these workflows; emulator setup and instrumentation steps were skipped. Production backend reachability was skipped. No installed-device screenshots, live realtime, live push, or live server read-receipt proof are claimed.
+**Not executed on the previous head:** Android instrumentation, full emulator flow, screenshots and production backend reachability. The workflow change above requests these on the new grouped head; results must be read from the new exact-head run before describing them as passed. No live realtime, live push, or live server read-receipt proof is claimed from the previous checks.
 
 ## Remaining work / blockers
 

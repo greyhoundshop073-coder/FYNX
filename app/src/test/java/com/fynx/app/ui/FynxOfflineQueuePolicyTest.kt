@@ -29,4 +29,43 @@ class FynxOfflineQueuePolicyTest {
             assertFalse("HTTP $it must not enter the offline outbox", FynxBackendClient.isOfflineQueueableHttpStatus(it))
         }
     }
+    private fun remoteMessage(id: String, senderId: String) =
+        FynxProductionMessaging.RemoteMessage(
+            id = id,
+            senderId = senderId,
+            recipientId = "peer",
+            text = "hello",
+            timestamp = 1_700_000_000_000L,
+            delivered = false,
+            read = false,
+            edited = false,
+            deleted = false,
+            replyToId = null
+        )
+
+    @Test
+    fun offlinePendingMessageRemainsOutgoingWhenSenderIdLookupWasUnavailable() {
+        val converted = FynxProductionMessaging.toChatMessage(
+            remoteMessage(id = "offline-pending-123", senderId = ""),
+            currentUserId = "current-user-id"
+        )
+        assertTrue(converted.fromMe)
+        assertFalse(converted.delivered)
+        assertFalse(converted.read)
+    }
+
+    @Test
+    fun acceptedAndIncomingMessagesKeepServerAuthoritativeDirection() {
+        val accepted = FynxProductionMessaging.toChatMessage(
+            remoteMessage(id = "server-123", senderId = "current-user-id"),
+            currentUserId = "current-user-id"
+        )
+        val incoming = FynxProductionMessaging.toChatMessage(
+            remoteMessage(id = "server-456", senderId = "other-user-id"),
+            currentUserId = "current-user-id"
+        )
+        assertTrue(accepted.fromMe)
+        assertFalse(incoming.fromMe)
+    }
+
 }

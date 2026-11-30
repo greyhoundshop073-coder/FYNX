@@ -36,6 +36,8 @@ success_order = [
 
 checks = [
     ("ordinary text/media sends retain the existing offline queue", "allowOfflineQueue: Boolean = true" in production and "FynxOfflineOutbox.enqueue" in production),
+    ("locally generated offline IDs always render as outgoing without relying on /api/me", 'fromMe = message.id.startsWith("offline-") || message.senderId == currentUserId' in production),
+    ("text-send outbox entries preserve optional Marketplace listing context for reconnect", "marketplaceListingId: String? = null" in production and "marketplaceListingId = marketplaceListingId?.trim()?.takeIf { it.isNotBlank() }" in production),
     ("ordinary outbox entries retain reply and media fields", all(token in production for token in ["replyToId = replyToId", "mediaId = mediaId", "mediaType = mediaType"])),
     ("outbox remains durable and account-scoped", "SharedPreferences" in outbox and "FynxAuthStore.accountStorageKey(context)" in outbox and "PREFS_PREFIX + encodedAccount" in outbox),
     ("outbox refuses to queue without an account identity", "val name = preferencesName(context, expectedAccountKey) ?: return false" in outbox),

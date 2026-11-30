@@ -343,7 +343,8 @@ object FynxProductionMessaging {
         allowOfflineQueue: Boolean = true,
         requestId: String = UUID.randomUUID().toString(),
         expectedAccountKey: String? = FynxAuthStore.accountStorageKey(context),
-        requestToken: String? = FynxBackendClient.accessToken(context)
+        requestToken: String? = FynxBackendClient.accessToken(context),
+        marketplaceListingId: String? = null
     ): Result<RemoteMessage> {
         val normalizedRecipient = recipientUsername.trim().removePrefix("@").lowercase()
         val currentUsername = (FynxAuthStore.load(context).username ?: "").trim().removePrefix("@").lowercase()
@@ -385,7 +386,8 @@ object FynxProductionMessaging {
                     mediaId = mediaId,
                     mediaType = mediaType,
                     voiceDurationMs = voiceDurationMs,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    marketplaceListingId = marketplaceListingId?.trim()?.takeIf { it.isNotBlank() }
                 )
                 if (!FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) return result
                 if (!FynxOfflineOutbox.enqueue(context, item, expectedAccountKey)) return result
@@ -570,7 +572,8 @@ object FynxProductionMessaging {
         val mediaUrl = message.mediaUrl?.trim()?.takeIf { it.isNotBlank() && mediaType != null && (!message.mediaId.isNullOrBlank() || it.startsWith("file://", ignoreCase = true)) }
         return ChatMessage(
             text = if (message.deleted) "Message deleted" else message.text,
-            fromMe = message.senderId == currentUserId,
+            // Offline IDs are created locally; do not rely on a live /api/me lookup to render them as outgoing.
+            fromMe = message.id.startsWith("offline-") || message.senderId == currentUserId,
             id = message.id,
             timestamp = message.timestamp,
             delivered = message.delivered,
