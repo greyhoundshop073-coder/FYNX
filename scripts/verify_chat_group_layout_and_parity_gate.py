@@ -133,13 +133,22 @@ require("active Group More menu exposes Leave group or transfer ownership for ow
 require("non-owner Leave group calls the authenticated backend leave endpoint before account-scoped local group removal", "FynxGroupRemoteClient.leaveGroup(context, groupId)" in NON_OWNER_LEAVE and "FynxGroupsStore.removeGroup(context, groupId, groupAccountKey.takeUnless { it == \"signed_out\" })" in NON_OWNER_LEAVE and "onBack()" in NON_OWNER_LEAVE and NON_OWNER_LEAVE.index("FynxGroupRemoteClient.leaveGroup(context, groupId)") < NON_OWNER_LEAVE.index("FynxGroupsStore.removeGroup(context, groupId, groupAccountKey.takeUnless { it == \"signed_out\" })") < NON_OWNER_LEAVE.index("onBack()"))
 require("group owner must transfer ownership to another current member before leaving", "FynxGroupRemoteClient.transferOwnership(context, groupId, transferTargetUsername)" in ACTIVE_GROUP and "transferCandidates" in ACTIVE_GROUP and "member.copy(role = FynxGroupRole.MODERATOR)" in ACTIVE_GROUP)
 require("Android group remote client wraps authenticated ownership and leave endpoints", "suspend fun transferOwnership" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "suspend fun leaveGroup" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
+# Chat 3 private and group composer completion contracts.
+require("private Chat has one anchored call-options icon instead of separate permanent call icons", PRIVATE.count("IconButton(onClick = { showCallMenu = true }") == 1 and "DropdownMenu(expanded = showCallMenu" in PRIVATE and "IconButton(onClick = onVoiceCall" not in PRIVATE and "IconButton(onClick = onVideoCall" not in PRIVATE)
+require("private Chat avatar and contact name share the same profile destination", PRIVATE.count("onOpenProfile(chat.username)") >= 2 and 'onClickLabel = "Open ${chat.name}\'s profile"' in PRIVATE)
+require("private voice and video choices route to the real Calls screen and WebRTC engine", "onVoiceCall = { callTarget = openChat!!.username" in APP and "onVideoCall = { callTarget = openChat!!.username" in APP and "FynxWebRtcCallEngine(" in CALLS and "realtimeClient.sendCallInvite" in CALLS)
+require("private composer loads, debounces and saves drafts on IO", "FynxChatDraftStore.load(context, chat.username)" in PRIVATE and "delay(450L)" in PRIVATE and "FynxChatDraftStore.save(context, chat.username, text)" in PRIVATE and "withContext(Dispatchers.IO)" in PRIVATE)
+require("private composer clears drafts only after confirmed send and preserves offline enqueue failures", "FynxChatDraftStore.clear(context, chat.username)" in PRIVATE and "FynxOfflineOutbox.enqueue(" in PRIVATE and "Message saved on this device" in PRIVATE)
+require("Group composer uses a distinct group_<id> draft key and restores drafts on entry", 'val groupDraftKey = remember(groupId) { "group_$groupId" }' in ACTIVE_GROUP and "FynxChatDraftStore.load(context, groupDraftKey)" in ACTIVE_GROUP)
+require("Group composer debounces draft writes on IO", "FynxChatDraftStore.save(context, groupDraftKey, text)" in ACTIVE_GROUP and "delay(450L)" in ACTIVE_GROUP and "withContext(Dispatchers.IO)" in ACTIVE_GROUP)
+require("Group composer persists before sending, clears only after server success, and retains drafts on failure", "FynxChatDraftStore.save(context, groupDraftKey, normalized)" in ACTIVE_GROUP and "FynxChatDraftStore.clear(context, groupDraftKey)" in ACTIVE_GROUP and "FynxGroupRemoteClient.sendMessage(context, groupId, message" in ACTIVE_GROUP)
+
 failed = [label for label, ok in checks if not ok]
 print(f"CHAT/GROUP ACTIVE-SCREEN PARITY + LAYOUT: {len(checks)-len(failed)}/{len(checks)} checks passed")
 if failed:
     raise SystemExit("GATE RED: " + "; ".join(failed))
 print("GATE GREEN: active Chat/Group route, realtime, and layout contracts are present")
 
-# Chat 3 private and group composer completion contracts.
 require("private Chat has one anchored call-options icon instead of separate permanent call icons", PRIVATE.count("IconButton(onClick = { showCallMenu = true }") == 1 and "DropdownMenu(expanded = showCallMenu" in PRIVATE and "IconButton(onClick = onVoiceCall" not in PRIVATE and "IconButton(onClick = onVideoCall" not in PRIVATE)
 require("private Chat avatar and contact name share the same profile destination", PRIVATE.count("onOpenProfile(chat.username)") >= 2 and 'onClickLabel = "Open ${chat.name}\'s profile"' in PRIVATE)
 require("private voice and video choices route to the real Calls screen and WebRTC engine", "onVoiceCall = { callTarget = openChat!!.username" in APP and "onVideoCall = { callTarget = openChat!!.username" in APP and "FynxWebRtcCallEngine(" in CALLS and "realtimeClient.sendCallInvite" in CALLS)
