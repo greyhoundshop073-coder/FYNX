@@ -45,6 +45,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
     var chatSearch by remember { mutableStateOf("") }
     var draftPreviews by remember { mutableStateOf(emptyMap<String, String>()) }
     var pendingRecipients by remember { mutableStateOf(emptySet<String>()) }
+    var failedRecipients by remember { mutableStateOf(emptySet<String>()) }
     var manuallyUnreadRecipients by remember { mutableStateOf(emptySet<String>()) }
     val snackbarHostState = remember { SnackbarHostState() }
     val latestChats by rememberUpdatedState(chats)
@@ -53,22 +54,24 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         val snapshot = withContext(Dispatchers.IO) {
             val drafts = mutableMapOf<String, String>()
             val pending = mutableSetOf<String>()
+            val failed = mutableSetOf<String>()
             val manualUnread = mutableSetOf<String>()
             sourceChats.forEach { preview ->
                 val identity = chatListIdentity(preview.username)
                 FynxChatDraftStore.load(context, preview.username)
                     ?.takeIf { it.isNotBlank() }
                     ?.let { drafts[identity] = it }
-                if (hasPendingOutgoingChatMessage(FynxChatStore.load(context, preview.username))) {
-                    pending += identity
-                }
+                val messages = FynxChatStore.load(context, preview.username)
+                if (hasPendingOutgoingChatMessage(messages)) pending += identity
+                if (hasFailedOutgoingChatMessage(messages)) failed += identity
                 if (loadChatListManualUnread(context, preview.username)) manualUnread += identity
             }
-            Triple(drafts, pending, manualUnread)
+            ChatListIndicatorSnapshot(drafts, pending, failed, manualUnread)
         }
-        draftPreviews = snapshot.first
-        pendingRecipients = snapshot.second
-        manuallyUnreadRecipients = snapshot.third
+        draftPreviews = snapshot.drafts
+        pendingRecipients = snapshot.pendingRecipients
+        failedRecipients = snapshot.failedRecipients
+        manuallyUnreadRecipients = snapshot.manuallyUnreadRecipients
     }
 
     suspend fun refreshChats() {
@@ -270,7 +273,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                 singleLine = true,
                 shape = FynxDesign.ControlShape,
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search chats") },
-                placeholder = { Text("Search names, usernames or latest message") },
+                placeholder = { Text("Search names, usernames, drafts or latest message") },
             )
             Spacer(Modifier.height(14.dp))
             if (visibleChats.isEmpty()) {
@@ -301,6 +304,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                         val displayedUnread = chatListUnreadBadgeCount(unread, manuallyUnread)
                         val draft = draftPreviews[identity]
                         val pending = identity in pendingRecipients
+                        val failed = identity in failedRecipients
+                        val unreadMenuAction = chatListUnreadMenuAction(unread, manuallyUnread)
 
                         Row(
                             modifier = Modifier
@@ -360,7 +365,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                             draft = draft,
                                             pinned = pinned,
                                             muted = muted,
-                                            pending = pending
+                                            pending = pending,
+                                            failed = failed
                                         ),
                                         modifier = Modifier.weight(1f),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -403,11 +409,11 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                     onDismissRequest = { openMenuFor = null }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text(if (unread > 0) "Mark as read" else "Mark unread on this device") },
+                                        text = { Text(chatListUnreadMenuLabel(unreadMenuAction)) },
                                         onClick = {
                                             openMenuFor = null
-                                            if (displayedUnread > 0) {
-                                                scope.launch {
+                                            when (unreadMenuAction) {
+                                                ChatListUnreadMenuAction.MARK_READ -> scope.launch {
                                                     try {
                                                         markChatRead(chat)
                                                     } catch (cancelled: CancellationException) {
@@ -416,15 +422,25 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                                         snackbarHostState.showSnackbar(error.message ?: "Could not mark conversation as read.")
                                                     }
                                                 }
-                                            } else {
-                                                scope.launch {
-                                                    val saved = withContext(Dispatchers.IO) {
-                                                        saveChatListManualUnread(context, chat.username, true)
-                                                    }
-                                                    if (saved) {
-                                                        manuallyUnreadRecipients = manuallyUnreadRecipients + identity
-                                                    } else {
-                                                        snackbarHostState.showSnackbar("Could not save the unread reminder.")
+                                                ChatListUnreadMenuAction.CLEAR_LOCAL_REMINDER,
+                                                ChatListUnreadMenuAction.MARK_UNREAD -> {
+                                                    val markUnread = unreadMenuAction == ChatListUnreadMenuAction.MARK_UNREAD
+                                                    scope.launch {
+                                                        val saved = withContext(Dispatchers.IO) {
+                                                            saveChatListManualUnread(context, chat.username, markUnread)
+                                                        }
+                                                        if (saved) {
+                                                            manuallyUnreadRecipients = if (markUnread) {
+                                                                manuallyUnreadRecipients + identity
+                                                            } else {
+                                                                manuallyUnreadRecipients - identity
+                                                            }
+                                                        } else {
+                                                            snackbarHostState.showSnackbar(
+                                                                if (markUnread) "Could not save the unread reminder."
+                                                                else "Could not clear the unread reminder."
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }

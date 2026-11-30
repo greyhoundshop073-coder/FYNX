@@ -9,7 +9,7 @@ class FynxChatListPresentationTest {
     @Test
     fun draftPreviewTakesPriorityOverLastMessageAndPendingState() {
         assertEquals(
-            "Draft: I will send this later",
+            "Pending • Draft: I will send this later",
             chatListPreviewText(
                 lastMessage = "Previous message",
                 draft = "I will send this later",
@@ -69,6 +69,56 @@ class FynxChatListPresentationTest {
             hasPendingOutgoingChatMessage(
                 listOf(ChatMessage(text = "deleted", fromMe = true, delivered = false, deleted = true))
             )
+        )
+    }
+
+    @Test
+    fun explicitOutgoingFailureIsNotMisclassifiedAsPending() {
+        val failed = ChatMessage(
+            text = "send failed",
+            fromMe = true,
+            delivered = false,
+            messagePayload = mapOf("deliveryState" to "failed")
+        )
+        assertTrue(hasFailedOutgoingChatMessage(listOf(failed)))
+        assertFalse(hasPendingOutgoingChatMessage(listOf(failed)))
+
+        val incoming = failed.copy(fromMe = false)
+        assertFalse(hasFailedOutgoingChatMessage(listOf(incoming)))
+    }
+
+    @Test
+    fun failedPendingAndDraftIndicatorsCanAllRemainVisible() {
+        assertEquals(
+            "Failed • Pending • Draft: follow-up",
+            chatListPreviewText(
+                lastMessage = "Previous message",
+                draft = "follow-up",
+                pinned = false,
+                muted = false,
+                pending = true,
+                failed = true
+            )
+        )
+    }
+
+    @Test
+    fun unreadMenuDistinguishesServerUnreadAndLocalReminderActions() {
+        assertEquals(
+            ChatListUnreadMenuAction.MARK_READ,
+            chatListUnreadMenuAction(serverUnreadCount = 2, manuallyUnread = true)
+        )
+        assertEquals(
+            ChatListUnreadMenuAction.CLEAR_LOCAL_REMINDER,
+            chatListUnreadMenuAction(serverUnreadCount = 0, manuallyUnread = true)
+        )
+        assertEquals(
+            ChatListUnreadMenuAction.MARK_UNREAD,
+            chatListUnreadMenuAction(serverUnreadCount = 0, manuallyUnread = false)
+        )
+        assertEquals(
+            "Clear unread reminder",
+            chatListUnreadMenuLabel(ChatListUnreadMenuAction.CLEAR_LOCAL_REMINDER)
         )
     }
 

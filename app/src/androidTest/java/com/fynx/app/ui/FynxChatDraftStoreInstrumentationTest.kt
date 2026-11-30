@@ -97,6 +97,16 @@ class FynxChatDraftStoreInstrumentationTest {
     }
 
     @Test
+    fun committedDraftCanBeReadThroughAFreshApplicationContext() {
+        activate(accountA)
+        val expected = "persist across a fresh context"
+        assertTrue(FynxChatDraftStore.save(context, privateConversationKey, expected))
+
+        val freshContext = context.createPackageContext(context.packageName, 0)
+        assertEquals(expected, FynxChatDraftStore.load(freshContext, privateConversationKey))
+    }
+
+    @Test
     fun conversationKeysIgnoreLeadingAtAndUsernameCase() {
         activate(accountA)
         val alternateKey = "@${privateConversationKey.uppercase()}"
