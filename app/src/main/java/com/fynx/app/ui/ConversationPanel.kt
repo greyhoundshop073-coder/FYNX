@@ -1568,15 +1568,16 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                     if (message.text.isNotBlank()) SelectionContainer { Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp) }
                                 }
                                 if (message.edited) Text("Edited", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
-                                FynxConversationMessageMetadata(
-                                    timestamp = formatMessageClock(message.timestamp),
-                                    deliveryState = message.fynxDeliveryState(),
-                                    modifier = Modifier.align(Alignment.End),
-                                    timestampColor = if (message.fromMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    deliveryColor = glassPalette.messageMuted,
-                                    readColor = glassPalette.messageText,
-                                    failedColor = MaterialTheme.colorScheme.error
-                                )
+                                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End) {
+                                    FynxConversationMessageMetadata(
+                                        timestamp = formatMessageClock(message.timestamp),
+                                        deliveryState = message.fynxDeliveryState(),
+                                        timestampColor = if (message.fromMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        deliveryColor = glassPalette.messageMuted,
+                                        readColor = glassPalette.messageText,
+                                        failedColor = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                             }
                             message.reaction?.takeIf { it.isNotBlank() }?.let { reaction ->
