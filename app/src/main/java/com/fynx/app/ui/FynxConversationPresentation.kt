@@ -122,7 +122,7 @@ private fun groupSenderIdentity(message: ChatMessage): String? {
         ?.lowercase(Locale.ROOT)
     if (username != null) return "username:$username"
 
-    return username?.let { "username:$it" }
+    return null
 }
 
 private const val DEFAULT_GROUP_SENDER_WINDOW_MILLIS = 5 * 60 * 1000L
