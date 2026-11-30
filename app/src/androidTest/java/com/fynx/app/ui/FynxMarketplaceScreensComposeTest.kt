@@ -184,7 +184,9 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
         compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
-        compose.onNodeWithTag("fynx-marketplace-checkout-state").performTextInput("Rivers")
+        // State is a shared dropdown picker, not an editable text field.
+        compose.onNodeWithText("State").performClick()
+        compose.onNodeWithText("Rivers").performClick()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
