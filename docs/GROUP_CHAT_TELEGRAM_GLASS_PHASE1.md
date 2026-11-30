@@ -159,3 +159,14 @@ The latest source inspection found that both current conversation implementation
 - Commit: `01f9b005ff2f6b05d1580d2e8fd4063eb6f3f800`.
 - This closes the source-level stale-refresh overwrite path. Exact-head Android build/unit tests and parity checks must pass before marking it verified. Emulator/device race reproduction and visual certification remain outstanding.
 - Current canonical base observed: `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571`; PR #628 is now 2 commits ahead / 0 behind at the last compare. This is not a merge authorization.
+
+
+## 13. Supervisor compiler-failure correction — 2026-11-30
+
+- Exact-head red CI was traced in Android Build, Chat/Group Parity and Chat Final Closure to two source compilation faults: missing `androidx.compose.ui.draw.clip` in `FynxGroupInfoDialog.kt`, and an unresolved call to revision APIs that exist in Chat 1's unmerged #631 branch but are not present in this PR's canonical compile base.
+- Added the missing Compose import.
+- Replaced the unavailable cross-PR API calls with `FynxGroupListRefreshGuard`: it captures the local groups and pending-sync IDs immediately before the remote list request, then compares and saves under the same monitor used by the canonical `@Synchronized` `FynxGroupsStore` methods. A newer local group or pending-sync mutation makes the compare fail; the UI reloads the latest local list instead of accepting the stale remote snapshot. Chat 1's protected `FynxGroupsStore.kt` was not modified.
+- Added regression tests for unchanged snapshots, locally changed groups and pending-sync changes.
+- Group avatar and group title now each have their own labelled button hit target to open Group Info; the surrounding row is no longer the only clickable target.
+- Voice and Video call choices remain disabled and are labelled unavailable; the menu explains that the calling stack is not integrated. No fake call action was added.
+- Exact-head Android Build, Chat Final Closure and Group Parity checks are required on this grouped correction before it can be considered green.

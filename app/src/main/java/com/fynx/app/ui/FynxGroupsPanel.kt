@@ -140,36 +140,33 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
                 }
             }
             if (!sessionIsCurrent()) return@LaunchedEffect
-            // Capture the account-scoped local revision immediately before the
-            // remote snapshot request. A create/edit/leave/member mutation while
-            // the request is in flight must win over this older server response.
-            val requestedRevision = withContext(Dispatchers.IO) {
-                FynxGroupsStore.revision(context, expectedAccountKey)
+            // Capture an account-scoped, durable local snapshot after pending work
+            // has drained and immediately before the remote request. The canonical
+            // store currently exposes synchronized load/save/mutation methods; the
+            // refresh guard uses that same monitor for compare-and-save so local
+            // create/edit/leave/pending-sync changes cannot be overwritten.
+            val requestedSnapshot = withContext(Dispatchers.IO) {
+                FynxGroupListRefreshGuard.capture(context, expectedAccountKey)
             }
             FynxGroupRemoteClient.loadMyGroups(context, expectedAccountKey, requestToken).onSuccess { remoteGroups ->
                 if (sessionIsCurrent()) {
-                    val latestLocalGroups = withContext(Dispatchers.IO) {
-                        FynxGroupsStore.load(context, expectedAccountKey)
-                    }
-                    val pendingIds = withContext(Dispatchers.IO) {
-                        FynxGroupsStore.pendingSyncGroups(context, expectedAccountKey)
-                    }
-                    val unsyncedLocalGroups = latestLocalGroups.filter {
+                    val pendingIds = requestedSnapshot.pendingSyncGroupIds
+                    val unsyncedLocalGroups = requestedSnapshot.groups.filter {
                         it.id in pendingIds && remoteGroups.none { remote -> remote.id == it.id }
                     }
                     val reconciled = (remoteGroups + unsyncedLocalGroups).distinctBy { it.id }
                     val saved = withContext(Dispatchers.IO) {
-                        FynxGroupsStore.saveIfRevisionMatches(
+                        FynxGroupListRefreshGuard.saveIfUnchanged(
                             context,
-                            reconciled,
                             expectedAccountKey,
-                            requestedRevision
+                            requestedSnapshot,
+                            reconciled
                         )
                     }
                     if (sessionIsCurrent()) {
-                        // If the local revision changed during the request, do not
-                        // publish the stale remote snapshot. Reload the winning local
-                        // state so the list reflects the user's latest mutation.
+                        // A changed local snapshot wins over this older response.
+                        // Reload the current account's latest state rather than
+                        // showing or persisting a stale remote replacement.
                         groups = if (saved) reconciled else withContext(Dispatchers.IO) {
                             FynxGroupsStore.load(context, expectedAccountKey)
                         }
@@ -1093,8 +1090,12 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 shape = RoundedCornerShape(28.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
             ) {
-                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp).clickable(role = Role.Button) { showGroupInfo = true }, verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(42.dp).clip(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = "Open group info") { showGroupInfo = true },
+                        contentAlignment = Alignment.Center
+                    ) {
                         if (selectedGroup?.groupPhotoMediaId.isNullOrBlank()) {
                             Box(Modifier.fillMaxSize().background(Color(0xFF007FFF)), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Group, "Group", tint = Color.White)
@@ -1103,7 +1104,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                             FynxRemoteProfileAvatar(selectedGroup?.groupPhotoMediaId, groupTitle, Modifier.fillMaxSize())
                         }
                     }
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Column(
+                        Modifier.weight(1f).padding(start = 10.dp)
+                            .clickable(role = Role.Button, onClickLabel = "Open group info") { showGroupInfo = true }
+                    ) {
                         Text(groupTitle, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White, maxLines = 1)
                         Text("${selectedGroup?.members?.size ?: 0} members", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C4D0), maxLines = 1)
                     }
@@ -1124,8 +1128,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                             onDismissRequest = { showGroupCallMenu = false },
                             modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xE612161F)).border(1.dp, Color(0x66007FFF), RoundedCornerShape(18.dp))
                         ) {
-                            DropdownMenuItem(text = { Text("Voice call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = Color(0xFF58A6FF)) })
-                            DropdownMenuItem(text = { Text("Video call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            DropdownMenuItem(text = { Text("Voice call — unavailable") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            DropdownMenuItem(text = { Text("Video call — unavailable") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF58A6FF)) })
                             HorizontalDivider(color = Color.White.copy(alpha = .12f))
                             Text(
                                 "Group calling is not connected to this build yet. Voice and video actions stay disabled until the separate calling integration is reconciled.",
