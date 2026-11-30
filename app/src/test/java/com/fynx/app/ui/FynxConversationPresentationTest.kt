@@ -52,11 +52,31 @@ class FynxConversationPresentationTest {
     }
 
     @Test
-    fun serverReceiptFlagsMapToReadDeliveredAndSent() {
+    fun serverAcceptedMessagesWithoutDeliveryReceiptsShowSent() {
         val base = message(timestamp = 1L, fromMe = true, username = null)
         assertEquals(FynxMessageDeliveryState.READ, base.copy(read = true).fynxDeliveryState())
         assertEquals(FynxMessageDeliveryState.DELIVERED, base.copy(delivered = true).fynxDeliveryState())
         assertEquals(FynxMessageDeliveryState.SENT, base.fynxDeliveryState())
+        assertEquals(FynxMessageDeliveryState.PENDING, base.copy(id = "offline-queued").fynxDeliveryState())
+        assertEquals(
+            FynxMessageDeliveryState.PENDING,
+            base.copy(messagePayload = mapOf("pendingLocalUpload" to "true")).fynxDeliveryState()
+        )
+    }
+
+    @Test
+    fun serverEchoReconcilesOneMatchingPendingMessage() {
+        val pending = message(timestamp = 10_000L, fromMe = true, username = null).copy(id = "local-1", delivered = false)
+        val echo = pending.copy(id = "server-1", timestamp = 10_800L, delivered = true)
+        assertEquals("local-1", findFynxAcknowledgedPendingMessageId(listOf(pending), echo, setOf("server-1")))
+    }
+
+    @Test
+    fun ambiguousPendingDuplicatesAreNotReconciled() {
+        val one = message(timestamp = 10_000L, fromMe = true, username = null).copy(id = "local-1", delivered = false)
+        val two = one.copy(id = "local-2", timestamp = 10_100L)
+        val echo = one.copy(id = "server-1", timestamp = 10_200L, delivered = true)
+        assertEquals(null, findFynxAcknowledgedPendingMessageId(listOf(one, two), echo, setOf("server-1")))
     }
 
     @Test

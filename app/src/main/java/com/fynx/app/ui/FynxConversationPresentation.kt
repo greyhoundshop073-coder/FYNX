@@ -120,6 +120,27 @@ fun ChatMessage.fynxDeliveryState(): FynxMessageDeliveryState? {
     }
 }
 
+/** Identify one unambiguous local pending row replaced by a server-returned message. */
+fun findFynxAcknowledgedPendingMessageId(
+    previousMessages: List<ChatMessage>,
+    acknowledgedMessage: ChatMessage,
+    currentMessageIds: Set<String>,
+    reconciliationWindowMillis: Long = 120_000L
+): String? {
+    if (!acknowledgedMessage.fromMe || reconciliationWindowMillis < 0L || acknowledgedMessage.timestamp <= 0L) return null
+    if (acknowledgedMessage.text.isBlank() && acknowledgedMessage.attachmentType.isNullOrBlank()) return null
+    val candidates = previousMessages.filter { pending ->
+        pending.id !in currentMessageIds && pending.id != acknowledgedMessage.id &&
+            pending.fromMe && !pending.delivered && !pending.read && pending.timestamp > 0L &&
+            pending.text.trim() == acknowledgedMessage.text.trim() &&
+            pending.attachmentType == acknowledgedMessage.attachmentType &&
+            pending.messageType == acknowledgedMessage.messageType &&
+            pending.replyToId == acknowledgedMessage.replyToId &&
+            kotlin.math.abs(pending.timestamp - acknowledgedMessage.timestamp) <= reconciliationWindowMillis
+    }
+    return candidates.singleOrNull()?.id
+}
+
 fun shouldShowGroupSenderHeader(
     previous: ChatMessage?,
     current: ChatMessage,

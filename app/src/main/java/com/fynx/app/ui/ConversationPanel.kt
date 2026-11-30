@@ -1012,6 +1012,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     val messageListState = rememberLazyListState()
     var unreadIncomingCount by remember(chat.username) { mutableIntStateOf(0) }
     var observedMessageIds by remember(chat.username) { mutableStateOf<Set<String>>(emptySet()) }
+    var observedMessages by remember(chat.username) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var initialMessagePositionHandled by remember(chat.username) { mutableStateOf(false) }
     val isNearLatestMessage by remember {
         derivedStateOf {
@@ -1026,16 +1027,19 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
 
         val currentIds = messages.mapTo(mutableSetOf()) { it.id }
         val newlyObserved = messages.filter { it.id !in observedMessageIds }
-        val previousLatestTimestamp = messages
-            .asSequence()
-            .filter { it.id in observedMessageIds }
-            .maxOfOrNull { it.timestamp } ?: Long.MIN_VALUE
+        val previousLatestTimestamp = observedMessages.maxOfOrNull { it.timestamp } ?: Long.MIN_VALUE
+        val acknowledgementReplacements = newlyObserved.mapNotNull { candidate ->
+            findFynxAcknowledgedPendingMessageId(observedMessages, candidate, currentIds)
+        }.toSet()
         val liveArrivals = if (observedMessageIds.isEmpty()) {
             emptyList()
         } else {
-            newlyObserved.filter { it.timestamp > previousLatestTimestamp }
+            newlyObserved.filter {
+                it.id !in acknowledgementReplacements && it.timestamp > previousLatestTimestamp
+            }
         }
         observedMessageIds = currentIds
+        observedMessages = messages
 
         delay(60L)
         if (searchQuery.isNotBlank()) {
@@ -1607,6 +1611,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                             }
                         }
                     }                }
+            }
+            }
             if (unreadIncomingCount > 0 || !isNearLatestMessage) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     TextButton(onClick = {
@@ -1621,8 +1627,6 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     }
                 }
             }
-            }
-        }
 
         val selectedMessage = menuMessageId?.let { id -> messages.firstOrNull { it.id == id } }
         selectedMessage?.let { message ->
