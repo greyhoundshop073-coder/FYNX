@@ -149,3 +149,13 @@ The latest source inspection found that both current conversation implementation
 - Restored ConversationPanel.kt from the current canonical branch so this PR no longer carries the historical Chat 2 private-chat presentation patch. Chat 3 remains the sole owner of private conversation UI.
 - Added a thin Azure outline and Azure-tinted call glyphs to the single Group call menu. Voice and Video entries remain disabled until the separate calling stack is integrated.
 - Exact-head verification for 932e4a53a035d7947abd7b5764bd2b701f3c7ba1: Android Build success (fast build/test/lint); Chat Final Closure success (unit tests, lint, assembleDebug); Chat Group Parity + Layout Safety success (contracts and Android regression build). Full Android build and emulator/runtime screenshot steps, and live backend reachability, were skipped. No installed-device screenshots are claimed.
+
+
+## 12. Group refresh race closure — 2026-11-30
+
+- Chat 1 published the exact foundation handoff in PR #631. The protected `FynxGroupsStore.revision(context, accountKey)` and `saveIfRevisionMatches(context, groups, accountKey, expectedRevision)` APIs are available on the foundation branch; the UI caller was updated in this PR without copying or modifying any protected foundation file.
+- The Group list now captures the current account-scoped revision immediately before `loadMyGroups`, rechecks the initiating account/session, merges pending local groups from the latest local snapshot, and conditionally saves the remote result only if the revision still matches.
+- If a local mutation wins while the request is in flight, the remote snapshot is discarded and the latest local list is reloaded into the UI.
+- Commit: `01f9b005ff2f6b05d1580d2e8fd4063eb6f3f800`.
+- This closes the source-level stale-refresh overwrite path. Exact-head Android build/unit tests and parity checks must pass before marking it verified. Emulator/device race reproduction and visual certification remain outstanding.
+- Current canonical base observed: `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571`; PR #628 is now 2 commits ahead / 0 behind at the last compare. This is not a merge authorization.
