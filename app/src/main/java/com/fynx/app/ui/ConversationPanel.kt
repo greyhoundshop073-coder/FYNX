@@ -926,7 +926,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     )
                     if (queued) {
                         isNewConversation = false
-                        text = ""
+                        // Keep the composer text/draft until the outbox confirms delivery.
+                        // restorePendingOutboxMessages() clears it when this queued item is acknowledged.
                         editingId = null
                         replyToId = null
                         attachment = null
