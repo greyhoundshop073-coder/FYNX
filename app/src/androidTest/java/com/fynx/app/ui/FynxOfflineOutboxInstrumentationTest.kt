@@ -418,7 +418,8 @@ class FynxOfflineOutboxInstrumentationTest {
             }
         }
         try {
-            assertTrue("DNS failures must be recognized as retryable", FynxProductionMessaging.canQueueOffline(java.io.IOException("Unable to resolve host")))
+            assertTrue("DNS failures must be recognized as retryable", FynxProductionMessaging.canQueueOffline(java.net.UnknownHostException("Unable to resolve host")))
+            assertFalse("Unclassified IO/validation failures must not be queued", FynxProductionMessaging.canQueueOffline(java.io.IOException("connection text inside a validation response")))
             val result = FynxProductionMessaging.sendText(
                 context = context,
                 recipientUsername = recipient,
