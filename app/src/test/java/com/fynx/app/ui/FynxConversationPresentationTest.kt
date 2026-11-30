@@ -68,6 +68,14 @@ class FynxConversationPresentationTest {
     }
 
     @Test
+    fun displayNameAloneIsNotTreatedAsStableSenderIdentity() {
+        val previous = message(timestamp = 10_000L, username = null, name = "Alex")
+        val current = message(timestamp = 11_000L, username = null, name = "Alex")
+
+        assertTrue(shouldShowGroupSenderHeader(previous, current))
+    }
+
+    @Test
     fun groupingWindowCanBeDisabledSafely() {
         val previous = message(timestamp = 10_000L, username = "@alice")
         val current = message(timestamp = 10_000L, username = "@alice")
