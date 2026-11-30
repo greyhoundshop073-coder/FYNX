@@ -138,7 +138,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
     suspend fun markChatRead(chat: ChatPreview) {
         val messages = withContext(Dispatchers.IO) { FynxChatStore.load(context, chat.username) }
         val unreadMessages = messages.filter { !it.fromMe && !it.read && !it.deleted }
-        val serverIds = unreadMessages.mapNotNull { it.id.toLongOrNull() }.distinct()
+        val serverIds = unreadMessages.mapNotNull { it.id.toLongOrNull()?.toString() }.distinct()
         if (chat.unreadCount > 0 && serverIds.isEmpty()) {
             throw IllegalStateException("Open this conversation to refresh its unread messages before marking it read.")
         }
