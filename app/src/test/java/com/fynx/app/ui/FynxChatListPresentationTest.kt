@@ -1,6 +1,8 @@
 package com.fynx.app.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FynxChatListPresentationTest {
@@ -42,6 +44,30 @@ class FynxChatListPresentationTest {
                 pinned = false,
                 muted = false,
                 pending = false
+            )
+        )
+    }
+
+    @Test
+    fun onlyUndeliveredOutgoingMessagesShowPending() {
+        assertTrue(
+            hasPendingOutgoingChatMessage(
+                listOf(ChatMessage(text = "queued", fromMe = true, delivered = false))
+            )
+        )
+        assertFalse(
+            hasPendingOutgoingChatMessage(
+                listOf(ChatMessage(text = "incoming", fromMe = false, delivered = false))
+            )
+        )
+        assertFalse(
+            hasPendingOutgoingChatMessage(
+                listOf(ChatMessage(text = "delivered", fromMe = true, delivered = true))
+            )
+        )
+        assertFalse(
+            hasPendingOutgoingChatMessage(
+                listOf(ChatMessage(text = "deleted", fromMe = true, delivered = false, deleted = true))
             )
         )
     }
