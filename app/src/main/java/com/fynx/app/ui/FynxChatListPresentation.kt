@@ -35,11 +35,15 @@ internal fun hasFailedOutgoingChatMessage(messages: List<ChatMessage>): Boolean 
             it.messagePayload["deliveryState"].equals("failed", ignoreCase = true)
     }
 
-/** Only outgoing, non-deleted messages without server delivery confirmation are pending. */
+/** Pending/sending and unclassified undelivered outgoing messages remain retry-pending. */
 internal fun hasPendingOutgoingChatMessage(messages: List<ChatMessage>): Boolean =
-    messages.any {
-        it.fromMe && !it.delivered && !it.deleted &&
-            !it.messagePayload["deliveryState"].equals("failed", ignoreCase = true)
+    messages.any { message ->
+        if (!message.fromMe || message.deleted) return@any false
+        when (message.messagePayload["deliveryState"]?.lowercase()) {
+            "pending", "sending" -> true
+            "sent", "delivered", "read", "failed" -> false
+            else -> !message.delivered
+        }
     }
 
 internal data class ChatListIndicatorSnapshot(

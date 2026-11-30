@@ -85,6 +85,9 @@ class FynxChatListPresentationTest {
 
         val incoming = failed.copy(fromMe = false)
         assertFalse(hasFailedOutgoingChatMessage(listOf(incoming)))
+
+        val serverAccepted = failed.copy(messagePayload = mapOf("deliveryState" to "sent"))
+        assertFalse(hasPendingOutgoingChatMessage(listOf(serverAccepted)))
     }
 
     @Test
