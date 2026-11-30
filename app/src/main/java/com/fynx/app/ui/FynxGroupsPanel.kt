@@ -141,31 +141,67 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
                 }
             }
             if (!sessionIsCurrent()) return@LaunchedEffect
+            // Capture an account-scoped, durable local snapshot after pending work
+            // has drained and immediately before the remote request. The canonical
+            // store currently exposes synchronized load/save/mutation methods; the
+            // refresh guard uses that same monitor for compare-and-save so local
+            // create/edit/leave/pending-sync changes cannot be overwritten.
+            val requestedSnapshot = withContext(Dispatchers.IO) {
+                synchronized(FynxGroupsStore) {
+                    val pendingSyncGroupsForAccount =
+                        FynxGroupsStore.pendingSyncGroups(context, expectedAccountKey)
+                    FynxGroupListRefreshGuard.capture(
+                        context,
+                        expectedAccountKey,
+                        pendingSyncGroupsForAccount
+                    )
+                }
+            }
             FynxGroupRemoteClient.loadMyGroups(context, expectedAccountKey, requestToken).onSuccess { remoteGroups ->
                 if (sessionIsCurrent()) {
-                    val pendingIds = FynxGroupsStore.pendingSyncGroups(context, expectedAccountKey)
-                    val unsyncedLocalGroups = localGroups.filter {
+                    val pendingIds = requestedSnapshot.pendingSyncGroupIds
+                    val unsyncedLocalGroups = requestedSnapshot.groups.filter {
                         it.id in pendingIds && remoteGroups.none { remote -> remote.id == it.id }
                     }
                     val reconciled = (remoteGroups + unsyncedLocalGroups).distinctBy { it.id }
-                    withContext(Dispatchers.IO) { FynxGroupsStore.save(context, reconciled, expectedAccountKey) }
-                    if (sessionIsCurrent()) groups = reconciled
+                    val saved = withContext(Dispatchers.IO) {
+                        FynxGroupListRefreshGuard.saveIfUnchanged(
+                            context,
+                            expectedAccountKey,
+                            requestedSnapshot,
+                            reconciled
+                        )
+                    }
+                    if (sessionIsCurrent()) {
+                        // A changed local snapshot wins over this older response.
+                        // Reload the current account's latest state rather than
+                        // showing or persisting a stale remote replacement.
+                        groups = if (saved) reconciled else withContext(Dispatchers.IO) {
+                            FynxGroupsStore.load(context, expectedAccountKey)
+                        }
+                    }
                 }
             }
         }
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF000000)).padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Groups", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                Text("Your communities in one place", color = Color(0xFF9EADBD))
-            }
-            FilledIconButton(
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilledTonalButton(
                 onClick = { createError = null; showCreateDialog = true },
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFF007FFF), contentColor = Color.White)
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color(0xFF007FFF),
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Icon(Icons.Default.Add, "Create group")
+                Spacer(Modifier.width(8.dp))
+                Text("Create group")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -848,17 +884,16 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 FynxGroupRemoteClient.loadMessagePage(context, groupId)
                     .onSuccess { page ->
                         if (!isCurrentGroupAccount(groupAccountKey)) return@onSuccess
-                        val remoteMessages = page.messages.mapIndexedNotNull { index, item ->
+                        val mappedRemoteMessages = page.messages.mapIndexedNotNull { index, item ->
                             runCatching {
-                                FynxGroupRemoteClient.toChatMessage(
-                                    item,
-                                    currentUsername,
-                                    FynxBackendClient.baseUrl(context)
-                                )
+                                FynxGroupRemoteClient.toChatMessage(item, currentUsername, FynxBackendClient.baseUrl(context))
                             }.getOrNull()?.let { message ->
                                 if (message.id.isBlank()) message.copy(id = "group-remote-" + index + "-" + message.timestamp) else message
                             }
                         }
+                        val remoteMessages = if (page.supportsReadReceipts) {
+                            applyGroupReadReceiptUpdates(mappedRemoteMessages, page.messages.associate { it.id to it.readBy })
+                        } else mappedRemoteMessages.map { it.copy(readBy = emptyList()) }
                         val pageHistoryScope = page.historyScope
                         val authorizedIdsForScope = if (
                             authorizedGroupHistoryScope != null && pageHistoryScope != "UNKNOWN" &&
@@ -875,11 +910,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         messages = mergedMessages
                         hasMoreGroupHistory = page.hasMore
                         val incomingIds = remoteMessages.filter { !it.fromMe }.map { it.id }.takeLast(100)
-                        if (incomingIds.isNotEmpty()) {
+                        if (page.supportsReadReceipts && incomingIds.isNotEmpty()) {
                             FynxGroupRemoteClient.markMessagesRead(context, groupId, incomingIds).onSuccess { readUpdates ->
                                 if (!isCurrentGroupAccount(groupAccountKey)) return@onSuccess
-                                val byId = readUpdates.associateBy { it.id }
-                                val withReceipts = messages.map { message -> byId[message.id]?.let { message.copy(readBy = it.readBy) } ?: message }
+                                val withReceipts = applyGroupReadReceiptUpdates(messages, readUpdates.associate { it.id to it.readBy })
                                 messages = withReceipts
                                 withContext(Dispatchers.IO) { if (isCurrentGroupAccount(groupAccountKey)) FynxChatStore.save(context, "group_$groupId", withReceipts) }
                             }
@@ -1118,8 +1152,12 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 shape = RoundedCornerShape(28.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
             ) {
-                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp).clickable(role = Role.Button) { showGroupInfo = true }, verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(42.dp).clip(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = "Open group info") { showGroupInfo = true },
+                        contentAlignment = Alignment.Center
+                    ) {
                         if (selectedGroup?.groupPhotoMediaId.isNullOrBlank()) {
                             Box(Modifier.fillMaxSize().background(Color(0xFF007FFF)), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Group, "Group", tint = Color.White)
@@ -1128,7 +1166,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                             FynxRemoteProfileAvatar(selectedGroup?.groupPhotoMediaId, groupTitle, Modifier.fillMaxSize())
                         }
                     }
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Column(
+                        Modifier.weight(1f).padding(start = 10.dp)
+                            .clickable(role = Role.Button, onClickLabel = "Open group info") { showGroupInfo = true }
+                    ) {
                         Text(groupTitle, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White, maxLines = 1)
                         Text("${selectedGroup?.members?.size ?: 0} members", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C4D0), maxLines = 1)
                     }
@@ -1149,8 +1190,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                             onDismissRequest = { showGroupCallMenu = false },
                             modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xE612161F)).border(1.dp, Color(0x66007FFF), RoundedCornerShape(18.dp))
                         ) {
-                            DropdownMenuItem(text = { Text("Voice call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = Color(0xFF58A6FF)) })
-                            DropdownMenuItem(text = { Text("Video call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            DropdownMenuItem(text = { Text("Voice call — unavailable") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            DropdownMenuItem(text = { Text("Video call — unavailable") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF58A6FF)) })
                             HorizontalDivider(color = Color.White.copy(alpha = .12f))
                             Text(
                                 "Group calling is not connected to this build yet. Voice and video actions stay disabled until the separate calling integration is reconciled.",
@@ -1314,7 +1355,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         )
                                     }).onSuccess { page ->
                                         if (!isCurrentGroupAccount(requestAccountKey)) return@onSuccess
-                                        val older = page.messages.map { FynxGroupRemoteClient.toChatMessage(it,currentUsername,FynxBackendClient.baseUrl(context)) }
+                                        val mappedOlder = page.messages.map { FynxGroupRemoteClient.toChatMessage(it,currentUsername,FynxBackendClient.baseUrl(context)) }
+                                        val older = if (page.supportsReadReceipts) applyGroupReadReceiptUpdates(mappedOlder, page.messages.associate { it.id to it.readBy })
+                                            else mappedOlder.map { it.copy(readBy = emptyList()) }
                                         val pageHistoryScope = page.historyScope
                                         val authorizedIdsForScope = if (
                                             authorizedGroupHistoryScope != null && pageHistoryScope != "UNKNOWN" &&

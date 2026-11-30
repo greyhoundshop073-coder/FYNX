@@ -1,6 +1,7 @@
 package com.fynx.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -49,6 +51,15 @@ fun FynxGroupInfoDialog(
     }
     val fileCount = messages.count {
         it.attachmentUri != null && it.attachmentType !in setOf("image", "video", "video_note")
+    }
+    val mediaItems = remember(messages) {
+        messages.asReversed()
+            .filter {
+                it.attachmentUri != null &&
+                    (it.attachmentType == null || it.attachmentType in setOf("image", "video", "video_note"))
+            }
+            .distinctBy { it.attachmentUri }
+            .take(12)
     }
 
     Dialog(
@@ -161,11 +172,61 @@ fun FynxGroupInfoDialog(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xCC12161F))
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Shared media and files", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        Text("$mediaCount photos/videos • $fileCount files in the loaded conversation history", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7C3D0))
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Shared media and files", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text("$mediaCount", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FBFFF))
+                        }
+                        if (mediaItems.isEmpty()) {
+                            Text(
+                                "Photos and videos shared in this conversation will appear here.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF9EABB8)
+                            )
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                mediaItems.forEach { item ->
+                                    Column(
+                                        Modifier.width(124.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(Modifier.size(124.dp).clip(RoundedCornerShape(14.dp))) {
+                                            FynxRemoteMedia(
+                                                mediaUrl = item.attachmentUri.orEmpty(),
+                                                type = if (item.attachmentType == "video" || item.attachmentType == "video_note") "video" else "image",
+                                                modifier = Modifier.fillMaxSize(),
+                                                autoPlay = false,
+                                                allowImagePreview = true
+                                            )
+                                        }
+                                        Text(
+                                            if (item.attachmentType == "video" || item.attachmentType == "video_note") "Video" else "Photo",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFB7C3D0)
+                                        )
+                                    }
+                                }
+                            }
+                            if (mediaItems.size < mediaCount) {
+                                Text(
+                                    "Showing the ${mediaItems.size} most recent unique photos and videos from the loaded conversation history.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF9EABB8)
+                                )
+                            }
+                        }
+                        if (fileCount > 0) {
+                            Text(
+                                "$fileCount other files are in the loaded history. Open their original messages to use them.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFB7C3D0)
+                            )
+                        }
                         Text(
-                            "A separate shared-links/files browser is not available yet. Open the original message in the conversation to view its attachment.",
+                            "This preview uses currently loaded conversation history. A complete shared-links/files browser is not available yet.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF9EABB8)
                         )

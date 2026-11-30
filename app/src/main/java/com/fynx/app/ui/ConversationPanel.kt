@@ -17,6 +17,8 @@ import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -100,6 +103,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     }
     val fallbackMessage = remember(chat.lastMessage, resolvedAvatarUri) { chat.lastMessage.takeIf { it.isNotBlank() }?.let { ChatMessage(it, false, id = "initial", delivered = true, read = true, senderName = chat.name, senderUsername = chat.username, senderAvatarUri = resolvedAvatarUri) } }
     var text by remember(chat.username) { mutableStateOf("") }
+    var draftLoaded by remember(chat.username) { mutableStateOf(false) }
     var messages by remember(chat.username) { mutableStateOf(emptyList<ChatMessage>()) }
     var messagesLoaded by remember(chat.username) { mutableStateOf(false) }
     LaunchedEffect(chat.username) {
@@ -113,6 +117,17 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         }
         messages = localMessages
         messagesLoaded = true
+    }
+    LaunchedEffect(chat.username) {
+        draftLoaded = false
+        val savedDraft = withContext(Dispatchers.IO) { FynxChatDraftStore.load(context, chat.username) }
+        if (text.isBlank()) text = savedDraft.orEmpty()
+        draftLoaded = true
+    }
+    LaunchedEffect(chat.username, text, draftLoaded) {
+        if (!draftLoaded) return@LaunchedEffect
+        delay(450L)
+        withContext(Dispatchers.IO) { FynxChatDraftStore.save(context, chat.username, text) }
     }
     var replyToId by remember { mutableStateOf<String?>(null) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -147,6 +162,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var forwardUsername by remember { mutableStateOf("") }
     var showGifts by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
+    var showCallMenu by remember { mutableStateOf(false) }
     var showChatSettings by remember { mutableStateOf(false) }
     var showCatchMeUp by remember { mutableStateOf(false) }
     var showConversationMoments by remember { mutableStateOf(false) }
@@ -177,6 +193,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var pendingVoiceRetry by remember(chat.username) { mutableStateOf<Pair<File, Long>?>(null) }
     var uploadedVoiceCache by remember(chat.username) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
     var hasPendingOutbox by remember(chat.username) { mutableStateOf(false) }
+    var observedPendingDrafts by remember(chat.username) { mutableStateOf<Map<String, String>>(emptyMap()) }
     suspend fun restorePendingOutboxMessages() {
         val normalizedRecipient = chat.username.trim().removePrefix("@").lowercase()
         val restored = withContext(Dispatchers.IO) {
@@ -215,10 +232,17 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     )
                 }
                 .toList()
-            (stored + pendingBubbles).distinctBy { it.id }.sortedBy { it.timestamp } to queued.isNotEmpty()
+            Triple((stored + pendingBubbles).distinctBy { it.id }.sortedBy { it.timestamp }, queued.isNotEmpty(), queued.associate { it.id to it.text })
         }
+        val previousPendingDrafts = observedPendingDrafts
+        observedPendingDrafts = restored.third
+        val completedPendingTexts = previousPendingDrafts.filterKeys { it !in restored.third.keys }.values
         messages = restored.first
         hasPendingOutbox = restored.second
+        if (text.isNotBlank() && completedPendingTexts.any { it == text }) {
+            text = ""
+            withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, chat.username) }
+        }
     }
     LaunchedEffect(chat.username) {
         val normalizedRecipient = chat.username.trim().removePrefix("@").lowercase()
@@ -697,6 +721,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         )
         val updatedMessages = (messages.filterNot { it.id == localId } + pendingMessage).sortedBy { it.timestamp }
         messages = updatedMessages
+        observedPendingDrafts = observedPendingDrafts + (localId to messageText)
         withContext(Dispatchers.IO) { FynxChatStore.save(context, chat.username, updatedMessages) }
         // A failed upload/send leaves the app-owned media copy and stable request ID queued.
         runCatching { FynxOfflineSync.drain(context) }
@@ -717,14 +742,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             sending = true
             networkError = null
             runCatching { FynxOfflineSync.drain(context) }
-            messages = withContext(Dispatchers.IO) {
-                FynxChatStore.load(context, chat.username, fallbackMessage)
-            }
-            hasPendingOutbox = withContext(Dispatchers.IO) {
-                FynxOfflineOutbox.load(context).any {
-                    it.recipient.trim().removePrefix("@").equals(chat.username.trim().removePrefix("@"), ignoreCase = true)
-                }
-            }
+            restorePendingOutboxMessages()
             if (hasPendingOutbox) networkError = "Some messages are still saved on this device and will retry when the connection returns."
             sending = false
         }
@@ -940,7 +958,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                     .onSuccess { marketplaceContextAttached = true }
                                     .onFailure { networkError = "The listing could not be attached to this message. Please try again." }
                             }
-                            text = ""
+                            if (text == value) {
+                                text = ""
+                                withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, chat.username) }
+                            }
                             editingId = null
                             replyToId = null
                             composerVideoMode = false
@@ -977,11 +998,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                         replyToId = replyToId
                                     )
                                     messages = (messages.filterNot { it.id == localId } + pending).sortedBy { it.timestamp }
+                                    observedPendingDrafts = observedPendingDrafts + (localId to value)
                                     withContext(Dispatchers.IO) { FynxChatStore.save(context, chat.username, messages) }
-                                    text = ""
-                                    editingId = null
-                                    replyToId = null
-                                    composerVideoMode = false
                                     hasPendingOutbox = true
                                     networkError = "Message saved on this device. It will send automatically when the connection returns."
                                     runCatching { FynxOfflineSync.drain(context) }
@@ -1124,7 +1142,16 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     FynxRemoteProfileAvatar(mediaId = resolvedAvatarUri?.substringAfterLast("/api/media/")?.takeIf { it != resolvedAvatarUri }, contentDescription = chat.name, modifier = Modifier.size(48.dp), ownerUsername = chat.username)
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp).padding(end = 2.dp)) {
-                    Text(chat.name, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = glassPalette.messageText, maxLines = 1)
+                    Text(
+                        chat.name,
+                        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open ${chat.name}'s profile") {
+                            onOpenProfile(chat.username)
+                        }.padding(vertical = 3.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = glassPalette.messageText,
+                        maxLines = 1
+                    )
                     Text(
                         when { otherIsTyping -> "typing…"; isOnline -> "online"; else -> "last seen recently" },
                         style = MaterialTheme.typography.bodySmall,
@@ -1132,8 +1159,18 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         maxLines = 1
                     )
                 }
-                IconButton(onClick = onVoiceCall, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Call, "Voice call", tint = glassPalette.messageText, modifier = Modifier.size(23.dp)) }
-                IconButton(onClick = onVideoCall, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Videocam, "Video call", tint = glassPalette.messageText, modifier = Modifier.size(23.dp)) }
+                Box {
+                    IconButton(onClick = { showCallMenu = true }, modifier = Modifier.size(48.dp).semantics(mergeDescendants = true) { contentDescription = "Call options" }) {
+                        Icon(Icons.Default.Call, contentDescription = null, tint = glassPalette.messageText, modifier = Modifier.size(23.dp))
+                    }
+                    DropdownMenu(expanded = showCallMenu, onDismissRequest = { showCallMenu = false },
+                        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xF012161F)).border(1.dp, Color(0xAA007FFF), RoundedCornerShape(18.dp))) {
+                        DropdownMenuItem(text = { Text("Voice call", color = glassPalette.messageText) }, onClick = { showCallMenu = false; onVoiceCall() },
+                            leadingIcon = { Icon(Icons.Default.Call, null, tint = Color(0xFF58A6FF)) })
+                        DropdownMenuItem(text = { Text("Video call", color = glassPalette.messageText) }, onClick = { showCallMenu = false; onVideoCall() },
+                            leadingIcon = { Icon(Icons.Default.Videocam, null, tint = Color(0xFF58A6FF)) })
+                    }
+                }
                 Box {
                     IconButton(
                         onClick = { showChatMenu = true },
