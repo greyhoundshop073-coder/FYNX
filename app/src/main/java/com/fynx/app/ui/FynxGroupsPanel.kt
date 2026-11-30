@@ -10,8 +10,10 @@ import android.os.Build
 import android.util.Base64
 import java.io.File
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
@@ -64,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
@@ -150,14 +154,23 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
         }
     }
 
-    Column(Modifier.fillMaxSize().background(FynxDesign.Background).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Groups", style = MaterialTheme.typography.headlineSmall)
-                Text("Your communities in one place", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FilledIconButton(onClick = { createError = null; showCreateDialog = true }) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF000000)).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilledTonalButton(
+                onClick = { createError = null; showCreateDialog = true },
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color(0xFF007FFF),
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+            ) {
                 Icon(Icons.Default.Add, "Create group")
+                Spacer(Modifier.width(8.dp))
+                Text("Create group")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -168,7 +181,18 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
             singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, "Search groups") },
             placeholder = { Text("Search groups…") },
-            shape = MaterialTheme.shapes.large,
+            shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Color(0xFF007FFF),
+                unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                focusedContainerColor = Color(0xCC12161F),
+                unfocusedContainerColor = Color(0xCC12161F),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedPlaceholderColor = Color(0xFF9EADBD),
+                unfocusedPlaceholderColor = Color(0xFF9EADBD),
+                cursorColor = Color(0xFF007FFF)
+            ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search)
         )
         createError?.let {
@@ -176,13 +200,24 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
         }
         Spacer(Modifier.height(14.dp))
         if (visible.isEmpty()) {
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant) {
-                Text("No groups found. Try another search or create a group.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xCC12161F),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+            ) {
+                Text("No groups found. Try another search or create a group.", Modifier.padding(16.dp), color = Color(0xFFB8C4D0))
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                 items(visible, key = { it.id }) { group ->
-                    Card(onClick = { onOpenGroup(group.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        onClick = { onOpenGroup(group.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xCC12161F)),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                    ) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(48.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
                                 if (group.groupPhotoMediaId.isNullOrBlank()) {
@@ -202,10 +237,10 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(group.name, style = MaterialTheme.typography.titleMedium)
-                                Text("${group.members.size} members • ${group.visibility.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(group.name, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                Text("${group.members.size} members • ${group.visibility.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EADBD))
                                 Spacer(Modifier.height(3.dp))
-                                Text(group.description, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                Text(group.description, maxLines = 1, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCAD4DF))
                             }
                         }
                     }
@@ -429,6 +464,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var showMembers by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
+    var showGroupInfo by remember { mutableStateOf(false) }
+    var showGroupCallMenu by remember { mutableStateOf(false) }
+    var showInvitesDirectly by remember { mutableStateOf(false) }
     var showPollsDirectly by remember { mutableStateOf(false) }
     var showLocationShare by remember { mutableStateOf(false) }
     var showContactShare by remember { mutableStateOf(false) }
@@ -1010,54 +1048,101 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     if (showSettings && selectedGroup != null) { FynxGroupSettingsPanel(groupId = selectedGroup.id, groupName = selectedGroup.name, isAdmin = isAdmin, onBack = { currentGroup = FynxGroupsStore.load(context, groupAccountKey.takeUnless { it == "signed_out" }).firstOrNull { it.id == groupId }; groupNotificationsEnabled = FynxConversationPreferences.groupNotifications(context, groupId); groupMuted = FynxConversationPreferences.groupMuted(context, groupId); showSettings = false }, onClearHistory = { messages = emptyList() }); return }
     FynxGroupWallpaperBackground(groupId = groupId, modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .background(glassPalette.backgroundMid.copy(alpha = 0.98f), RoundedCornerShape(18.dp))
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                color = Color(0xCC12161F),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.ArrowBack, "Back", tint = glassPalette.messageText, modifier = Modifier.size(24.dp)) }
-                Box(Modifier.size(40.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                    if (selectedGroup?.groupPhotoMediaId.isNullOrBlank()) {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) { Icon(Icons.Default.Group, "Group", tint = MaterialTheme.colorScheme.primary) }
-                    } else {
-                        FynxRemoteProfileAvatar(selectedGroup?.groupPhotoMediaId, groupTitle, Modifier.fillMaxSize())
+                IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
+                    Icon(Icons.Default.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+            }
+            Surface(
+                modifier = Modifier.weight(1f),
+                color = Color(0xCC12161F),
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
+            ) {
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp).clickable(role = Role.Button) { showGroupInfo = true }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                        if (selectedGroup?.groupPhotoMediaId.isNullOrBlank()) {
+                            Box(Modifier.fillMaxSize().background(Color(0xFF007FFF)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Group, "Group", tint = Color.White)
+                            }
+                        } else {
+                            FynxRemoteProfileAvatar(selectedGroup?.groupPhotoMediaId, groupTitle, Modifier.fillMaxSize())
+                        }
+                    }
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(groupTitle, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White, maxLines = 1)
+                        Text("${selectedGroup?.members?.size ?: 0} members", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C4D0), maxLines = 1)
                     }
                 }
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text(groupTitle, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = glassPalette.messageText, maxLines = 1)
-                    Text("${selectedGroup?.members?.size ?: 0} members", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted, maxLines = 1)
-                }
-                IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, modifier = Modifier.size(48.dp)) { Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, "Search", tint = glassPalette.messageText, modifier = Modifier.size(22.dp)) }
-                Box {
-                    IconButton(onClick = { showMore = true }, enabled = selectedGroup != null, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "More", tint = glassPalette.messageText, modifier = Modifier.size(22.dp)) }
-                    DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                        DropdownMenuItem(text = { Text("Catch Me Up") }, onClick = { showMore = false; showCatchMeUp = true }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null) })
-                        DropdownMenuItem(text = { Text("Conversation Moments") }, onClick = { showMore = false; showConversationMoments = true }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null) })
-                        DropdownMenuItem(text = { Text("Group Pulse") }, onClick = { showMore = false; showPulse = true }, leadingIcon = { Icon(Icons.Default.Group, null) })
-                        DropdownMenuItem(text = { Text("Members") }, onClick = { showMore = false; showMembers = true }, leadingIcon = { Icon(Icons.Default.Group, null) })
-                        DropdownMenuItem(text = { Text("Group tools") }, onClick = { showMore = false; showTools = true }, leadingIcon = { Icon(Icons.Default.Build, null) })
-                        DropdownMenuItem(text = { Text("Group settings") }, onClick = { showMore = false; showSettings = true }, leadingIcon = { Icon(Icons.Default.Settings, null) })
-                        DropdownMenuItem(
-                            text = { Text(if (isGroupOwner) "Transfer ownership & leave" else "Leave group") },
-                            onClick = {
-                                showMore = false
-                                leaveGroupError = null
-                                transferTargetUsername = ""
-                                showLeaveGroupDialog = true
-                            },
-                            leadingIcon = { Icon(Icons.Default.ArrowBack, null) }
-                        )
-                        DropdownMenuItem(text = { Text(if (groupNotificationsEnabled) "Mute notifications" else "Turn on notifications") }, onClick = { groupNotificationsEnabled = !groupNotificationsEnabled; FynxConversationPreferences.setGroupNotifications(context, groupId, groupNotificationsEnabled); showMore = false }, leadingIcon = { Icon(Icons.Default.Notifications, null) })
-                        DropdownMenuItem(text = { Text(if (groupMuted) "Unmute this group" else "Mute this group") }, onClick = { groupMuted = !groupMuted; FynxConversationPreferences.setGroupMuted(context, groupId, groupMuted); showMore = false }, leadingIcon = { Icon(Icons.Default.Notifications, null) })
+            }
+            Surface(
+                color = Color(0xCC12161F),
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        IconButton(onClick = { showGroupCallMenu = true }, enabled = selectedGroup != null, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Call, contentDescription = "Group call options", tint = Color(0xFF58A6FF), modifier = Modifier.size(22.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showGroupCallMenu,
+                            onDismissRequest = { showGroupCallMenu = false },
+                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xE612161F)).border(1.dp, Color(0x66007FFF), RoundedCornerShape(18.dp))
+                        ) {
+                            DropdownMenuItem(text = { Text("Voice call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            DropdownMenuItem(text = { Text("Video call") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF58A6FF)) })
+                            HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                            Text(
+                                "Group calling is not connected to this build yet. Voice and video actions stay disabled until the separate calling integration is reconciled.",
+                                Modifier.widthIn(max = 260.dp).padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFB7C3D0)
+                            )
+                        }
+                    }
+                    IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, modifier = Modifier.size(48.dp)) {
+                        Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, "Search", tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+                    Box {
+                        IconButton(onClick = { showMore = true }, enabled = selectedGroup != null, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.MoreVert, "More", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showMore,
+                            onDismissRequest = { showMore = false },
+                            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xF212161F))
+                        ) {
+                            DropdownMenuItem(text = { Text("Catch Me Up") }, onClick = { showMore = false; showCatchMeUp = true }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null) })
+                            DropdownMenuItem(text = { Text("Conversation Moments") }, onClick = { showMore = false; showConversationMoments = true }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null) })
+                            DropdownMenuItem(text = { Text("Group Pulse") }, onClick = { showMore = false; showPulse = true }, leadingIcon = { Icon(Icons.Default.Group, null) })
+                            DropdownMenuItem(text = { Text("Members") }, onClick = { showMore = false; showMembers = true }, leadingIcon = { Icon(Icons.Default.Group, null) })
+                            DropdownMenuItem(text = { Text("Group tools") }, onClick = { showMore = false; showTools = true }, leadingIcon = { Icon(Icons.Default.Build, null) })
+                            DropdownMenuItem(text = { Text("Group settings") }, onClick = { showMore = false; showSettings = true }, leadingIcon = { Icon(Icons.Default.Settings, null) })
+                            HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                            DropdownMenuItem(text = { Text(if (groupNotificationsEnabled) "Mute notifications" else "Turn on notifications") }, onClick = { groupNotificationsEnabled = !groupNotificationsEnabled; FynxConversationPreferences.setGroupNotifications(context, groupId, groupNotificationsEnabled); showMore = false }, leadingIcon = { Icon(Icons.Default.Notifications, null) })
+                            DropdownMenuItem(text = { Text(if (groupMuted) "Unmute this group" else "Mute this group") }, onClick = { groupMuted = !groupMuted; FynxConversationPreferences.setGroupMuted(context, groupId, groupMuted); showMore = false }, leadingIcon = { Icon(Icons.Default.Notifications, null) })
+                            HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                            DropdownMenuItem(
+                                text = { Text(if (isGroupOwner) "Transfer ownership & leave" else "Leave group") },
+                                onClick = {
+                                    showMore = false
+                                    leaveGroupError = null
+                                    transferTargetUsername = ""
+                                    showLeaveGroupDialog = true
+                                },
+                                leadingIcon = { Icon(Icons.Default.ArrowBack, null, tint = Color(0xFFFF8A8A)) }
+                            )
+                        }
                     }
                 }
             }
@@ -1084,7 +1169,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             Text("Searching group history…", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         pinnedMessage?.let { pinned ->
-            Surface(onClick = { searchQuery = ""; val index = messages.indexOfFirst { it.id == pinned.id }; if (index >= 0) scope.launch { messageListState.animateScrollToItem(index) } }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+            Surface(onClick = { searchQuery = ""; val index = messages.indexOfFirst { it.id == pinned.id }; if (index >= 0) scope.launch { messageListState.animateScrollToItem(index) } }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = Color(0xCC12161F), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color.White.copy(alpha = .12f)) ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PushPin, "Pinned message", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) { Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary); Text(pinned.text.ifBlank { "Media message" }, maxLines = 1, style = MaterialTheme.typography.bodySmall) }
@@ -1138,7 +1223,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             }
         }
         if (!canSendMessages) Text("Only admins can send messages in this group.", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(state = messageListState, modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             if (normalizedGroupSearchQuery.isNotBlank() && remoteGroupSearchHasMore && remoteGroupSearchResults != null) {
                 item(key = "group-search-load-older") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -1267,9 +1353,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                             onDragCancel = { replySwipeOffsets[message.id] = 0f }
                                         )
                                     }
-                                    .combinedClickable(onClick = { reactionMessageId = message.id }, onLongClick = { reactionMessageId = message.id })
+                                    .combinedClickable(onClick = { /* Ordinary taps do not open the message action menu. */ }, onLongClick = { reactionMessageId = message.id })
                             ) {
-                                Column(Modifier.padding(horizontal = if (mediaOnly) 0.dp else 9.dp, vertical = if (mediaOnly) 0.dp else 5.dp)) {
+                                Column(Modifier.padding(horizontal = if (mediaOnly) 0.dp else 7.dp, vertical = if (mediaOnly) 0.dp else 4.dp)) {
                                     if (message.replyToId != null) {
                                         val replied = messages.firstOrNull { it.id == message.replyToId }
                                         Column(
@@ -1372,6 +1458,23 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     }                }
             }
         }
+        val lastMessageIndex = messageListState.layoutInfo.totalItemsCount - 1
+        val lastVisibleMessageIndex = messageListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+        if (lastMessageIndex > 0 && lastVisibleMessageIndex < lastMessageIndex - 1) {
+            Surface(
+                onClick = { scope.launch { messageListState.animateScrollToItem(lastMessageIndex) } },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp).size(46.dp),
+                shape = CircleShape,
+                color = Color(0xE612161F),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                shadowElevation = 8.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.KeyboardArrowDown, "Scroll to latest messages", tint = Color.White, modifier = Modifier.size(27.dp))
+                }
+            }
+        }
+        }
         if (showEmojiPanel && canSendMessages) { FynxChatEmojiPanel(onEmojiSelected = { emoji -> text += emoji; showEmojiPanel = false }) }
         val mentionSuggestions = remember(text, selectedGroup?.members) {
             val match = Regex("""(?:^|\s)@([A-Za-z0-9_.-]*)$""").find(text)
@@ -1412,50 +1515,44 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 }
             }
         }
-        Surface(color = glassPalette.backgroundMid.copy(alpha = 0.98f), contentColor = glassPalette.messageText, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+        Surface(color = Color(0xCC12161F), contentColor = Color.White, tonalElevation = 0.dp, shape = RoundedCornerShape(32.dp), border = BorderStroke(1.dp, Color.White.copy(alpha = .14f)), modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
             Column(Modifier.fillMaxWidth()) {
                 if (showAttachmentMenu && canSendMessages) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                        color = glassPalette.backgroundMid.copy(alpha = 0.99f),
-                        shape = RoundedCornerShape(18.dp)
+                        color = Color(0xF212161F),
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = .12f))
                     ) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Share in group", style = MaterialTheme.typography.labelLarge, color = glassPalette.messageMuted)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    FynxGroupCameraPicker(context, onMediaSelected = { uri, type ->
-                                        showAttachmentMenu = false
-                                        sendGroupAttachment(uri, type)
-                                    })
-                                    Text("Camera", style = MaterialTheme.typography.labelMedium)
+                                    FynxGroupCameraPicker(context, onMediaSelected = { uri, type -> showAttachmentMenu = false; sendGroupAttachment(uri, type) })
+                                    Text("Camera", style = MaterialTheme.typography.labelMedium, color = Color.White)
                                 }
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    FynxGroupCameraPicker(context, videoNoteMode = true, onMediaSelected = { uri, type ->
-                                        showAttachmentMenu = false
-                                        sendGroupAttachment(uri, type)
-                                    })
+                                    FynxGroupCameraPicker(context, videoNoteMode = true, onMediaSelected = { uri, type -> showAttachmentMenu = false; sendGroupAttachment(uri, type) })
                                     Text("Video note", style = MaterialTheme.typography.labelMedium, color = Color(0xFFEF6C35))
                                 }
-                                OutlinedButton(onClick = {
-                            showAttachmentMenu = false
-                            groupMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                        }, modifier = Modifier.weight(1f)) {
+                                OutlinedButton(onClick = { showAttachmentMenu = false; groupMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.weight(1f)) {
                                     Icon(Icons.Default.PhotoLibrary, null, tint = Color(0xFF1685F8)); Spacer(Modifier.width(5.dp)); Text("Gallery")
-                                }
-                                OutlinedButton(onClick = { showAttachmentMenu = false; groupDocumentPicker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.AttachFile, null, tint = Color(0xFF8B6FF7)); Spacer(Modifier.width(5.dp)); Text("Files")
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { showAttachmentMenu = false; groupDocumentPicker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.AttachFile, null, tint = Color(0xFF8B6FF7)); Spacer(Modifier.width(5.dp)); Text("Files")
+                                }
                                 OutlinedButton(onClick = { showAttachmentMenu = false; showLocationShare = true }, modifier = Modifier.weight(1f)) {
                                     Icon(Icons.Default.LocationOn, null, tint = Color(0xFF00C99A)); Spacer(Modifier.width(5.dp)); Text("Location")
                                 }
                                 OutlinedButton(onClick = { showAttachmentMenu = false; showContactShare = true }, modifier = Modifier.weight(1f)) {
                                     Icon(Icons.Default.Contacts, null, tint = Color(0xFF00A8E8)); Spacer(Modifier.width(5.dp)); Text("Contact")
                                 }
-                                OutlinedButton(onClick = { showAttachmentMenu = false; showPollsDirectly = true; showTools = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Poll, null, tint = Color(0xFFFFB938)); Spacer(Modifier.width(5.dp)); Text("Poll")
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                                OutlinedButton(onClick = { showAttachmentMenu = false; showPollsDirectly = true; showTools = true }) {
+                                    Icon(Icons.Default.Poll, null, tint = Color(0xFFFFB938)); Spacer(Modifier.width(5.dp)); Text("Create poll")
                                 }
                             }
                             Text("Group-specific sharing stays organized here so the message box remains simple.", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
@@ -1472,7 +1569,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(enabled = canSendMessages, onClick = { showAttachmentMenu = !showAttachmentMenu; showEmojiPanel = false }, modifier = Modifier.size(50.dp)) {
@@ -1488,8 +1585,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         enabled = canSendMessages,
                         modifier = Modifier.weight(1f),
                         placeholder = { Text(if (canSendMessages) "Message..." else "Messaging is restricted") },
-                        maxLines = 1,
-                        singleLine = true,
+                        maxLines = 5,
+                        singleLine = false,
                         shape = RoundedCornerShape(24.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = glassPalette.incomingGlass,
@@ -1510,7 +1607,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     )
                     Spacer(Modifier.width(6.dp))
                     Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF7C3AED)),
+                        Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF007FFF)),
                         contentAlignment = Alignment.Center
                     ) {
                         IconButton(
@@ -1670,6 +1767,16 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     }
 
     selectedGroup?.let { groupForDialogs ->
+        if (showGroupInfo) FynxGroupInfoDialog(
+            group = groupForDialogs,
+            messages = messages,
+            canInvite = canAddMembers && hasRemoteAccessToken,
+            onDismiss = { showGroupInfo = false },
+            onManageMembers = { showGroupInfo = false; showMembers = true },
+            onInvite = { showGroupInfo = false; showInvitesDirectly = true; showTools = true },
+            onOpenTools = { showGroupInfo = false; showTools = true },
+            onOpenSettings = { showGroupInfo = false; showSettings = true }
+        )
         if (showMembers) FynxGroupMembersDialog(
             group = groupForDialogs,
             currentUsername = currentUsername,
@@ -1685,7 +1792,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         )
         if (showCatchMeUp) FynxCatchMeUpSheet(messages = messages, title = groupForDialogs.name, onDismiss = { showCatchMeUp = false })
         if (showConversationMoments) FynxConversationMomentsSheet(messages = messages, title = groupForDialogs.name, onDismiss = { showConversationMoments = false })
-        if (showTools) FynxGroupSocialDialog(groupForDialogs, { showTools = false; showPollsDirectly = false }, currentUsername = currentUsername, onInvite = { username ->
+        if (showTools) FynxGroupSocialDialog(groupForDialogs, { showTools = false; showPollsDirectly = false; showInvitesDirectly = false }, currentUsername = currentUsername, onInvite = { username ->
             val cleanUsername = username.trim().removePrefix("@")
             when {
                 !canAddMembers -> Result.failure(IllegalStateException("Adding members is disabled in Group Settings."))
@@ -1704,7 +1811,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             }
         }, onMedia = { uri, type ->
             sendGroupAttachment(uri, type)
-        }, openContentInitially = showPollsDirectly)
+        }, openContentInitially = showPollsDirectly, openInvitesInitially = showInvitesDirectly)
         if (showLocationShare) FynxGroupLocationShareDialog(onDismiss = { showLocationShare = false }) { label, details ->
             val mapsQuery = java.net.URLEncoder.encode(listOf(label, details).filter { it.isNotBlank() }.joinToString(" "), "UTF-8")
             shareGroupTextMessage("📍 Shared location: $label${if (details.isBlank()) "" else " — $details"}\nhttps://maps.google.com/?q=$mapsQuery")
@@ -1736,8 +1843,10 @@ private fun FynxGroupMembersDialog(
     var current by remember(group.id) { mutableStateOf(group) }
     val management = remember(group.id) { mutableStateOf(FynxGroupManagementStore.load(context, group.id)) }
     var username by remember { mutableStateOf("") }
+    var memberSearch by remember(group.id) { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var reportMemberUsername by remember(group.id) { mutableStateOf<String?>(null) }
+    var confirmRemoveMember by remember(group.id) { mutableStateOf<String?>(null) }
     var reportReason by remember(group.id) { mutableStateOf("") }
     var reportMessage by remember(group.id) { mutableStateOf<String?>(null) }
     var reportBusy by remember(group.id) { mutableStateOf(false) }
@@ -1825,8 +1934,23 @@ private fun FynxGroupMembersDialog(
             }
             if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = memberSearch,
+                onValueChange = { memberSearch = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search members") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+            )
+            val filteredMembers = current.members.filter { member ->
+                member.username.contains(memberSearch.trim().removePrefix("@"), ignoreCase = true) ||
+                    member.role.name.contains(memberSearch.trim(), ignoreCase = true)
+            }
+            if (filteredMembers.isEmpty()) {
+                Text(if (current.members.isEmpty()) "No members to show." else "No members match your search.", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(current.members, key = { it.username }) { member ->
+                items(filteredMembers, key = { it.username }) { member ->
                     val normalizedUsername = member.username.removePrefix("@").trim()
                     val blocked = management.value.state.blockedUsernames.contains(normalizedUsername.lowercase())
                     val isOwnerMember = normalizedUsername.equals(current.ownerUsername.removePrefix("@").trim(), true)
@@ -1892,25 +2016,33 @@ private fun FynxGroupMembersDialog(
                                 }
                             }) { Text(if (blocked) "Unblock account" else "Block account") }
                             val canRemove = hasServerAccess && (isAdmin || member.role == FynxGroupRole.MEMBER)
-                            if (canRemove) TextButton(enabled = busyMemberAction == null, onClick = {
-                                busyMemberAction = normalizedUsername
-                                scope.launch {
-                                    FynxGroupRemoteClient.removeMember(context, current.id, normalizedUsername)
-                                        .onSuccess {
-                                            val updated = current.copy(members = current.members.filterNot {
-                                                it.username.equals(member.username, true)
-                                            })
-                                            current = updated
-                                            onGroupChanged(updated)
-                                            message = "Member removed from the group."
-                                        }
-                                        .onFailure {
-                                            message = "Member could not be removed. Please try again."
-                                        }
-                                    busyMemberAction = null
-                                }
-                            }) { Text(if (busyMemberAction == normalizedUsername) "Removing…" else "Remove") }
+                            if (canRemove) TextButton(enabled = busyMemberAction == null, onClick = { confirmRemoveMember = normalizedUsername }) { Text("Remove") }
                         }
+                    }
+                    if (confirmRemoveMember == normalizedUsername && canManage && !isOwnerMember && !isSelfMember) {
+                        AlertDialog(
+                            onDismissRequest = { if (busyMemberAction == null) confirmRemoveMember = null },
+                            title = { Text("Remove member?") },
+                            text = { Text("Remove @$normalizedUsername from this group? This does not block the person from FYNX.") },
+                            confirmButton = {
+                                TextButton(enabled = busyMemberAction == null, onClick = {
+                                    busyMemberAction = normalizedUsername
+                                    scope.launch {
+                                        FynxGroupRemoteClient.removeMember(context, current.id, normalizedUsername)
+                                            .onSuccess {
+                                                val updated = current.copy(members = current.members.filterNot { it.username.equals(normalizedUsername, true) })
+                                                current = updated
+                                                onGroupChanged(updated)
+                                                message = "Member removed from the group."
+                                                confirmRemoveMember = null
+                                            }
+                                            .onFailure { message = "Member could not be removed. Please try again." }
+                                        busyMemberAction = null
+                                    }
+                                }) { Text(if (busyMemberAction == normalizedUsername) "Removing…" else "Remove") }
+                            },
+                            dismissButton = { TextButton(enabled = busyMemberAction == null, onClick = { confirmRemoveMember = null }) { Text("Cancel") } }
+                        )
                     }
                 }
             }
