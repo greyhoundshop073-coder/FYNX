@@ -372,9 +372,6 @@ object FynxProductionMessaging {
             if (!FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) return result
             if (recovered != null) return Result.success(recovered)
             if (allowOfflineQueue &&
-                !expectedAccountKey.isNullOrBlank() &&
-                !requestToken.isNullOrBlank() &&
-                FynxBackendClient.hasAccessToken(context) &&
                 FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))
             ) {
                 val localId = "offline-${System.currentTimeMillis()}-${UUID.randomUUID()}"
@@ -484,9 +481,6 @@ object FynxProductionMessaging {
             else Result.failure(IllegalStateException("The message was sent from the previous account session. Switch back to check its delivery."))
         }
         if (!allowOfflineQueue ||
-            expectedAccountKey.isNullOrBlank() ||
-            requestToken.isNullOrBlank() ||
-            !FynxBackendClient.hasAccessToken(context) ||
             !FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context)) ||
             !canQueueOffline(result.exceptionOrNull())
         ) return result
