@@ -142,8 +142,7 @@ fi
 if [ "${FYNX_CHAT_GROUPS_VISUALS_ONLY:-0}" = "1" ]; then
   echo "::notice::Running Chat and Groups-only UI certification; unrelated Marketplace/Wallet checks are excluded."
   if [ "${TEST_EXIT}" -ne 0 ]; then
-    echo "::error::Android instrumentation failed; Chat/Groups navigation was not attempted."
-    exit "${TEST_EXIT}"
+    echo "::warning::The full instrumentation suite is red; continuing isolated Chat/Groups runtime capture so unrelated failures do not hide this workstream's UI evidence. The overall job will remain red."
   fi
   echo "::notice::Backend probing is disabled for this app-side completion run; using disposable local Chat/Groups fixtures only."
     echo "::notice::Backend or E2E credentials unavailable; seeding an isolated local private-chat fixture before the explicit debug-local UI capture. No server behavior is certified."
