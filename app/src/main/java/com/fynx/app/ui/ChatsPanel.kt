@@ -77,9 +77,12 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         if (chat.unreadCount > 0 && serverIds.isEmpty()) {
             throw IllegalStateException("Open this conversation to refresh its unread messages before marking it read.")
         }
-        if (serverIds.isNotEmpty()) {
-            val updated = FynxProductionMessaging.markRead(context, serverIds).getOrThrow()
-            if (updated < serverIds.size) {
+        if (chat.unreadCount > serverIds.size) {
+            throw IllegalStateException("Open this conversation first so the full unread history can be refreshed.")
+        }
+        serverIds.chunked(100).forEach { batch ->
+            val updated = FynxProductionMessaging.markRead(context, batch).getOrThrow()
+            if (updated < batch.size) {
                 throw IllegalStateException("Some messages could not be marked as read. Please try again.")
             }
         }
@@ -120,7 +123,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                 )
             }
             val pendingLocal = local.filter { preview ->
-                localHistories[preview.username.removePrefix("@").trim().lowercase()]?.any { !it.delivered } == true
+                localHistories[preview.username.removePrefix("@").trim().lowercase()]
+                    ?.any { it.fromMe && !it.delivered && !it.deleted } == true
             }
             // The server is authoritative for profile-photo removal. Do not retain
             // a stale cached avatar when a contact has removed their photo.
@@ -154,7 +158,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             if (FynxAuthStore.storedUsername(context)?.trim()?.lowercase() != expectedAccountUsername) return
             val refreshed = withContext(Dispatchers.IO) {
                 local.map { preview ->
-                    val unread = FynxChatStore.load(context, preview.username).count { !it.fromMe && !it.read }
+                    val unread = FynxChatStore.load(context, preview.username).count { !it.fromMe && !it.read && !it.deleted }
                     preview.copy(unreadCount = unread)
                 }
             }
@@ -186,7 +190,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         selfUsername = initialSelfUsername
         val initialChats = withContext(Dispatchers.IO) {
             stored.map { preview ->
-                val unread = FynxChatStore.load(context, preview.username).count { !it.fromMe && !it.read }
+                val unread = FynxChatStore.load(context, preview.username).count { !it.fromMe && !it.read && !it.deleted }
                 preview.copy(unreadCount = unread)
             }
         }
