@@ -1010,20 +1010,83 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     }
     val pinnedMessage = messages.lastOrNull { it.pinned }
     val messageListState = rememberLazyListState()
+    var unreadIncomingCount by remember(chat.username) { mutableIntStateOf(0) }
+    var observedMessageIds by remember(chat.username) { mutableStateOf<Set<String>>(emptySet()) }
+    var initialMessagePositionHandled by remember(chat.username) { mutableStateOf(false) }
+    val isNearLatestMessage by remember {
+        derivedStateOf {
+            val total = messageListState.layoutInfo.totalItemsCount
+            val lastVisible = messageListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+            total == 0 || lastVisible >= total - 2
+        }
+    }
 
-    LaunchedEffect(visibleMessages.size, searchQuery) {
-        if (visibleMessages.isEmpty()) return@LaunchedEffect
-        if (searchQuery.isBlank() && messageListState.isScrollInProgress) return@LaunchedEffect
+    LaunchedEffect(messages, messagesLoaded, searchQuery, visibleMessages) {
+        if (!messagesLoaded) return@LaunchedEffect
+
+        val currentIds = messages.mapTo(mutableSetOf()) { it.id }
+        val newlyObserved = messages.filter { it.id !in observedMessageIds }
+        val previousLatestTimestamp = messages
+            .asSequence()
+            .filter { it.id in observedMessageIds }
+            .maxOfOrNull { it.timestamp } ?: Long.MIN_VALUE
+        val liveArrivals = if (observedMessageIds.isEmpty()) {
+            emptyList()
+        } else {
+            newlyObserved.filter { it.timestamp > previousLatestTimestamp }
+        }
+        observedMessageIds = currentIds
+
         delay(60L)
         if (searchQuery.isNotBlank()) {
-            messageListState.scrollToItem(0)
-        } else if (!messageListState.isScrollInProgress) {
-            val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
-            val lastVisible = messageListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-            if (lastIndex >= 0 && (lastVisible < 0 || lastVisible >= lastIndex - 1)) {
-                messageListState.animateScrollToItem(lastIndex)
+            unreadIncomingCount += liveArrivals.count { !it.fromMe }
+            if (visibleMessages.isNotEmpty()) messageListState.scrollToItem(0)
+            return@LaunchedEffect
+        }
+
+        if (!initialMessagePositionHandled) {
+            if (visibleMessages.isNotEmpty()) {
+                val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
+                if (lastIndex >= 0) messageListState.scrollToItem(lastIndex)
+                initialMessagePositionHandled = true
+            }
+            return@LaunchedEffect
+        }
+
+        if (liveArrivals.isEmpty()) return@LaunchedEffect
+
+        val totalItems = messageListState.layoutInfo.totalItemsCount
+        val lastVisible = messageListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+        val nearLatestBeforeAppend = totalItems == 0 || lastVisible >= totalItems - liveArrivals.size - 2
+        var shouldFollowLatest = false
+
+        liveArrivals.sortedBy { it.timestamp }.forEach { arrival ->
+            val mutation = if (arrival.fromMe) {
+                FynxConversationListMutation.OUTGOING_MESSAGE
+            } else {
+                FynxConversationListMutation.INCOMING_MESSAGE
+            }
+            val decision = decideFynxConversationScroll(
+                mutation = mutation,
+                isNearBottom = nearLatestBeforeAppend,
+                hasRestoredReadingPosition = true,
+                isSearchActive = false
+            )
+            unreadIncomingCount += decision.unreadMessageDelta
+            if (decision.clearUnreadCount) unreadIncomingCount = 0
+            if (decision.action == FynxConversationScrollAction.FOLLOW_LATEST) {
+                shouldFollowLatest = true
             }
         }
+
+        if (shouldFollowLatest) {
+            val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
+            if (lastIndex >= 0) messageListState.animateScrollToItem(lastIndex)
+        }
+    }
+
+    LaunchedEffect(isNearLatestMessage) {
+        if (isNearLatestMessage) unreadIncomingCount = 0
     }
 
     if (showChatSettings) {
@@ -1349,7 +1412,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                             onDragCancel = { replySwipeOffsets[message.id] = 0f }
                                         )
                                     }
-                                    .combinedClickable(onClick = { menuMessageId = message.id }, onLongClick = { menuMessageId = message.id })
+                                    .combinedClickable(onClick = { /* Media and structured-message controls own their tap actions. */ }, onLongClick = { menuMessageId = message.id })
                             ) {
                             Column(Modifier.padding(horizontal = if (mediaOnly) 0.dp else messageHorizontalPadding, vertical = if (mediaOnly) 0.dp else messageVerticalPadding)) {
                                 if (message.pinned) {
@@ -1505,10 +1568,24 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                     if (message.text.isNotBlank()) SelectionContainer { Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp) }
                                 }
                                 if (message.edited) Text("Edited", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
-                                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(formatMessageClock(message.timestamp), style = MaterialTheme.typography.labelSmall, color = if (message.fromMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (message.fromMe) { Spacer(Modifier.width(4.dp)); Text(if (message.read) "✓✓" else if (message.delivered) "✓✓" else "✓", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted) }
+                                val deliveryState = when {
+                                    !message.fromMe -> null
+                                    message.id.startsWith("offline-") || message.messagePayload["pendingLocalUpload"] == "true" -> FynxMessageDeliveryState.PENDING
+                                    message.messagePayload["deliveryState"] == "failed" -> FynxMessageDeliveryState.FAILED
+                                    message.messagePayload["deliveryState"] == "sending" -> FynxMessageDeliveryState.SENDING
+                                    message.read -> FynxMessageDeliveryState.READ
+                                    message.delivered -> FynxMessageDeliveryState.DELIVERED
+                                    else -> FynxMessageDeliveryState.SENT
                                 }
+                                FynxConversationMessageMetadata(
+                                    timestamp = formatMessageClock(message.timestamp),
+                                    deliveryState = deliveryState,
+                                    modifier = Modifier.align(Alignment.End),
+                                    timestampColor = if (message.fromMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    deliveryColor = glassPalette.messageMuted,
+                                    readColor = glassPalette.messageText,
+                                    failedColor = MaterialTheme.colorScheme.error
+                                )
                             }
                             }
                             message.reaction?.takeIf { it.isNotBlank() }?.let { reaction ->
@@ -1538,6 +1615,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                             }
                         }
                     }                }
+            ) { TextButton(onClick = { searchQuery = ""; unreadIncomingCount = 0; conversationScope.launch { val lastIndex = messageListState.layoutInfo.totalItemsCount - 1; if (lastIndex >= 0) messageListState.animateScrollToItem(lastIndex) } }) { Text(if (unreadIncomingCount > 0) "$unreadIncomingCount new messages · Jump to latest" else "Jump to latest") } }
             }
         }
 
@@ -1756,7 +1834,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                             Modifier
                                 .size(46.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(if (voiceMode) Color(0xFF7C3AED) else glassPalette.outgoingStart)
+                                .background(if (voiceMode) Color(0xFF007FFF) else glassPalette.outgoingStart)
                                 .semantics {
                                     contentDescription = when {
                                         !voiceMode -> "Send message"
