@@ -97,6 +97,29 @@ fun FynxConversationMessageMetadata(
  * override it for a product-specific grouping interval. Missing sender identity,
  * reversed timestamps, and messages outside the window fail open and show the identity.
  */
+/**
+ * Maps only message-local evidence to a receipt state. An offline outbox item remains
+ * pending until a server-backed message replaces it; missing receipts never become
+ * Delivered or Read.
+ */
+fun ChatMessage.fynxDeliveryState(): FynxMessageDeliveryState? {
+    if (!fromMe) return null
+    return when (messagePayload["deliveryState"]) {
+        "pending" -> FynxMessageDeliveryState.PENDING
+        "sending" -> FynxMessageDeliveryState.SENDING
+        "failed" -> FynxMessageDeliveryState.FAILED
+        "sent" -> FynxMessageDeliveryState.SENT
+        "delivered" -> FynxMessageDeliveryState.DELIVERED
+        "read" -> FynxMessageDeliveryState.READ
+        else -> when {
+            id.startsWith("offline-") || messagePayload["pendingLocalUpload"] == "true" -> FynxMessageDeliveryState.PENDING
+            read -> FynxMessageDeliveryState.READ
+            delivered -> FynxMessageDeliveryState.DELIVERED
+            else -> FynxMessageDeliveryState.SENT
+        }
+    }
+}
+
 fun shouldShowGroupSenderHeader(
     previous: ChatMessage?,
     current: ChatMessage,
