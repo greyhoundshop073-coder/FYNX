@@ -25,3 +25,7 @@ internal fun chatListPreviewText(
         append(lastMessage.ifBlank { "No messages yet" })
     }
 }
+
+/** Only outgoing, non-deleted messages without server delivery confirmation are pending. */
+internal fun hasPendingOutgoingChatMessage(messages: List<ChatMessage>): Boolean =
+    messages.any { it.fromMe && !it.delivered && !it.deleted }
