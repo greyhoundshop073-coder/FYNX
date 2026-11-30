@@ -93,7 +93,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             }
             val pendingLocal = local.filter { preview ->
                 localHistories[preview.username.removePrefix("@").trim().lowercase()]
-                    ?.any { it.fromMe && !it.delivered && !it.deleted } == true
+                    ?.let(::hasPendingOutgoingChatMessage) == true
             }
             // The server is authoritative for profile-photo removal. Do not retain
             // a stale cached avatar when a contact has removed their photo.
