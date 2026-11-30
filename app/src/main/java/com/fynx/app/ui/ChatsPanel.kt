@@ -70,38 +70,6 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
         manuallyUnreadRecipients = snapshot.third
     }
 
-    suspend fun markChatRead(chat: ChatPreview) {
-        val messages = withContext(Dispatchers.IO) { FynxChatStore.load(context, chat.username) }
-        val unreadMessages = messages.filter { !it.fromMe && !it.read && !it.deleted }
-        val serverIds = unreadMessages.mapNotNull { it.id.toLongOrNull() }.distinct()
-        if (chat.unreadCount > 0 && serverIds.isEmpty()) {
-            throw IllegalStateException("Open this conversation to refresh its unread messages before marking it read.")
-        }
-        if (chat.unreadCount > serverIds.size) {
-            throw IllegalStateException("Open this conversation first so the full unread history can be refreshed.")
-        }
-        serverIds.chunked(100).forEach { batch ->
-            val updated = FynxProductionMessaging.markRead(context, batch).getOrThrow()
-            if (updated < batch.size) {
-                throw IllegalStateException("Some messages could not be marked as read. Please try again.")
-            }
-        }
-        withContext(Dispatchers.IO) {
-            if (unreadMessages.isNotEmpty()) {
-                FynxChatStore.save(
-                    context,
-                    chat.username,
-                    messages.map { message ->
-                        if (!message.fromMe && !message.deleted) message.copy(read = true) else message
-                    }
-                )
-            }
-            saveChatListManualUnread(context, chat.username, false)
-        }
-        manuallyUnreadRecipients = manuallyUnreadRecipients - chatListIdentity(chat.username)
-        refreshChats()
-    }
-
     suspend fun refreshChats() {
         val expectedAccountKey = FynxAuthStore.accountStorageKey(context)
         val expectedRequestToken = FynxBackendClient.accessToken(context)
@@ -165,6 +133,38 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             chats = refreshed
             refreshChatIndicators(refreshed)
         }
+    }
+
+    suspend fun markChatRead(chat: ChatPreview) {
+        val messages = withContext(Dispatchers.IO) { FynxChatStore.load(context, chat.username) }
+        val unreadMessages = messages.filter { !it.fromMe && !it.read && !it.deleted }
+        val serverIds = unreadMessages.mapNotNull { it.id.toLongOrNull() }.distinct()
+        if (chat.unreadCount > 0 && serverIds.isEmpty()) {
+            throw IllegalStateException("Open this conversation to refresh its unread messages before marking it read.")
+        }
+        if (chat.unreadCount > serverIds.size) {
+            throw IllegalStateException("Open this conversation first so the full unread history can be refreshed.")
+        }
+        serverIds.chunked(100).forEach { batch ->
+            val updated = FynxProductionMessaging.markRead(context, batch).getOrThrow()
+            if (updated < batch.size) {
+                throw IllegalStateException("Some messages could not be marked as read. Please try again.")
+            }
+        }
+        withContext(Dispatchers.IO) {
+            if (unreadMessages.isNotEmpty()) {
+                FynxChatStore.save(
+                    context,
+                    chat.username,
+                    messages.map { message ->
+                        if (!message.fromMe && !message.deleted) message.copy(read = true) else message
+                    }
+                )
+            }
+            saveChatListManualUnread(context, chat.username, false)
+        }
+        manuallyUnreadRecipients = manuallyUnreadRecipients - chatListIdentity(chat.username)
+        refreshChats()
     }
 
     suspend fun refreshGroups() {
