@@ -15,7 +15,8 @@
 - `FynxChatStore.replaceMessageDurably(context, chatKey, localId, replacement): Boolean` persists the authoritative server message and its local-ID replacement alias. `FynxOfflineSync` keeps the outbox item pending when this commit fails.
 - `FynxGroupsStore.revision(context, accountKey): Long` and `saveIfRevisionMatches(context, groups, accountKey, expectedRevision): Boolean` provide account-scoped compare-before-save protection against stale remote group snapshots. Local mutations increment the revision.
 - `FynxBackendClient.isOfflineQueueableFailure(error)` uses typed network failures and explicit retryable HTTP statuses (408, 425, 429, 500, 502, 503, 504). Unauthorized and permanent/validation failures are not queued.
-- `FynxProductionMessaging.sendText` and structured sends preserve the original client request ID for idempotent retry and use the typed offline-queue policy.
+- `FynxProductionMessaging.sendText` and structured sends preserve the original client request ID for idempotent retry and use the typed offline-queue policy. DNS/connection failures are recognized by transport exception types; generic validation failures are not queued.
+- The durable outbox records `deliveryState` (`pending`, `failed`, or `sent`). Terminal non-retryable send failures update the cached outgoing `ChatMessage.messagePayload.deliveryState = failed`; transient transport failures remain pending. Failed entries are not retried on every connectivity tick, and the foundation exposes an explicit `markPending` reset for a deliberate retry.
 - Locally generated `offline-*` message IDs are always converted to outgoing bubbles, even when a cold-offline `/api/me` lookup cannot resolve the numeric sender ID; JVM regression tests cover outgoing and incoming direction.
 - `sendText` accepts an optional `marketplaceListingId` and persists it with an offline item so reconnect sync can attach listing context only after server acceptance.
 - `FynxGroupRemoteClient.RemoteMessagePage.supportsReadReceipts` exposes explicit server capability; the in-memory capability cache is scoped to the signed-in account and group. `markMessagesRead` is gated on that capability.
@@ -59,6 +60,12 @@ PR #628 contains historical `ConversationPanel.kt` changes; those hunks must be 
 | FYNX Backend CI | 46376014359 | Success | Backend tests including private-message history pagination/isolation, group search/cursor scope, route registration and group authorization |
 
 **Not executed on the previous head:** Android instrumentation, full emulator flow, screenshots and production backend reachability. The workflow change above requests these on the new grouped head; results must be read from the new exact-head run before describing them as passed. No live realtime, live push, or live server read-receipt proof is claimed from the previous checks.
+
+## Latest grouped delivery-state and offline retry correction
+
+- The connected instrumentation fake now throws `UnknownHostException` for DNS failure and `ConnectException` for connection failure. The earlier generic `IOException` fixtures did not model the typed transport exceptions handled by production networking.
+- Added durable outbox delivery-state persistence and terminal failure propagation to the cached outgoing message payload consumed by Chat 4. A transient network error stays `pending`; permanent failures become `failed`; failed items are not auto-retried until explicitly reset to pending.
+- Added regression coverage for failed-state persistence through stale Compose snapshots and an Android instrumentation flow covering pending → failed → explicit retry → accepted.
 
 ## Remaining work / blockers
 

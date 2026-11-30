@@ -23,13 +23,28 @@ internal fun reconcilePendingOutboxMessages(
     previous: List<ChatMessage>,
     aliases: Map<String, String>
 ): FynxChatOutboxReconciliation {
-    if (aliases.isEmpty()) return FynxChatOutboxReconciliation(snapshot, emptyMap())
+    if (aliases.isEmpty()) {
+        val previousById = previous.associateBy { it.id }
+        val reconciled = snapshot.map { message ->
+            val previousMessage = previousById[message.id]
+            if (previousMessage?.messagePayload?.get("deliveryState") == "failed" &&
+                message.messagePayload["deliveryState"] !in setOf("failed", "pending")
+            ) message.copy(messagePayload = message.messagePayload + ("deliveryState" to "failed"))
+            else message
+        }
+        return FynxChatOutboxReconciliation(reconciled, emptyMap())
+    }
 
     val previousById = previous.associateBy { it.id }
     val snapshotIds = snapshot.mapTo(mutableSetOf()) { it.id }
     val reconciled = snapshot.map { message ->
         val remoteId = aliases[message.id]
-        remoteId?.let(previousById::get) ?: message
+        val authoritative = remoteId?.let(previousById::get) ?: message
+        val previousMessage = previousById[authoritative.id]
+        if (previousMessage?.messagePayload?.get("deliveryState") == "failed" &&
+            authoritative.messagePayload["deliveryState"] !in setOf("failed", "pending")
+        ) authoritative.copy(messagePayload = authoritative.messagePayload + ("deliveryState" to "failed"))
+        else authoritative
     }.toMutableList()
 
     aliases.forEach { (localId, remoteId) ->
@@ -190,6 +205,34 @@ object FynxChatStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val aliases = loadOutboxReplacements(prefs, context, chatKey) + (localId to replacement.id)
         return saveOutboxReplacements(prefs, context, chatKey, aliases, durable)
+    }
+
+    /**
+     * Persist a delivery-state change without losing the pending message if its
+     * UI snapshot has not yet reached the local conversation store.
+     */
+    @Synchronized
+    fun updateDeliveryStateDurably(
+        context: Context,
+        chatKey: String,
+        messageId: String,
+        state: String,
+        fallbackMessage: ChatMessage? = null
+    ): Boolean {
+        if (messageId.isBlank() || state !in setOf("pending", "failed")) return false
+        val current = load(context, chatKey)
+        val found = current.any { it.id == messageId }
+        if (!found && fallbackMessage == null) return false
+        val updated = current.map { message ->
+            if (message.id == messageId) message.copy(messagePayload = message.messagePayload + ("deliveryState" to state))
+            else message
+        }.let { messages ->
+            if (found) messages
+            else messages + requireNotNull(fallbackMessage).copy(
+                messagePayload = fallbackMessage.messagePayload + ("deliveryState" to state)
+            )
+        }
+        return saveDurably(context, chatKey, updated)
     }
 
     private suspend fun retryServerOperation(operation: suspend () -> Result<*>) {

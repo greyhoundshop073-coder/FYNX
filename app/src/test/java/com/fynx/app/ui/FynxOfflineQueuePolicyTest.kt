@@ -21,6 +21,26 @@ class FynxOfflineQueuePolicyTest {
     }
 
     @Test
+    fun nestedDnsFailuresRemainRetryableButUnclassifiedIoAndValidationFailuresDoNot() {
+        assertTrue(FynxProductionMessaging.canQueueOffline(
+            IOException("request failed", UnknownHostException("Unable to resolve host"))
+        ))
+        assertFalse(FynxProductionMessaging.canQueueOffline(IOException("connection text inside a validation response")))
+    }
+
+    @Test
+    fun failedDeliveryStateSurvivesAStalePendingComposeSnapshot() {
+        val local = ChatMessage(text = "retry me", fromMe = true, id = "offline-failed-123",
+            messagePayload = mapOf("deliveryState" to "failed"))
+        val stale = local.copy(messagePayload = emptyMap())
+        val reconciled = reconcilePendingOutboxMessages(listOf(stale), listOf(local), emptyMap())
+        assertEquals("failed", reconciled.messages.single().messagePayload["deliveryState"])
+        val explicitRetry = local.copy(messagePayload = mapOf("deliveryState" to "pending"))
+        val reset = reconcilePendingOutboxMessages(listOf(explicitRetry), listOf(local), emptyMap())
+        assertEquals("pending", reset.messages.single().messagePayload["deliveryState"])
+    }
+
+    @Test
     fun onlyBackendRetryStatusCodesAreEligibleForOutbox() {
         listOf(408, 425, 429, 500, 502, 503, 504).forEach {
             assertTrue("HTTP $it should be retryable", FynxBackendClient.isOfflineQueueableHttpStatus(it))

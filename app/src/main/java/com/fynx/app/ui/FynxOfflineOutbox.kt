@@ -39,7 +39,8 @@ object FynxOfflineOutbox {
         val localMediaPath: String? = null,
         val localMediaMimeType: String? = null,
         val marketplaceListingId: String? = null,
-        val sentMessageId: String? = null
+        val sentMessageId: String? = null,
+        val deliveryState: String = "pending"
     )
 
     private fun preferencesName(context: Context, expectedAccountKey: String? = null): String? {
@@ -93,9 +94,29 @@ object FynxOfflineOutbox {
         val name = preferencesName(context, expectedAccountKey) ?: return
         val current = loadForPreferences(context, name)
         check(save(context, name, current.map { item ->
-            if (item.id == id) item.copy(sentMessageId = cleanMessageId) else item
+            if (item.id == id) item.copy(sentMessageId = cleanMessageId, deliveryState = "sent") else item
         })) { "Accepted message ID could not be persisted in the outbox." }
         current.firstOrNull { it.id == id }?.let { notifyRecipient(it.recipient) }
+    }
+
+    @Synchronized
+    fun markFailed(context: Context, id: String, expectedAccountKey: String? = null): Boolean {
+        val name = preferencesName(context, expectedAccountKey) ?: return false
+        val current = loadForPreferences(context, name)
+        if (current.none { it.id == id }) return false
+        val saved = save(context, name, current.map { item -> if (item.id == id) item.copy(deliveryState = "failed") else item })
+        if (saved) current.firstOrNull { it.id == id }?.let { notifyRecipient(it.recipient) }
+        return saved
+    }
+
+    @Synchronized
+    fun markPending(context: Context, id: String, expectedAccountKey: String? = null): Boolean {
+        val name = preferencesName(context, expectedAccountKey) ?: return false
+        val current = loadForPreferences(context, name)
+        if (current.none { it.id == id }) return false
+        val saved = save(context, name, current.map { item -> if (item.id == id) item.copy(deliveryState = "pending") else item })
+        if (saved) current.firstOrNull { it.id == id }?.let { notifyRecipient(it.recipient) }
+        return saved
     }
 
     suspend fun enqueueAttachment(context: Context, item: Item, sourceUri: Uri, mimeType: String): String? = withContext(Dispatchers.IO) {
@@ -193,7 +214,8 @@ object FynxOfflineOutbox {
                             localMediaPath = o.optString("localMediaPath").takeIf { it.isNotBlank() && it != "null" },
                             localMediaMimeType = o.optString("localMediaMimeType").takeIf { it.isNotBlank() && it != "null" },
                             marketplaceListingId = o.optString("marketplaceListingId").takeIf { it.isNotBlank() && it != "null" },
-                            sentMessageId = o.optString("sentMessageId").takeIf { it.isNotBlank() && it != "null" }
+                            sentMessageId = o.optString("sentMessageId").takeIf { it.isNotBlank() && it != "null" },
+                            deliveryState = o.optString("deliveryState").takeIf { it in setOf("pending", "failed", "sent") } ?: "pending"
                         )
                     )
                 }
@@ -212,6 +234,7 @@ object FynxOfflineOutbox {
                 put("localMediaPath", item.localMediaPath ?: JSONObject.NULL); put("localMediaMimeType", item.localMediaMimeType ?: JSONObject.NULL)
                 put("marketplaceListingId", item.marketplaceListingId ?: JSONObject.NULL)
                 put("sentMessageId", item.sentMessageId ?: JSONObject.NULL)
+                put("deliveryState", item.deliveryState)
             })
         }
         // A queued send must survive force-stop immediately after enqueue; apply()
