@@ -68,7 +68,7 @@ internal object FynxChatDraftStore {
     }
 
     private fun draftKey(conversationKey: String): String? {
-        val normalized = conversationKey.trim()
+        val normalized = conversationKey.trim().removePrefix("@").lowercase()
         if (normalized.isEmpty()) return null
         return DRAFT_PREFIX + digest(normalized)
     }
