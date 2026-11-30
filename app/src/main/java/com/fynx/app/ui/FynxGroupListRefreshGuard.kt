@@ -22,13 +22,16 @@ internal fun fynxGroupListSnapshotIsUnchanged(
 ): Boolean = expected == current
 
 internal object FynxGroupListRefreshGuard {
-    fun capture(context: Context, accountKey: String?): FynxGroupListSnapshot =
-        synchronized(FynxGroupsStore) {
-            FynxGroupListSnapshot(
-                groups = FynxGroupsStore.load(context, accountKey),
-                pendingSyncGroupIds = FynxGroupsStore.pendingSyncGroups(context, accountKey)
-            )
-        }
+    fun capture(
+        context: Context,
+        accountKey: String?,
+        pendingSyncGroupIds: Set<String>
+    ): FynxGroupListSnapshot = synchronized(FynxGroupsStore) {
+        FynxGroupListSnapshot(
+            groups = FynxGroupsStore.load(context, accountKey),
+            pendingSyncGroupIds = pendingSyncGroupIds.toSet()
+        )
+    }
 
     fun saveIfUnchanged(
         context: Context,

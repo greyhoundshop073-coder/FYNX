@@ -146,7 +146,15 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
             // refresh guard uses that same monitor for compare-and-save so local
             // create/edit/leave/pending-sync changes cannot be overwritten.
             val requestedSnapshot = withContext(Dispatchers.IO) {
-                FynxGroupListRefreshGuard.capture(context, expectedAccountKey)
+                synchronized(FynxGroupsStore) {
+                    val pendingSyncGroupsForAccount =
+                        FynxGroupsStore.pendingSyncGroups(context, expectedAccountKey)
+                    FynxGroupListRefreshGuard.capture(
+                        context,
+                        expectedAccountKey,
+                        pendingSyncGroupsForAccount
+                    )
+                }
             }
             FynxGroupRemoteClient.loadMyGroups(context, expectedAccountKey, requestToken).onSuccess { remoteGroups ->
                 if (sessionIsCurrent()) {
