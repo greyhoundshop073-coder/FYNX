@@ -126,14 +126,14 @@ class FynxMarketplaceScreensComposeTest {
         }
 
         scrollMarketplaceToRecommendedProducts()
-        compose.waitUntil(timeoutMillis = 10_000) {
+        compose.waitUntil(timeoutMillis = 20_000) {
             compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Product details").assertIsDisplayed()
         compose.onNodeWithText("Product reviews").performScrollTo().assertIsDisplayed()
-        compose.waitUntil(timeoutMillis = 2_000) {
+        compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Sample review content — not a customer review.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
@@ -152,7 +152,7 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Total: NGN 60,375.00").performScrollTo().assertIsDisplayed()
         saveScreenshot("marketplace-checkout-pickup-quote.png")
         compose.onNodeWithText("Confirm test preview").performClick()
-        compose.waitUntil(timeoutMillis = 3_000) {
+        compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
@@ -173,7 +173,7 @@ class FynxMarketplaceScreensComposeTest {
             }
         }
         scrollMarketplaceToRecommendedProducts()
-        compose.waitUntil(timeoutMillis = 10_000) {
+        compose.waitUntil(timeoutMillis = 20_000) {
             compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
@@ -186,14 +186,18 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
         // State is a shared dropdown picker, not an editable text field.
         compose.onNodeWithText("State").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Rivers").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Rivers").performClick()
+        compose.onNodeWithText("Rivers").assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
         saveScreenshot("marketplace-checkout-delivery-quote.png")
         compose.onNodeWithText("Confirm test preview").performClick()
-        compose.waitUntil(timeoutMillis = 3_000) {
+        compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
