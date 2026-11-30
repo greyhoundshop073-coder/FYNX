@@ -20,6 +20,55 @@ class FynxConversationPresentationTest {
     }
 
     @Test
+    fun incomingMessagesDoNotShowOutgoingDeliveryTicks() {
+        assertEquals(null, message(timestamp = 1L, username = "@peer").fynxDeliveryState())
+    }
+
+    @Test
+    fun offlineOutboxMessageRemainsPending() {
+        val pending = message(timestamp = 1L, fromMe = true, username = null).copy(id = "offline-1")
+        assertEquals(FynxMessageDeliveryState.PENDING, pending.fynxDeliveryState())
+    }
+
+    @Test
+    fun localPendingUploadRemainsPending() {
+        val pending = message(timestamp = 1L, fromMe = true, username = null).copy(
+            messagePayload = mapOf("pendingLocalUpload" to "true")
+        )
+        assertEquals(FynxMessageDeliveryState.PENDING, pending.fynxDeliveryState())
+    }
+
+    @Test
+    fun explicitSendingAndFailureStatesAreNotReportedAsSent() {
+        val base = message(timestamp = 1L, fromMe = true, username = null)
+        assertEquals(
+            FynxMessageDeliveryState.SENDING,
+            base.copy(messagePayload = mapOf("deliveryState" to "sending")).fynxDeliveryState()
+        )
+        assertEquals(
+            FynxMessageDeliveryState.FAILED,
+            base.copy(messagePayload = mapOf("deliveryState" to "failed")).fynxDeliveryState()
+        )
+    }
+
+    @Test
+    fun serverReceiptFlagsMapToReadDeliveredAndSent() {
+        val base = message(timestamp = 1L, fromMe = true, username = null)
+        assertEquals(FynxMessageDeliveryState.READ, base.copy(read = true).fynxDeliveryState())
+        assertEquals(FynxMessageDeliveryState.DELIVERED, base.copy(delivered = true).fynxDeliveryState())
+        assertEquals(FynxMessageDeliveryState.SENT, base.fynxDeliveryState())
+    }
+
+    @Test
+    fun explicitReceiptStateCanRepresentBackendConfirmedDelivery() {
+        val base = message(timestamp = 1L, fromMe = true, username = null)
+        assertEquals(
+            FynxMessageDeliveryState.DELIVERED,
+            base.copy(messagePayload = mapOf("deliveryState" to "delivered")).fynxDeliveryState()
+        )
+    }
+
+    @Test
     fun sameAdjacentSenderWithinWindowCanShareHeaderAndAvatar() {
         val previous = message(timestamp = 10_000L, username = "@Alice")
         val current = message(timestamp = 11_000L, username = "alice")
