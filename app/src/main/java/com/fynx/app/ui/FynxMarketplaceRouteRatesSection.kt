@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -77,7 +78,11 @@ internal fun NigerianStatePicker(
             modifier = modifier.fillMaxWidth(),
             trailingIcon = {
                 Box {
-                    TextButton(onClick = { expanded = true }, enabled = enabled) {
+                    TextButton(
+                        onClick = { expanded = true },
+                        enabled = enabled,
+                        modifier = Modifier.testTag("fynx-nigerian-state-picker-open")
+                    ) {
                         Text("▼", style = MaterialTheme.typography.labelMedium)
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

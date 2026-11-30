@@ -184,9 +184,9 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
         compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
-        // State is a shared dropdown picker, not an editable text field.
-        compose.onNodeWithText("State").performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
+        // Open the actual dropdown button; the read-only field label itself does not expand the menu.
+        compose.onNodeWithTag("fynx-nigerian-state-picker-open").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Rivers").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Rivers").performClick()
