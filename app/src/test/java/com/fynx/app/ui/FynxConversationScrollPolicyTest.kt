@@ -111,6 +111,7 @@ class FynxConversationScrollPolicyTest {
         )
 
         assertEquals(FynxConversationScrollAction.SHOW_SEARCH_RESULTS, decision.action)
+        assertEquals(1, decision.unreadMessageDelta)
     }
 
     private fun assertPreservesPosition(mutation: FynxConversationListMutation) {
