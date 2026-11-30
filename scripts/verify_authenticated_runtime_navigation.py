@@ -328,6 +328,32 @@ def find_control(xml_text:str, labels:list[str], *, exact_only: bool = False):
     rid=(node.attrib.get("resource-id") or "").strip()
     return text or desc or rid,center[0],center[1]
 
+def find_group_info_header_label(xml_text: str) -> str | None:
+    """Resolve the real clickable Group title from the live accessibility tree."""
+    if not xml_text:
+        return None
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return None
+    ignored = {"back", "call options", "search", "more", "members", "group info"}
+    candidates = []
+    for node in root.iter("node"):
+        if node.attrib.get("visible-to-user", "true").lower() == "false":
+            continue
+        label = (node.attrib.get("text") or "").strip()
+        center = _center(node)
+        if not label or not center or center[1] > 500 or label.casefold() in ignored:
+            continue
+        target = _find_control_node(root, [label], exact_only=True)
+        if target is None or target.attrib.get("clickable", "false").lower() != "true":
+            continue
+        target_center = _center(target)
+        if target_center and target_center[1] <= 500:
+            candidates.append((target_center[1], label))
+    return min(candidates, key=lambda item: item[0])[1] if candidates else None
+
+
 def tap_first_message_if_present(xml_text:str, name:str="message-tap")->str:
     """Tap a real message bubble only; never mistake empty-state/navigation cards for a message."""
     if not xml_text: return ""
@@ -7225,7 +7251,11 @@ if not FAILURES:
             if name=="chat":
                 import shutil
                 source=ROOT/"authenticated-chat.png"; recent=ROOT/"authenticated-chat-recent.png"
-                if source.exists(): shutil.copyfile(source,recent); report.append("- PASS explicit Recent Chats screenshot artifact")
+                if source.exists():
+                    shutil.copyfile(source,recent)
+                    shutil.copyfile(source,ROOT/"chat-directory.png")
+                    report.append("- PASS explicit Chat directory screenshot artifact: chat-directory.png")
+                    report.append("- PASS explicit Recent Chats screenshot artifact")
                 private_chat_username=first_username_in_xml(after)
                 real_chat_target=backend_real_chat_target()
                 conversation_after=""
@@ -7394,6 +7424,23 @@ if not FAILURES:
                             if find_control(group_after,["Message composer","Edit message composer","Chat message composer area","Messaging is restricted"]):
                                 screenshot("group-chat-inside.png")
                                 report.append("- PASS actual FynxGroupConversationPanel opened; captured group-chat-inside.png")
+                                # Capture the actual Group Info and member-directory destinations
+                                # from this real group; do not substitute mockups or guessed screens.
+                                group_info_label=find_group_info_header_label(group_after) or "Open group info"
+                                group_info_xml=tap_control(group_after,[group_info_label],"group-info",["Group info"])
+                                if group_info_xml:
+                                    screenshot("group-info.png")
+                                    report.append("- PASS actual Group Info screen captured: group-info.png")
+                                    group_members_xml=tap_control(group_info_xml,["Members"],"group-members",["Search members"])
+                                    if group_members_xml:
+                                        screenshot("group-members.png")
+                                        report.append("- PASS actual searchable Group member directory captured: group-members.png")
+                                        run("adb","shell","input","keyevent","KEYCODE_BACK")
+                                        time.sleep(.5)
+                                    else:
+                                        FAILURES.append("Group Info opened but the searchable member directory did not render")
+                                    run("adb","shell","input","keyevent","KEYCODE_BACK")
+                                    time.sleep(.5)
                             else:
                                 FAILURES.append("group-chat row did not reach FynxGroupConversationPanel")
                             if group_id:
