@@ -1615,7 +1615,20 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                             }
                         }
                     }                }
-            ) { TextButton(onClick = { searchQuery = ""; unreadIncomingCount = 0; conversationScope.launch { val lastIndex = messageListState.layoutInfo.totalItemsCount - 1; if (lastIndex >= 0) messageListState.animateScrollToItem(lastIndex) } }) { Text(if (unreadIncomingCount > 0) "$unreadIncomingCount new messages · Jump to latest" else "Jump to latest") } }
+            if (unreadIncomingCount > 0 || !isNearLatestMessage) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = {
+                        searchQuery = ""
+                        unreadIncomingCount = 0
+                        conversationScope.launch {
+                            val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
+                            if (lastIndex >= 0) messageListState.animateScrollToItem(lastIndex)
+                        }
+                    }) {
+                        Text(if (unreadIncomingCount > 0) "$unreadIncomingCount new messages · Jump to latest" else "Jump to latest")
+                    }
+                }
+            }
             }
         }
 
