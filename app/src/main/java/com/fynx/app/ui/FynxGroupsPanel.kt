@@ -464,7 +464,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     val bubbleLighting = FynxConversationPreferences.chatBubbleLighting(context, "group_$groupId")
     val bubbleGradient = FynxConversationPreferences.chatBubbleGradient(context, "group_$groupId")
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    var text by remember(groupId, groupAccountKey) { mutableStateOf("") }
+    var groupDraftLoaded by remember(groupId, groupAccountKey) { mutableStateOf(false) }
+    val groupDraftKey = remember(groupId) { "group_$groupId" }
     var mentionQuery by remember { mutableStateOf<String?>(null) }
     var currentGroup by remember(groupId, groupAccountKey) { mutableStateOf<FynxGroup?>(null) }
     var groupLoadComplete by remember(groupId, groupAccountKey) { mutableStateOf(false) }
@@ -474,6 +476,17 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var authorizedGroupHistoryScope by remember(groupId, groupAccountKey) { mutableStateOf<String?>(null) }
     var hasMoreGroupHistory by remember(groupId, groupAccountKey) { mutableStateOf(false) }
     var loadingOlderGroupHistory by remember(groupId, groupAccountKey) { mutableStateOf(false) }
+    LaunchedEffect(groupId, groupAccountKey) {
+        groupDraftLoaded = false
+        val savedDraft = withContext(Dispatchers.IO) { FynxChatDraftStore.load(context, groupDraftKey) }
+        if (text.isBlank()) text = savedDraft.orEmpty()
+        groupDraftLoaded = true
+    }
+    LaunchedEffect(groupId, groupAccountKey, text, groupDraftLoaded) {
+        if (!groupDraftLoaded) return@LaunchedEffect
+        delay(450L)
+        withContext(Dispatchers.IO) { FynxChatDraftStore.save(context, groupDraftKey, text) }
+    }
     LaunchedEffect(groupId, groupAccountKey) {
         currentGroup = null
         messages = emptyList()
@@ -642,17 +655,21 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         val updatedMessages = messages + message
         messages = updatedMessages
         FynxChatStore.save(context, "group_$groupId", updatedMessages)
-        text = ""
         replyToId = null
         sending = true
         scope.launch {
             if (!isCurrentGroupAccount(requestAccountKey)) return@launch
+            withContext(Dispatchers.IO) { FynxChatDraftStore.save(context, groupDraftKey, normalized) }
             FynxGroupRemoteClient.sendMessage(context, groupId, message, requestAccountKey, requestToken)
                 .onSuccess { remote ->
                     if (!isCurrentGroupAccount(requestAccountKey)) return@onSuccess
                     val serverMessage = FynxGroupRemoteClient.toChatMessage(remote, currentUsername, FynxBackendClient.baseUrl(context))
                     messages = messages.map { if (it.id == message.id) serverMessage else it }
                     FynxChatStore.save(context, "group_$groupId", messages)
+                    if (text.trim() == normalized) {
+                        text = ""
+                        withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, groupDraftKey) }
+                    }
                     syncMessage = null
                 }
                 .onFailure {
