@@ -91,6 +91,29 @@ class FynxChatListPresentationTest {
     }
 
     @Test
+    fun transientRetryStatesRemainPendingUntilExplicitTerminalFailure() {
+        listOf("queued", "retrying", "pending", "sending").forEach { state ->
+            val retryable = ChatMessage(
+                text = "still retryable",
+                fromMe = true,
+                delivered = false,
+                messagePayload = mapOf("deliveryState" to state)
+            )
+            assertTrue("$state must remain Pending", hasPendingOutgoingChatMessage(listOf(retryable)))
+            assertFalse("$state must not be Failed", hasFailedOutgoingChatMessage(listOf(retryable)))
+        }
+
+        val terminalFailure = ChatMessage(
+            text = "terminal failure",
+            fromMe = true,
+            delivered = false,
+            messagePayload = mapOf("deliveryState" to "FAILED")
+        )
+        assertTrue(hasFailedOutgoingChatMessage(listOf(terminalFailure)))
+        assertFalse(hasPendingOutgoingChatMessage(listOf(terminalFailure)))
+    }
+
+    @Test
     fun failedPendingAndDraftIndicatorsCanAllRemainVisible() {
         assertEquals(
             "Failed • Pending • Draft: follow-up",
