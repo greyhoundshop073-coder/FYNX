@@ -97,6 +97,14 @@ class FynxChatDraftStoreInstrumentationTest {
     }
 
     @Test
+    fun conversationKeysIgnoreLeadingAtAndUsernameCase() {
+        activate(accountA)
+        val alternateKey = "@${privateConversationKey.uppercase()}"
+        assertTrue(FynxChatDraftStore.save(context, alternateKey, "normalized identity draft"))
+        assertEquals("normalized identity draft", FynxChatDraftStore.load(context, privateConversationKey))
+    }
+
+    @Test
     fun rejectsBlankConversationKeysInsteadOfSharingOneDraftSlot() {
         activate(accountA)
         assertFalse(FynxChatDraftStore.save(context, "   ", "must not be stored"))
