@@ -7225,7 +7225,11 @@ if not FAILURES:
             if name=="chat":
                 import shutil
                 source=ROOT/"authenticated-chat.png"; recent=ROOT/"authenticated-chat-recent.png"
-                if source.exists(): shutil.copyfile(source,recent); report.append("- PASS explicit Recent Chats screenshot artifact")
+                if source.exists():
+                    shutil.copyfile(source,recent)
+                    shutil.copyfile(source,ROOT/"chat-directory.png")
+                    report.append("- PASS explicit Chat directory screenshot artifact: chat-directory.png")
+                    report.append("- PASS explicit Recent Chats screenshot artifact")
                 private_chat_username=first_username_in_xml(after)
                 real_chat_target=backend_real_chat_target()
                 conversation_after=""
@@ -7394,6 +7398,22 @@ if not FAILURES:
                             if find_control(group_after,["Message composer","Edit message composer","Chat message composer area","Messaging is restricted"]):
                                 screenshot("group-chat-inside.png")
                                 report.append("- PASS actual FynxGroupConversationPanel opened; captured group-chat-inside.png")
+                                # Capture the actual Group Info and member-directory destinations
+                                # from this real group; do not substitute mockups or guessed screens.
+                                group_info_xml=tap_control(group_after,["Open group info"],"group-info",["Group info"])
+                                if group_info_xml:
+                                    screenshot("group-info.png")
+                                    report.append("- PASS actual Group Info screen captured: group-info.png")
+                                    group_members_xml=tap_control(group_info_xml,["Members"],"group-members",["Search members"])
+                                    if group_members_xml:
+                                        screenshot("group-members.png")
+                                        report.append("- PASS actual searchable Group member directory captured: group-members.png")
+                                        run("adb","shell","input","keyevent","KEYCODE_BACK")
+                                        time.sleep(.5)
+                                    else:
+                                        FAILURES.append("Group Info opened but the searchable member directory did not render")
+                                    run("adb","shell","input","keyevent","KEYCODE_BACK")
+                                    time.sleep(.5)
                             else:
                                 FAILURES.append("group-chat row did not reach FynxGroupConversationPanel")
                             if group_id:
