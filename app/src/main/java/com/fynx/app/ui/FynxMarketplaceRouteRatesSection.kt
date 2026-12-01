@@ -75,7 +75,7 @@ internal fun NigerianStatePicker(
             enabled = enabled,
             label = { Text(label) },
             singleLine = true,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().testTag("fynx-nigerian-state-picker-value"),
             trailingIcon = {
                 Box {
                     TextButton(
