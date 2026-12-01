@@ -24,6 +24,48 @@ object FynxOfflineSync {
         } ?: "@$recipient"
     }
 
+    /**
+     * Explicitly re-queues terminally failed messages for one conversation.
+     * Automatic reconnect never retries permanent failures; the user must ask
+     * to retry, and only the active account's matching recipient is changed.
+     */
+    suspend fun retryFailedForRecipient(context: Context, recipient: String): Int =
+        withContext(Dispatchers.IO) {
+            val accountKey = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() }
+                ?: return@withContext 0
+            val normalizedRecipient = recipient.trim().removePrefix("@").lowercase()
+            if (normalizedRecipient.isBlank()) return@withContext 0
+
+            var retried = 0
+            FynxOfflineOutbox.load(context).forEach { item ->
+                if (FynxAuthStore.accountStorageKey(context) != accountKey) return@forEach
+                val itemRecipient = item.recipient.trim().removePrefix("@").lowercase()
+                if (item.deliveryState != "failed" || itemRecipient != normalizedRecipient) return@forEach
+
+                val chatKey = conversationStoreKey(context, item)
+                val fallback = ChatMessage(
+                    text = item.text,
+                    fromMe = true,
+                    id = item.id,
+                    timestamp = item.createdAt,
+                    delivered = false,
+                    replyToId = item.replyToId,
+                    mediaId = item.mediaId,
+                    messageType = item.messageType,
+                    messagePayload = item.messagePayload
+                )
+                if (!FynxChatStore.updateDeliveryStateDurably(context, chatKey, item.id, "pending", fallback)) {
+                    return@forEach
+                }
+                if (!FynxOfflineOutbox.markPending(context, item.id, accountKey)) {
+                    FynxChatStore.updateDeliveryStateDurably(context, chatKey, item.id, "failed", fallback)
+                    return@forEach
+                }
+                retried++
+            }
+            retried
+        }
+
     suspend fun drain(context: Context): Int = drainMutex.withLock {
         withContext(Dispatchers.IO) {
         val accountKey = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() } ?: return@withContext 0
