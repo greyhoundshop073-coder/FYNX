@@ -1263,15 +1263,13 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     enabled = false,
                     modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(Icons.Filled.Call, contentDescription = "Group calling is not available yet", tint = glassPalette.messageMuted.copy(alpha = 0.5f), modifier = Modifier.size(21.dp))
+                    Text("Call", color = glassPalette.messageMuted.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 }
                 IconButton(
                     onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" },
-                    modifier = Modifier.size(40.dp).semantics {
-                        contentDescription = if (searchOpen) "Close group search" else "Search group messages"
-                    }
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, contentDescription = null, tint = glassPalette.messageText, modifier = Modifier.size(21.dp))
+                    Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, contentDescription = if (searchOpen) "Close group search" else "Search group messages", tint = glassPalette.messageText, modifier = Modifier.size(21.dp))
                 }
                 Box {
                     IconButton(onClick = { showMore = true }, enabled = selectedGroup != null, modifier = Modifier.size(40.dp)) {
