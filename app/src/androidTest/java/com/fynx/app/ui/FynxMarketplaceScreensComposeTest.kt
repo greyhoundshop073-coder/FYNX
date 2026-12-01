@@ -204,9 +204,9 @@ class FynxMarketplaceScreensComposeTest {
         // Inspect the actual picker node after selection. The tagged field is the
         // stable control; its semantics configuration must expose the selected state.
         val selectedStatePicker = compose.onNodeWithTag("fynx-nigerian-state-picker-value")
-        selectedStatePicker.printToLog("FYNX_CHECKOUT_STATE_PICKER_AFTER_RIVERS")
         selectedStatePicker.performScrollTo().assertIsDisplayed()
         val selectedStateSemantics = selectedStatePicker.fetchSemanticsNode().config.toString()
+        android.util.Log.i("FYNX_CHECKOUT_STATE_PICKER_AFTER_RIVERS", selectedStateSemantics)
         assertTrue(
             "Expected the state picker semantics to contain Rivers, but found: $selectedStateSemantics",
             selectedStateSemantics.contains("State: Rivers")
