@@ -219,7 +219,7 @@ object FynxChatStore {
         state: String,
         fallbackMessage: ChatMessage? = null
     ): Boolean {
-        if (messageId.isBlank() || state !in setOf("pending", "failed")) return false
+        if (messageId.isBlank() || state !in setOf("pending", "sending", "failed")) return false
         val current = load(context, chatKey)
         val found = current.any { it.id == messageId }
         if (!found && fallbackMessage == null) return false

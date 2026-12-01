@@ -121,7 +121,15 @@ object FynxBackendClient {
         status in setOf(408, 425, 429, 500, 502, 503, 504)
 
     internal fun isNetworkUnavailableFailure(error: Throwable?): Boolean =
-        generateSequence(error) { it.cause }.any { it is FynxNetworkUnavailableException }
+        generateSequence(error) { it.cause }.any { current ->
+            current is FynxNetworkUnavailableException ||
+                current is UnknownHostException ||
+                current is ConnectException ||
+                current is NoRouteToHostException ||
+                current is SocketException ||
+                current is SocketTimeoutException ||
+                current is InterruptedIOException
+        }
 
     internal fun isOfflineQueueableFailure(error: Throwable?): Boolean {
         var current = error

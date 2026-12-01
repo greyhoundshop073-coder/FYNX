@@ -30,6 +30,17 @@ class FynxOfflineQueuePolicyTest {
     }
 
     @Test
+    fun networkUnavailableClassifierRecognizesTypedSocketAndDnsFailures() {
+        assertTrue(FynxBackendClient.isNetworkUnavailableFailure(UnknownHostException("DNS")))
+        assertTrue(FynxBackendClient.isNetworkUnavailableFailure(ConnectException("connection refused")))
+        assertTrue(FynxBackendClient.isNetworkUnavailableFailure(NoRouteToHostException("no route")))
+        assertTrue(FynxBackendClient.isNetworkUnavailableFailure(SocketException("socket closed")))
+        assertTrue(FynxBackendClient.isNetworkUnavailableFailure(SocketTimeoutException("timed out")))
+        assertTrue(FynxBackendClient.isNetworkUnavailableFailure(InterruptedIOException("interrupted")))
+        assertFalse(FynxBackendClient.isNetworkUnavailableFailure(IllegalArgumentException("HTTP 422 validation")))
+    }
+
+    @Test
     fun failedDeliveryStateSurvivesAStalePendingComposeSnapshot() {
         val local = ChatMessage(text = "retry me", fromMe = true, id = "offline-failed-123",
             messagePayload = mapOf("deliveryState" to "failed"))
