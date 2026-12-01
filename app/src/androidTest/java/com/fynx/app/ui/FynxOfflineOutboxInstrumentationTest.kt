@@ -374,9 +374,38 @@ class FynxOfflineOutboxInstrumentationTest {
                 FynxProductionMessaging.toChatMessage(queued, "local-user")
             )))
 
+            // A second terminal failure proves Retry is scoped to the selected peer.
+            val otherRecipient = "offline-terminal-other"
+            val otherChatKey = "@$otherRecipient"
+            val otherOutboxId = "offline-terminal-other-${UUID.randomUUID()}"
+            val otherFailedItem = FynxOfflineOutbox.Item(
+                id = otherOutboxId,
+                requestId = "offline-terminal-other-request-${UUID.randomUUID()}",
+                recipient = otherRecipient,
+                text = "Keep this unrelated failed message untouched",
+                replyToId = null,
+                mediaId = null,
+                mediaType = null,
+                voiceDurationMs = 0L,
+                createdAt = System.currentTimeMillis(),
+                deliveryState = "failed"
+            )
+            assertTrue(FynxOfflineOutbox.enqueue(context, otherFailedItem, expectedAccountKey = testUsername))
+            assertTrue(FynxChatStore.saveDurably(context, otherChatKey, listOf(
+                ChatMessage(
+                    text = otherFailedItem.text,
+                    fromMe = true,
+                    id = otherFailedItem.id,
+                    delivered = false,
+                    messagePayload = mapOf("deliveryState" to "failed")
+                )
+            )))
+
             mode = "permanent"
             assertEquals(0, FynxOfflineSync.drain(context))
-            assertEquals("failed", FynxOfflineOutbox.load(context).single().deliveryState)
+            val failedItems = FynxOfflineOutbox.load(context).associateBy { it.recipient }
+            assertEquals("failed", failedItems[recipient]?.deliveryState)
+            assertEquals("failed", failedItems[otherRecipient]?.deliveryState)
             assertEquals("failed", FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"])
             val attemptsAfterFailure = postAttempts
 
@@ -389,20 +418,31 @@ class FynxOfflineOutboxInstrumentationTest {
                 1,
                 FynxOfflineSync.retryFailedForRecipient(context, recipient)
             )
-            assertEquals("pending", FynxOfflineOutbox.load(context).single().deliveryState)
+            val retryItems = FynxOfflineOutbox.load(context).associateBy { it.recipient }
+            assertEquals("pending", retryItems[recipient]?.deliveryState)
+            assertEquals("failed", retryItems[otherRecipient]?.deliveryState)
             assertEquals("pending", FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"])
             assertEquals(1, FynxOfflineSync.drain(context))
-            assertTrue(FynxOfflineOutbox.load(context).isEmpty())
+            val remainingAfterRetry = FynxOfflineOutbox.load(context)
+            assertEquals(1, remainingAfterRetry.size)
+            assertEquals(otherRecipient, remainingAfterRetry.single().recipient)
+            assertEquals("failed", remainingAfterRetry.single().deliveryState)
             assertTrue(FynxChatStore.load(context, chatKey).single().delivered)
             assertEquals(
                 "The server-accepted message must retain the authoritative delivered state",
                 "delivered",
                 FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"]
             )
+            assertEquals(
+                "Retrying one private conversation must not change another conversation's failed message",
+                "failed",
+                FynxChatStore.load(context, otherChatKey).single().messagePayload["deliveryState"]
+            )
         } finally {
             FynxBackendClient.requestExecutorForTests = null
             FynxOfflineOutbox.load(context).forEach { FynxOfflineOutbox.remove(context, it.id, testUsername) }
             FynxChatStore.clear(context, chatKey)
+            FynxChatStore.clear(context, otherChatKey)
         }
     }
 
