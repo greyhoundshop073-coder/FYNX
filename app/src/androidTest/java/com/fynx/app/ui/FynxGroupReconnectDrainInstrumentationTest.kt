@@ -72,7 +72,8 @@ class FynxGroupReconnectDrainInstrumentationTest {
             timestamp = System.currentTimeMillis(),
             delivered = false,
             read = false,
-            senderUsername = username
+            senderUsername = username,
+            messagePayload = mapOf("deliveryState" to "pending")
         )
         assertTrue(FynxChatStore.saveDurably(context, "group_${group.id}", listOf(pendingMessage)))
         assertEquals(pendingMessage.id, FynxChatStore.load(context, "group_${group.id}").single().id)
@@ -150,6 +151,35 @@ class FynxGroupReconnectDrainInstrumentationTest {
         assertEquals(pendingMessage.text, saved.single().text)
         assertTrue(saved.single().delivered)
         assertTrue(saved.single().fromMe)
+        assertEquals("sent", saved.single().messagePayload["deliveryState"])
+    }
+
+    @Test
+    fun permanentGroupMessageFailurePersistsFailedAndWaitsForExplicitRetry() = runBlocking {
+        val firstCalls = mutableListOf<String>()
+        FynxBackendClient.requestExecutorForTests = { _, method, path, _, token ->
+            assertEquals(FynxBackendClient.accessToken(context), token)
+            firstCalls += "$method $path"
+            when {
+                method == "POST" && path == "/api/groups/${group.id}/sync" -> """{"ok":true}"""
+                method == "POST" && path == "/api/groups/${group.id}/messages" ->
+                    throw IllegalArgumentException("server rejected the message payload")
+                else -> throw AssertionError("Unexpected group retry request: $method $path")
+            }
+        }
+
+        assertEquals(1, FynxGroupRemoteClient.drainPendingWork(context))
+        val saved = FynxChatStore.load(context, "group_${group.id}").single()
+        assertEquals("failed", saved.messagePayload["deliveryState"])
+        assertFalse(saved.delivered)
+
+        val retryCalls = mutableListOf<String>()
+        FynxBackendClient.requestExecutorForTests = { _, method, path, _, _ ->
+            retryCalls += "$method $path"
+            throw AssertionError("A terminal group failure must wait for an explicit user retry")
+        }
+        assertEquals(0, FynxGroupRemoteClient.drainPendingWork(context))
+        assertTrue("Automatic reconnect must not repeatedly send a terminal failure", retryCalls.isEmpty())
     }
 
     @Test
