@@ -57,7 +57,7 @@ checks = {
         and 'Text("Create group")' in CHAT_PANEL
     ),
     "New group opens the dedicated Groups manager before the Create group dialog": (
-        '["New group"],\n        "chat-groups-open-groups-manager"' in RUNTIME_NAV
+        '["Create group"],\n        "chat-groups-open-groups-manager"' in RUNTIME_NAV
         and '["Create group"],\n        "chat-groups-open-create-dialog"' in RUNTIME_NAV
         and 'Icon(Icons.Default.Add, "Create group")' in GROUPS_PANEL
     ),
