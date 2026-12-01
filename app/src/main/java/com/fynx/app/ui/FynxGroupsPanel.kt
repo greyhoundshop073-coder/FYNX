@@ -754,6 +754,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             syncMessage = "Sending media and files is disabled in Group Settings."
             return
         }
+        if (sending) return
         val optimistic = ChatMessage(
             text = when (type) { "audio" -> "Voice message"; "document" -> "File"; "video" -> "Video"; else -> "Photo" },
             fromMe = true,
@@ -765,6 +766,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             messagePayload = mapOf("pendingLocalUpload" to "true", "deliveryState" to "pending")
         )
         messages = messages + optimistic
+        sending = true
         scope.launch {
             if (!isCurrentGroupAccount(requestAccountKey)) return@launch
             val stagedResult = runCatching { stagePendingGroupAttachment(context, uri, type) }
@@ -772,6 +774,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 if (isCurrentGroupAccount(requestAccountKey)) {
                     messages = messages.filterNot { it.id == optimistic.id }
                     syncMessage = "Attachment could not be saved for retry. Please choose it again."
+                    sending = false
                 }
                 return@launch
             }
@@ -794,6 +797,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 messages = messages.filterNot { it.id == optimistic.id }
                 deletePendingGroupAttachment(context, durableUri.toString())
                 syncMessage = "Attachment could not be saved locally. Please choose it again."
+                sending = false
                 return@launch
             }
 
@@ -832,6 +836,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         "Attachment not sent yet. It is saved for retry; try again when the connection is ready."
                     }
                 }
+            if (isCurrentGroupAccount(requestAccountKey)) sending = false
         }
     }
 
