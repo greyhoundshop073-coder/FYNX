@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 class FynxChatDraftStoreInstrumentationTest {
     private lateinit var context: Context
     private lateinit var authPreferences: SharedPreferences
-    private var originalAuthValues: Map<String, *> = emptyMap()
+    private var originalAuthValues: Map<String, *> = emptyMap<String, Any?>()
     private lateinit var accountA: String
     private lateinit var accountB: String
     private lateinit var privateConversationKey: String
