@@ -1375,20 +1375,48 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                             var lastError: String? = null
                             val requestAccountKey = groupAccountKey
                             val requestToken = FynxBackendClient.accessToken(context)
+                            val chatKey = "group_$groupId"
                             for (failedMessage in pendingMessages) {
                                 if (!isCurrentGroupAccount(requestAccountKey)) break
-                                FynxGroupRemoteClient.sendMessage(context, groupId, failedMessage, requestAccountKey, requestToken)
+                                val sendingMessage = failedMessage.copy(
+                                    messagePayload = failedMessage.messagePayload + ("deliveryState" to "sending")
+                                )
+                                messages = messages.map { if (it.id == failedMessage.id) sendingMessage else it }
+                                if (!FynxChatStore.updateDeliveryStateDurably(context, chatKey, failedMessage.id, "sending", sendingMessage)) {
+                                    failedCount += 1
+                                    lastError = "A saved message could not be prepared for retry. It remains in the conversation."
+                                    continue
+                                }
+                                FynxGroupRemoteClient.sendMessage(context, groupId, sendingMessage, requestAccountKey, requestToken)
                                     .onSuccess { remote ->
                                         if (!isCurrentGroupAccount(requestAccountKey)) return@onSuccess
                                         val serverMessage = FynxGroupRemoteClient.toChatMessage(remote, currentUsername, FynxBackendClient.baseUrl(context))
-                                        messages = messages.map { if (it.id == failedMessage.id) serverMessage else it }
-                                        FynxChatStore.save(context, "group_$groupId", messages)
-                                        failedMessage.attachmentUri?.let { deletePendingGroupAttachment(context, it) }
+                                        val committed = withContext(Dispatchers.IO) {
+                                            FynxChatStore.replaceMessageDurably(context, chatKey, failedMessage.id, serverMessage)
+                                        }
+                                        if (committed) {
+                                            messages = messages.map { if (it.id == failedMessage.id) serverMessage else it }
+                                            failedMessage.attachmentUri?.let { deletePendingGroupAttachment(context, it) }
+                                        } else {
+                                            val pending = failedMessage.copy(messagePayload = failedMessage.messagePayload + ("deliveryState" to "pending"))
+                                            messages = messages.map { if (it.id == failedMessage.id) pending else it }
+                                            failedCount += 1
+                                            lastError = "A message was accepted but its local confirmation is still pending."
+                                        }
                                     }
                                     .onFailure { error ->
                                         if (!isCurrentGroupAccount(requestAccountKey)) return@onFailure
+                                        val state = if (FynxBackendClient.isOfflineQueueableFailure(error)) "pending" else "failed"
+                                        val failedOrPending = failedMessage.copy(messagePayload = failedMessage.messagePayload + ("deliveryState" to state))
+                                        val next = messages.map { if (it.id == failedMessage.id) failedOrPending else it }
+                                        messages = next
+                                        withContext(Dispatchers.IO) { FynxChatStore.saveDurably(context, chatKey, next) }
                                         failedCount += 1
-                                        lastError = "Some messages could not be sent. Your saved messages are still here; reconnect and retry."
+                                        lastError = if (state == "failed") {
+                                            "Some messages failed permanently. Correct the issue and tap Retry again."
+                                        } else {
+                                            "Some messages are still offline. Your saved messages remain here; reconnect and retry."
+                                        }
                                     }
                             }
                             if (!isCurrentGroupAccount(requestAccountKey)) return@launch
