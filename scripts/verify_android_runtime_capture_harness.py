@@ -53,8 +53,8 @@ checks = {
         and 'Text("Before you use contact matching"' in CONTACTS_PANEL
     ),
     "Groups-tab capture waits for the actual New group action in the ChatsPanel Groups section": (
-        'groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["New group"])' in RUNTIME_NAV
-        and 'Text("＋ New group")' in CHAT_PANEL
+        'groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["Create group"])' in RUNTIME_NAV
+        and 'Text("Create group")' in CHAT_PANEL
     ),
     "New group opens the dedicated Groups manager before the Create group dialog": (
         '["New group"],\n        "chat-groups-open-groups-manager"' in RUNTIME_NAV
