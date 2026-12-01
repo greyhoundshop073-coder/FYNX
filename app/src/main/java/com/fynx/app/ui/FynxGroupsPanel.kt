@@ -1262,6 +1262,15 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         Text(groupTitle, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White, maxLines = 1)
                         Text("${selectedGroup?.members?.size ?: 0} members", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C4D0), maxLines = 1)
                     }
+                    IconButton(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.size(42.dp).semantics {
+                            contentDescription = "Group calls unavailable until group calling is implemented"
+                        }
+                    ) {
+                        Icon(Icons.Default.Call, contentDescription = null, tint = Color.White.copy(alpha = 0.38f), modifier = Modifier.size(21.dp))
+                    }
                 }
             }
             Surface(

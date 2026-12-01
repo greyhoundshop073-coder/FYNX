@@ -1143,7 +1143,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(52.dp).background(glassPalette.backgroundMid.copy(alpha = 0.98f)).padding(horizontal = 0.dp),
+                    .height(56.dp).clip(RoundedCornerShape(28.dp))
+                    .background(glassPalette.backgroundMid.copy(alpha = 0.78f))
+                    .border(1.dp, glassPalette.bubbleRim.copy(alpha = 0.42f), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
@@ -1851,7 +1854,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     Button(onClick = { stopRecording() }, enabled = !sending) { Text("Send") }
                 }
             }
-        } else Surface(color = glassPalette.backgroundMid.copy(alpha = 0.98f), contentColor = glassPalette.messageText, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().semantics { contentDescription = "Chat message composer area" }) {
+        } else Surface(color = glassPalette.backgroundMid.copy(alpha = 0.80f), contentColor = glassPalette.messageText, tonalElevation = 0.dp, shape = RoundedCornerShape(32.dp), border = BorderStroke(1.dp, glassPalette.bubbleRim.copy(alpha = 0.38f)), modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = "Chat message composer area" }) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
