@@ -6,14 +6,14 @@ import android.content.Context
  * A local snapshot used to prevent an older remote group-list response from
  * replacing changes made while the request was in flight.
  *
- * The canonical GroupsStore on this branch exposes synchronized mutations,
- * load() and save(). Locking on the store object makes the compare-and-save
- * atomic with those existing mutations without changing Chat 1's protected
- * foundation file or importing an unmerged API dependency.
+ * The account-scoped store revision is captured before the remote request and
+ * checked atomically when its response is saved. This prevents a stale remote
+ * snapshot from overwriting any local group or pending-sync mutation.
  */
 internal data class FynxGroupListSnapshot(
     val groups: List<FynxGroup>,
-    val pendingSyncGroupIds: Set<String>
+    val pendingSyncGroupIds: Set<String>,
+    val revision: Long = 0L
 )
 
 internal fun fynxGroupListSnapshotIsUnchanged(
@@ -29,7 +29,8 @@ internal object FynxGroupListRefreshGuard {
     ): FynxGroupListSnapshot = synchronized(FynxGroupsStore) {
         FynxGroupListSnapshot(
             groups = FynxGroupsStore.load(context, accountKey),
-            pendingSyncGroupIds = pendingSyncGroupIds.toSet()
+            pendingSyncGroupIds = pendingSyncGroupIds.toSet(),
+            revision = FynxGroupsStore.revision(context, accountKey)
         )
     }
 
@@ -41,13 +42,13 @@ internal object FynxGroupListRefreshGuard {
     ): Boolean = synchronized(FynxGroupsStore) {
         val current = FynxGroupListSnapshot(
             groups = FynxGroupsStore.load(context, accountKey),
-            pendingSyncGroupIds = FynxGroupsStore.pendingSyncGroups(context, accountKey)
+            pendingSyncGroupIds = FynxGroupsStore.pendingSyncGroups(context, accountKey),
+            revision = FynxGroupsStore.revision(context, accountKey)
         )
         if (!fynxGroupListSnapshotIsUnchanged(expected, current)) {
             return@synchronized false
         }
 
-        FynxGroupsStore.save(context, remoteGroups, accountKey)
-        true
+        FynxGroupsStore.saveIfRevisionMatches(context, remoteGroups, accountKey, expected.revision)
     }
 }
