@@ -3084,13 +3084,13 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
     if not run_suffix:
         run_suffix = str(int(time.time()))
     group_name = "FYNX CI Group " + run_suffix
-    # The ChatsPanel Groups section exposes the "New group" action. Its callback
+    # The ChatsPanel header exposes the "Create group" action. Its callback
     # navigates to the dedicated FynxGroupsPanel manager. Its current visible
     # markers are the Create group action and Search groups field; use those real
     # accessibility labels instead of the obsolete "Your communities..." copy.
     manager_xml = tap_control(
         groups_xml,
-        ["New group"],
+        ["Create group"],
         "chat-groups-open-groups-manager",
         ["Create group", "Search groups…"],
     )
@@ -3168,7 +3168,7 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
     if not local_group_fixture_is_persisted(group_name):
         FAILURES.append("The created group was not found in the signed-in emulator account's persisted FynxGroupsStore.")
         return ""
-    report.append("- PASS: created a disposable group through Groups -> New group; it is persisted in the emulator account's FynxGroupsStore with the creator as ADMIN.")
+    report.append("- PASS: created a disposable group through Groups -> Create group; it is persisted in the emulator account's FynxGroupsStore with the creator as ADMIN.")
     return group_name
 
 
@@ -5847,7 +5847,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
         chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Search chats"])
     else:
         chat_again = ""
-    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["New group"])
+    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["Create group"])
     if not groups_xml:
         FAILURES.append("Chat -> Groups did not expose the real Groups list.")
     else:
@@ -7395,7 +7395,7 @@ if not FAILURES:
                 reset=restore_home_after_restart("authenticated-home-chat-group-reset") or xml
                 groups_xml=tap_control(reset,["Chat"],"chat-for-group",["Search chats"])
                 if groups_xml:
-                    groups_tab=tap_control(groups_xml,["Groups"],"chat-groups-tab",["New group"])
+                    groups_tab=tap_control(groups_xml,["Groups"],"chat-groups-tab",["Create group"])
                     if groups_tab:
                         clear_runtime_log()
                         group_after=tap_first_group_if_present(groups_tab,"group-chat-entry")
