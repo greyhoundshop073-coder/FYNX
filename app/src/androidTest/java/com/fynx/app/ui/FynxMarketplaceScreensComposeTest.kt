@@ -201,10 +201,16 @@ class FynxMarketplaceScreensComposeTest {
             compose.onAllNodesWithTag("fynx-nigerian-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("fynx-nigerian-state-option-Rivers").performClick()
-        // The selection closes the menu. Verify the selected value on the same visible
-        // field rather than on the dismissed menu option.
-        compose.onNodeWithContentDescription("State: Rivers")
-            .performScrollTo().assertIsDisplayed()
+        // Inspect the actual picker node after selection. The tagged field is the
+        // stable control; its semantics configuration must expose the selected state.
+        val selectedStatePicker = compose.onNodeWithTag("fynx-nigerian-state-picker-value")
+        selectedStatePicker.printToLog("FYNX_CHECKOUT_STATE_PICKER_AFTER_RIVERS")
+        selectedStatePicker.performScrollTo().assertIsDisplayed()
+        val selectedStateSemantics = selectedStatePicker.fetchSemanticsNode().config.toString()
+        assertTrue(
+            "Expected the state picker semantics to contain Rivers, but found: $selectedStateSemantics",
+            selectedStateSemantics.contains("State: Rivers")
+        )
         compose.onNodeWithText("Review exact total").performClick()
         // Test-only quote creation runs in a coroutine; wait for the quote UI before
         // asserting its amounts so emulator scheduling cannot race the assertion.
