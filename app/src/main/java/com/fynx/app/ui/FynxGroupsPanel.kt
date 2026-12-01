@@ -648,7 +648,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         val normalized = content.trim()
         if (!canSendMessages) { syncMessage = "Sending messages is disabled in Group Settings."; return }
         if (normalized.isBlank() || sending || selectedGroup == null) return
-        if (messages.any { it.fromMe && !it.delivered && it.text.trim() == normalized && it.replyToId == replyTarget }) {
+        if (messages.any { it.fromMe && !it.delivered && it.text.trim() == normalized }) {
             syncMessage = "This message is already saved for retry. Use Retry instead of sending it again."
             return
         }
