@@ -94,7 +94,93 @@ fun FynxGroupInfoDialog(
                     }
                 }
 
-                Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),colors=CardDefaults.cardColors(containerColor=Color(0xCC12161F))){
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xCC12161F))
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (group.groupPhotoMediaId.isNullOrBlank()) {
+                            Box(
+                                Modifier.size(92.dp).background(Color(0xFF007FFF), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Group, contentDescription = "Group photo", tint = Color.White, modifier = Modifier.size(42.dp))
+                            }
+                        } else {
+                            FynxRemoteProfileAvatar(
+                                mediaId = group.groupPhotoMediaId,
+                                contentDescription = "Group photo for ${group.name}",
+                                modifier = Modifier.size(92.dp)
+                            )
+                        }
+                        Text(group.name, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                        Text(
+                            group.description.ifBlank { "No group description yet." },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFB7C3D0)
+                        )
+                        Text(
+                            "${group.visibility.name.lowercase().replaceFirstChar { it.uppercase() }} group • ${members.size} members",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF8FBFFF)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onManageMembers) {
+                                Icon(Icons.Default.Group, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Members")
+                            }
+                            OutlinedButton(onClick = onOpenSettings) {
+                                Icon(Icons.Default.Settings, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Settings")
+                            }
+                        }
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xCC12161F))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Members and roles", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text("${members.size}", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FBFFF))
+                        }
+                        if (members.isEmpty()) {
+                            Text("Member details will appear here when the group list refreshes.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EABB8))
+                        } else {
+                            members.take(8).forEach { member ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    FynxAvatar(member.username, Modifier.size(36.dp), ownerUsername = member.username)
+                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Text("@${member.username.removePrefix("@")}", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                                        Text(member.role.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EABB8))
+                                    }
+                                }
+                            }
+                            if (members.size > 8) {
+                                Text("${members.size - 8} more members", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EABB8))
+                            }
+                            OutlinedButton(onClick = onManageMembers, modifier = Modifier.fillMaxWidth()) {
+                                Text("Open searchable member directory")
+                            }
+                        }
+                    }
+                }
+
+                Card(
+                    modifier=Modifier.fillMaxWidth(),
+                    shape=RoundedCornerShape(22.dp),
+                    colors=CardDefaults.cardColors(containerColor=Color(0xCC12161F))
+                ){
                     Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                         Text("Shared content",style=MaterialTheme.typography.titleMedium,color=Color.White)
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -102,9 +188,9 @@ fun FynxGroupInfoDialog(
                                 FilterChip(selected=category==key,onClick={category=key},label={Text(label)})
                             }
                         }
-                        if(loading&&sharedItems.isEmpty()) CircularProgressIndicator(color=Color(0xFF007FFF))
-                        else if(loadError!=null&&sharedItems.isEmpty()) Text(loadError.orEmpty(),color=Color(0xFFFF9A9A))
-                        else if(sharedItems.isEmpty()) Text("Nothing shared here yet.",color=Color(0xFF9EABB8))
+                        if(loading&&sharedItems.isEmpty())CircularProgressIndicator(color=Color(0xFF007FFF))
+                        else if(loadError!=null&&sharedItems.isEmpty())Text(loadError.orEmpty(),color=Color(0xFFFF9A9A))
+                        else if(sharedItems.isEmpty())Text("Nothing shared here yet.",color=Color(0xFF9EABB8))
                         else sharedItems.forEach{item->
                             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 if(category=="links"){
@@ -112,8 +198,15 @@ fun FynxGroupInfoDialog(
                                         Text(item.linkUrl?:item.text,color=Color(0xFF8FBFFF))
                                     }
                                 }else{
-                                    Text(if(category=="media")item.attachmentType.orEmpty().replaceFirstChar{it.uppercase()} else "File",color=Color.White)
-                                    if(!item.attachmentUrl.isNullOrBlank()) FynxRemoteMedia(mediaUrl=item.attachmentUrl,type=when(item.attachmentType){"video","video_note"->"video";"audio"->"audio";else->"image"},modifier=Modifier.fillMaxWidth().heightIn(max=190.dp),autoPlay=false,allowImagePreview=true)
+                                    Text(if(category=="media")item.attachmentType.orEmpty().replaceFirstChar{it.uppercase()} else "Shared file",color=Color.White)
+                                    if(category=="media"&&!item.attachmentUrl.isNullOrBlank())FynxRemoteMedia(
+                                        mediaUrl=item.attachmentUrl,
+                                        type=if(item.attachmentType=="video"||item.attachmentType=="video_note")"video" else "image",
+                                        modifier=Modifier.fillMaxWidth().heightIn(max=190.dp),
+                                        autoPlay=false,
+                                        allowImagePreview=true
+                                    )
+                                    if(category=="files")Text("Open the original message to preview or download this attachment.",color=Color(0xFF9EABB8),style=MaterialTheme.typography.bodySmall)
                                 }
                                 Text("Shared by @${item.senderUsername}",color=Color(0xFF9EABB8),style=MaterialTheme.typography.labelSmall)
                             }
@@ -123,6 +216,7 @@ fun FynxGroupInfoDialog(
                         if(hasMore)Button(onClick={loadShared(page+1)},enabled=!loading,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF007FFF))){Text(if(loading)"Loading…" else "Load more")}
                     }
                 }
+
                 Button(onClick = onInvite, enabled = canInvite, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF007FFF))) {
                     Icon(Icons.Default.PersonAdd, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
