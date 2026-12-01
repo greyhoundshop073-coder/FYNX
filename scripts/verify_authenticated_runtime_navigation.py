@@ -208,7 +208,7 @@ DIAGNOSTIC_MARKERS = (
     "FYNX Features", "Search FYNX tools", "FYNX Wallet", "Understand your money", "Balance details", "Reserved", "Withdrawal pending", "Marketplace", "Search products, sellers or categories", "Cart", "Sell something", "Switch front/back camera", "Recording",
     "Video preview", "Play video full screen", "Pause full-screen video", "Play full-screen video", "Unmute full-screen video", "Mute full-screen video", "Close media viewer", "Open Discovery video", "Like video", "Unlike video", "Open comments", "Share video", "Unmute Discovery video", "Mute Discovery video", "Pause Discovery video", "Play Discovery video", "Close Discovery",
     "Welcome back", "Sign In", "Signing in", "Create a new account", "Username", "Password",
-    "Your communities in one place", "Open create group dialog", "Create group dialog", "New group", "No groups yet",
+    "Your communities in one place", "Open create group dialog", "Create group dialog", "Create group", "Search groups", "Search groups…", "No groups found. Try another search or create a group.", "New group", "No groups yet",
     "Group name", "Description"
 )
 
@@ -3085,13 +3085,14 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
         run_suffix = str(int(time.time()))
     group_name = "FYNX CI Group " + run_suffix
     # The ChatsPanel Groups section exposes the "New group" action. Its callback
-    # navigates to the dedicated Groups manager; that screen then exposes the
-    # separate "Create group" icon button which opens the actual form.
+    # navigates to the dedicated FynxGroupsPanel manager. Its current visible
+    # markers are the Create group action and Search groups field; use those real
+    # accessibility labels instead of the obsolete "Your communities..." copy.
     manager_xml = tap_control(
         groups_xml,
         ["New group"],
         "chat-groups-open-groups-manager",
-        ["Your communities in one place"],
+        ["Create group", "Search groups…"],
     )
     if not manager_xml:
         FAILURES.append("Chat -> Groups -> New group did not open the dedicated Groups manager.")
