@@ -888,6 +888,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     fun submitComposer() {
         val value = text.trim()
         if (value.isBlank() && attachment == null || sending) return
+        if (editingId == null && attachment == null && observedPendingDrafts.values.any { it == value }) {
+            networkError = "This message is already queued and will retry automatically."
+            return
+        }
         sending = true
         conversationScope.launch {
             if (editingId != null) {
@@ -949,7 +953,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         recipientUsername = chat.username.removePrefix("@"),
                         text = value,
                         replyToId = replyToId,
-                        requestId = sendRequestId
+                        requestId = sendRequestId,
+                        // Let this composer own offline enqueueing so the draft
+                        // remains visible until the outbox confirms acceptance.
+                        allowOfflineQueue = false
                     )
                         .onSuccess { remote ->
                             currentUserId?.let { myId ->
