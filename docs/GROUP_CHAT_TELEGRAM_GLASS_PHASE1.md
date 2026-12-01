@@ -45,7 +45,7 @@
 - Delivery indicators must reflect only confirmed state transitions: pending → sending → sent → delivered → read, or failed. Never initialize a newly queued message as delivered/read.
 - Do not change login, backend provider, database data, payment flows or other product areas.
 - No inert controls; show loading, empty, error, offline and retry states.
-- Preserve existing voice notes and call entry points. Explicitly label live-service-only behavior where unavailable.
+- Preserve existing voice notes. Do not expose Group voice/video call entry points until authenticated multi-participant signaling, participant authorization and lifecycle behavior are implemented and tested.
 
 ## 6. Execution and acceptance gates
 
@@ -138,7 +138,7 @@ The latest source inspection found that both current conversation implementation
 ## 10. Group Info and owner handoff follow-up — 2026-11-30
 
 - Added a dedicated full-screen Group Info destination. The group identity header (photo and title) opens it; it presents group identity, member roles, a direct searchable-directory action, permission-gated invite entry, Group tools/settings actions, and attachment counts from the loaded local conversation history. It explicitly states that a separate shared-links/files browser is not yet available.
-- Added a single Group call icon and compact menu with Voice call / Video call entries kept disabled. The only Group calling implementation found is in closed, unmerged PR #623, so this branch does not expose fake or no-op call actions.
+- No Group call icon or menu is exposed. The separate calling implementation in unmerged PR #623 is not integrated, so Group voice/video calling is not advertised.
 - Added a distinct Privacy & safety settings section, moved the group report action there, moved local-history clearing under Media & history, and documented why disappearing-message controls are withheld until message expiry is actually enforced.
 - Chat 2 released the Group conversation-message/bubble/composer/scroll hunk in FynxGroupsPanel.kt to Chat 3 at the then-current PR #628 head. Chat 2 will not further edit that region or ConversationPanel.kt.
 - Exact refresh-revision integration remains dependent on Chat 1's protected FynxGroupsStore additions in PR #631; no partial or non-compiling reference was added to this older branch. The feature PR still needs selective reconciliation against canonical.
@@ -147,7 +147,7 @@ The latest source inspection found that both current conversation implementation
 ## 11. Final ownership cleanup and exact-head CI — 2026-11-30
 
 - Restored ConversationPanel.kt from the current canonical branch so this PR no longer carries the historical Chat 2 private-chat presentation patch. Chat 3 remains the sole owner of private conversation UI.
-- Added a thin Azure outline and Azure-tinted call glyphs to the single Group call menu. Voice and Video entries remain disabled until the separate calling stack is integrated.
+- Group call glyphs and menu are omitted entirely until the authenticated multi-participant calling stack is integrated.
 - Exact-head verification for 932e4a53a035d7947abd7b5764bd2b701f3c7ba1: Android Build success (fast build/test/lint); Chat Final Closure success (unit tests, lint, assembleDebug); Chat Group Parity + Layout Safety success (contracts and Android regression build). Full Android build and emulator/runtime screenshot steps, and live backend reachability, were skipped. No installed-device screenshots are claimed.
 
 
@@ -168,5 +168,5 @@ The latest source inspection found that both current conversation implementation
 - Replaced the unavailable cross-PR API calls with `FynxGroupListRefreshGuard`: it captures the local groups and pending-sync IDs immediately before the remote list request, then compares and saves under the same monitor used by the canonical `@Synchronized` `FynxGroupsStore` methods. A newer local group or pending-sync mutation makes the compare fail; the UI reloads the latest local list instead of accepting the stale remote snapshot. Chat 1's protected `FynxGroupsStore.kt` was not modified.
 - Added regression tests for unchanged snapshots, locally changed groups and pending-sync changes.
 - Group avatar and group title now each have their own labelled button hit target to open Group Info; the surrounding row is no longer the only clickable target.
-- Voice and Video call choices remain disabled and are labelled unavailable; the menu explains that the calling stack is not integrated. No fake call action was added.
+- Group voice/video call entry points remain omitted until the calling stack is integrated and runtime-tested. Private calling remains governed by its separate existing implementation.
 - Exact-head Android Build, Chat Final Closure and Group Parity checks are required on this grouped correction before it can be considered green.
