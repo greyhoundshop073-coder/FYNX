@@ -104,6 +104,8 @@ fun FynxConversationMessageMetadata(
  */
 fun ChatMessage.fynxDeliveryState(): FynxMessageDeliveryState? {
     if (!fromMe) return null
+    // A real participant read receipt always wins over an older cached local "sent" state.
+    if (read || readBy.isNotEmpty()) return FynxMessageDeliveryState.READ
     return when (messagePayload["deliveryState"]) {
         "pending" -> FynxMessageDeliveryState.PENDING
         "sending" -> FynxMessageDeliveryState.SENDING
@@ -113,7 +115,6 @@ fun ChatMessage.fynxDeliveryState(): FynxMessageDeliveryState? {
         "read" -> FynxMessageDeliveryState.READ
         else -> when {
             id.startsWith("offline-") || messagePayload["pendingLocalUpload"] == "true" -> FynxMessageDeliveryState.PENDING
-            read -> FynxMessageDeliveryState.READ
             delivered -> FynxMessageDeliveryState.DELIVERED
             else -> FynxMessageDeliveryState.PENDING
         }
