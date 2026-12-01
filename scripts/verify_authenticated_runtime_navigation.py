@@ -5847,7 +5847,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
         chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Search chats"])
     else:
         chat_again = ""
-    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["New group"])
+    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["Create group"])
     if not groups_xml:
         FAILURES.append("Chat -> Groups did not expose the real Groups list.")
     else:
