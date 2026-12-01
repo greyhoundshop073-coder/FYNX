@@ -1513,12 +1513,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                     FynxConversationMessageMetadata(
                                         timestamp = formatMessageClock(message.timestamp),
-                                        deliveryState = when {
-                                            !message.fromMe -> null
-                                            message.readBy.isNotEmpty() -> FynxMessageDeliveryState.READ
-                                            message.delivered -> FynxMessageDeliveryState.DELIVERED
-                                            else -> FynxMessageDeliveryState.PENDING
-                                        },
+                                        deliveryState = message.fynxDeliveryState(),
                                         timestampColor = glassPalette.messageMuted,
                                         deliveryColor = glassPalette.messageMuted,
                                         readColor = Color(0xFF007FFF),
