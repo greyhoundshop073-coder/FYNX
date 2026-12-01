@@ -66,7 +66,7 @@ internal fun NigerianStatePicker(
     onValueChange: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         OutlinedTextField(
             value = value,
             onValueChange = {},
