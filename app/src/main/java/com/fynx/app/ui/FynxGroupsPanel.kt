@@ -2135,22 +2135,26 @@ private fun FynxGroupMembersDialog(
                                     Text(if (busyMemberAction == normalizedUsername) "Saving…" else if (member.role == FynxGroupRole.MODERATOR) "Demote" else "Mod")
                                 }
                             }
-                            TextButton(enabled = busyMemberAction == null && hasServerAccess, onClick = {
-                                busyMemberAction = normalizedUsername
-                                scope.launch {
-                                    val result = if (blocked) FynxSocialClient.unblock(context, normalizedUsername)
-                                        else FynxSocialClient.block(context, normalizedUsername)
-                                    result.onSuccess {
-                                        val blockedNames = if (blocked) management.value.state.blockedUsernames - normalizedUsername.lowercase()
-                                            else management.value.state.blockedUsernames + normalizedUsername.lowercase()
-                                        management.value = management.value.copy(state = management.value.state.copy(blockedUsernames = blockedNames))
-                                        message = if (blocked) "Account unblocked." else "Account blocked."
-                                    }.onFailure {
-                                        message = "Account block setting could not be saved. Please try again."
+                            if (blocked) {
+                                TextButton(enabled = busyMemberAction == null && hasServerAccess, onClick = {
+                                    busyMemberAction = normalizedUsername
+                                    scope.launch {
+                                        FynxSocialClient.unblock(context, normalizedUsername)
+                                            .onSuccess {
+                                                val blockedNames = management.value.state.blockedUsernames - normalizedUsername.lowercase()
+                                                management.value = management.value.copy(state = management.value.state.copy(blockedUsernames = blockedNames))
+                                                message = "Account unblocked."
+                                            }.onFailure {
+                                                message = "Account block setting could not be saved. Please try again."
+                                            }
+                                        busyMemberAction = null
                                     }
-                                    busyMemberAction = null
-                                }
-                            }) { Text(if (blocked) "Unblock account" else "Block account") }
+                                }) { Text("Unblock account") }
+                            } else {
+                                // Group message history and live delivery do not yet enforce
+                                // per-viewer account blocks. Do not advertise a false block action.
+                                TextButton(enabled = false, onClick = {}) { Text("Block unavailable") }
+                            }
                             val canRemove = hasServerAccess && (isAdmin || member.role == FynxGroupRole.MEMBER)
                             if (canRemove) TextButton(enabled = busyMemberAction == null, onClick = { confirmRemoveMember = normalizedUsername }) { Text("Remove") }
                         }
