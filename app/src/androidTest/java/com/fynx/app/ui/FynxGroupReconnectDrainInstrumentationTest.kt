@@ -169,6 +169,7 @@ class FynxGroupReconnectDrainInstrumentationTest {
         }
 
         assertEquals(1, FynxGroupRemoteClient.drainPendingWork(context))
+        assertTrue("The group message request must be exercised", firstCalls.any { it.contains("/messages") })
         val saved = FynxChatStore.load(context, "group_${group.id}").single()
         assertEquals("failed", saved.messagePayload["deliveryState"])
         assertFalse(saved.delivered)
