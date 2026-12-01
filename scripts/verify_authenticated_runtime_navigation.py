@@ -3084,18 +3084,18 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
     if not run_suffix:
         run_suffix = str(int(time.time()))
     group_name = "FYNX CI Group " + run_suffix
-    # The ChatsPanel Groups section exposes the "New group" action. Its callback
-    # navigates to the dedicated FynxGroupsPanel manager. Its current visible
-    # markers are the Create group action and Search groups field; use those real
-    # accessibility labels instead of the obsolete "Your communities..." copy.
+    # ChatsPanel keeps its top-level "Create group" action visible in every
+    # section. The Groups filter only changes the list; it does not add a
+    # separate "New group" control. Tapping the header action invokes the real
+    # onCreateGroup navigation callback and opens FynxGroupsPanel.
     manager_xml = tap_control(
         groups_xml,
-        ["New group"],
+        ["Create group"],
         "chat-groups-open-groups-manager",
         ["Create group", "Search groups…"],
     )
     if not manager_xml:
-        FAILURES.append("Chat -> Groups -> New group did not open the dedicated Groups manager.")
+        FAILURES.append("Chat -> Groups -> Create group did not open the dedicated Groups manager.")
         return ""
     # Match the actual accessibility label on FynxGroupsPanel's plus button.
     # The Group name field is required before this counts as an opened dialog.
