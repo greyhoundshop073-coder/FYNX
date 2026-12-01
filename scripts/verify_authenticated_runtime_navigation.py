@@ -5787,7 +5787,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
                 "after_theme": local_fixture_state
             }, sort_keys=True, indent=2) + "\n", encoding="utf-8"
         )
-    chat_xml = tap_control(home_xml, ["Chat"], "chat-groups-home-chat", ["Messages and groups in one place"])
+    chat_xml = tap_control(home_xml, ["Chat"], "chat-groups-home-chat", ["Search chats"])
     if not chat_xml:
         FAILURES.append("Home -> Chat did not reach the real Chat and Groups surface")
     else:
@@ -5844,7 +5844,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
 
     home_again = restore_home_after_restart("chat-groups-return-home")
     if home_again:
-        chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Messages and groups in one place"])
+        chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Search chats"])
     else:
         chat_again = ""
     groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["New group"])
@@ -7214,7 +7214,7 @@ if not FAILURES:
     xml=restore_home_after_restart("authenticated-home-camera-reset") or xml
 
     for name,labels,expected in (
-        ("chat",["Chat"],["Messages and groups in one place"]),
+        ("chat",["Chat"],["Search chats"]),
         ("friends",["Friends"],["Search username or name"]),
         ("stories",["Open Stories","See all"],["Recent updates"]),
     ):
@@ -7393,7 +7393,7 @@ if not FAILURES:
                 else:
                     report.append("- PASS private-chat notification-route test skipped because no real chat participant identifier was visible; no test data was fabricated")
                 reset=restore_home_after_restart("authenticated-home-chat-group-reset") or xml
-                groups_xml=tap_control(reset,["Chat"],"chat-for-group",["Messages and groups in one place"])
+                groups_xml=tap_control(reset,["Chat"],"chat-for-group",["Search chats"])
                 if groups_xml:
                     groups_tab=tap_control(groups_xml,["Groups"],"chat-groups-tab",["New group"])
                     if groups_tab:
