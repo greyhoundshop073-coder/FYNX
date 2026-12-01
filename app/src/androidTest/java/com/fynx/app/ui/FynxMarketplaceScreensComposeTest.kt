@@ -3,6 +3,7 @@ package com.fynx.app.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -190,8 +191,15 @@ class FynxMarketplaceScreensComposeTest {
             compose.onAllNodesWithText("Rivers").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Rivers").performClick()
-        compose.onNodeWithText("Rivers").assertIsDisplayed()
+        // The menu closes after selection; assert the selected value on the picker field,
+        // not on the now-dismissed dropdown-menu item.
+        compose.onNodeWithTag("fynx-nigerian-state-picker-value").assertTextContains("Rivers")
         compose.onNodeWithText("Review exact total").performClick()
+        // Test-only quote creation runs in a coroutine; wait for the quote UI before
+        // asserting its amounts so emulator scheduling cannot race the assertion.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
