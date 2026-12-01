@@ -338,6 +338,16 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           pre-emulator-launch-script: bash scripts/configure_android_emulator_storage.sh
           script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.fynx.app.ui.FynxMarketplaceScreensComposeTest#actualMarketplaceCheckoutDeliveryPreviewRequiresAddressAndCalculatesDeliveryFee --no-daemon --build-cache
+      - name: Upload focused Marketplace checkout instrumentation reports
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/marketplace-checkout-instrumentation-fields-20261130' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-checkout-instrumentation-results-${{ github.sha }}
+          path: |
+            app/build/outputs/androidTest-results/connected/debug/
+            app/build/reports/androidTests/connected/debug/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Run Remote Config Application startup instrumentation
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/fynx-remote-config-foundation-20261110') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/fynx-remote-config-foundation-20261110') }}
         timeout-minutes: 45
