@@ -1400,6 +1400,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         } else {
                                             val pending = failedMessage.copy(messagePayload = failedMessage.messagePayload + ("deliveryState" to "pending"))
                                             messages = messages.map { if (it.id == failedMessage.id) pending else it }
+                                            withContext(Dispatchers.IO) {
+                                                FynxChatStore.updateDeliveryStateDurably(context, chatKey, failedMessage.id, "pending", pending)
+                                            }
                                             failedCount += 1
                                             lastError = "A message was accepted but its local confirmation is still pending."
                                         }
