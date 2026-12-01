@@ -403,6 +403,38 @@ class FynxOfflineOutboxInstrumentationTest {
     }
 
     @Test
+    fun composerControlledOfflineSendReturnsFailureAndLeavesDurableDraftUntouched() = runBlocking {
+        val recipient = "composer-offline-${UUID.randomUUID()}"
+        val draft = "Keep this composer draft until the server accepts it"
+        assertTrue(FynxChatDraftStore.save(context, recipient, draft))
+        FynxBackendClient.requestExecutorForTests = { _, method, path, _, _ ->
+            when {
+                method == "GET" && path == "/api/me" -> """{"user":{"id":"local-user"}}"""
+                method == "POST" && path == "/api/messages" ->
+                    throw java.net.UnknownHostException("Unable to resolve host")
+                else -> throw AssertionError("Unexpected composer test request: $method $path")
+            }
+        }
+        try {
+            val result = FynxProductionMessaging.sendText(
+                context = context,
+                recipientUsername = recipient,
+                text = draft,
+                requestId = "composer-offline-request-${UUID.randomUUID()}",
+                allowOfflineQueue = false,
+                expectedAccountKey = testUsername,
+                requestToken = null
+            )
+            assertTrue("The composer must receive a typed offline failure so it can preserve its draft and enqueue once", result.isFailure)
+            assertEquals("The production transport must not clear the composer's draft on a queued/offline attempt", draft, FynxChatDraftStore.load(context, recipient))
+            assertTrue("Composer-owned offline handling must be the only path that creates the outbox item", FynxOfflineOutbox.load(context).isEmpty())
+        } finally {
+            FynxBackendClient.requestExecutorForTests = null
+            FynxChatDraftStore.clear(context, recipient)
+        }
+    }
+
+    @Test
     fun plainTextOfflineSendPersistsPendingBubbleAndDrainsWithStableId() = runBlocking {
         val recipient = "plain-text-offline-${UUID.randomUUID()}"
         val requestId = "plain-text-request-${UUID.randomUUID()}"
