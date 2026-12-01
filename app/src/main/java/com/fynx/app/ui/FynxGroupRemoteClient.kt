@@ -378,24 +378,28 @@ object FynxGroupRemoteClient {
                     continue
                 }
             }
-            val pending = FynxChatStore.load(context, "group_${group.id}")
-                .filter { it.fromMe && !it.delivered }
+            val chatKey = "group_${group.id}"
+            val pending = FynxChatStore.load(context, chatKey)
+                .filter { it.fromMe && !it.delivered && it.fynxDeliveryState() != FynxMessageDeliveryState.FAILED }
                 .sortedBy { it.timestamp }
             for (message in pending) {
                 if (!sessionIsCurrent()) return completed
-                val result = sendMessage(context, group.id, message, account, requestToken)
+                val sendingMessage = message.copy(messagePayload = message.messagePayload + ("deliveryState" to "sending"))
+                if (!FynxChatStore.updateDeliveryStateDurably(context, chatKey, message.id, "sending", sendingMessage)) break
+                val result = sendMessage(context, group.id, sendingMessage, account, requestToken)
                 if (!sessionIsCurrent()) return completed
                 if (result.isSuccess) {
                     val remote = result.getOrThrow()
-                    FynxChatStore.replaceMessage(
-                        context,
-                        "group_${group.id}",
-                        message.id,
-                        toChatMessage(remote, FynxAuthStore.storedUsername(context).orEmpty(), FynxBackendClient.baseUrl(context))
-                    )
+                    val accepted = toChatMessage(remote, FynxAuthStore.storedUsername(context).orEmpty(), FynxBackendClient.baseUrl(context))
+                    if (!FynxChatStore.replaceMessageDurably(context, chatKey, message.id, accepted)) {
+                        FynxChatStore.updateDeliveryStateDurably(context, chatKey, message.id, "pending", message)
+                        break
+                    }
                     deleteStagedAttachment(context, message.attachmentUri)
                     completed++
                 } else {
+                    val state = if (FynxBackendClient.isOfflineQueueableFailure(result.exceptionOrNull())) "pending" else "failed"
+                    FynxChatStore.updateDeliveryStateDurably(context, chatKey, message.id, state, message)
                     break
                 }
             }
