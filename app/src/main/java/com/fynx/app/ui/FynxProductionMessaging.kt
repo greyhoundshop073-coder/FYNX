@@ -180,7 +180,7 @@ object FynxProductionMessaging {
                 replyToId = message.replyToId,
                 reaction = message.reaction,
                 messageType = message.messageType,
-                messagePayload = message.messagePayload,
+                messagePayload = payload,
                 mediaId = message.mediaId?.trim()?.takeIf { it.isNotBlank() && safeMediaType != null && safeMediaUrl != null },
                 mediaType = safeMediaType?.takeIf { safeMediaUrl != null },
                 mediaUrl = safeMediaUrl,
@@ -570,10 +570,20 @@ object FynxProductionMessaging {
     fun toChatMessage(message: RemoteMessage, currentUserId: String): ChatMessage {
         val mediaType = message.mediaType?.trim()?.lowercase()?.takeIf { it in VALID_MEDIA_TYPES }
         val mediaUrl = message.mediaUrl?.trim()?.takeIf { it.isNotBlank() && mediaType != null && (!message.mediaId.isNullOrBlank() || it.startsWith("file://", ignoreCase = true)) }
+        // A response from the server confirms acceptance even when the recipient
+        // has not acknowledged delivery. Keep that distinct from local outbox state.
+        val fromMe = message.id.startsWith("offline-") || message.senderId == currentUserId
+        val deliveryState = if (!fromMe) null else when {
+            message.read -> "read"
+            message.delivered -> "delivered"
+            message.id.startsWith("offline-") -> "pending"
+            else -> "sent"
+        }
+        val payload = deliveryState?.let { message.messagePayload + ("deliveryState" to it) } ?: message.messagePayload
         return ChatMessage(
             text = if (message.deleted) "Message deleted" else message.text,
             // Offline IDs are created locally; do not rely on a live /api/me lookup to render them as outgoing.
-            fromMe = message.id.startsWith("offline-") || message.senderId == currentUserId,
+            fromMe = fromMe,
             id = message.id,
             timestamp = message.timestamp,
             delivered = message.delivered,
