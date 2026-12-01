@@ -52,11 +52,15 @@ class FynxConversationPresentationTest {
     }
 
     @Test
-    fun serverAcceptedMessagesWithoutDeliveryReceiptsShowSent() {
+    fun serverAcceptedMessagesRequireExplicitSentEvidence() {
         val base = message(timestamp = 1L, fromMe = true, username = null)
         assertEquals(FynxMessageDeliveryState.READ, base.copy(read = true).fynxDeliveryState())
         assertEquals(FynxMessageDeliveryState.DELIVERED, base.copy(delivered = true).fynxDeliveryState())
-        assertEquals(FynxMessageDeliveryState.SENT, base.fynxDeliveryState())
+        assertEquals(FynxMessageDeliveryState.PENDING, base.fynxDeliveryState())
+        assertEquals(
+            FynxMessageDeliveryState.SENT,
+            base.copy(messagePayload = mapOf("deliveryState" to "sent")).fynxDeliveryState()
+        )
         assertEquals(FynxMessageDeliveryState.PENDING, base.copy(id = "offline-queued").fynxDeliveryState())
         assertEquals(
             FynxMessageDeliveryState.PENDING,
