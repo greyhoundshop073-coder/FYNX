@@ -186,19 +186,25 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
         compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
-        // The delivery fields are inside a vertically scrollable dialog. Text entry leaves
-        // the IME open and can place the state picker partly behind it; scroll the real field
-        // into the visible viewport before opening its trailing dropdown control.
-        compose.onNodeWithTag("fynx-nigerian-state-picker-value").performScrollTo()
+        // Dismiss the IME after the final text entry so the dialog's reduced
+        // viewport cannot cover the city/state row while the buyer chooses a destination.
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply {
+            pressBack()
+            waitForIdle()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("fynx-marketplace-checkout-city").assertIsDisplayed()
+        compose.onNodeWithTag("fynx-nigerian-state-picker-value")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("fynx-nigerian-state-picker-open").performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithTag("fynx-nigerian-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("fynx-nigerian-state-option-Rivers").performClick()
-        // Selection closes the menu. Re-scroll the field into view before asserting its
-        // dynamic accessibility value; this avoids a false failure when the IME covers it.
-        compose.onNodeWithTag("fynx-nigerian-state-picker-value").performScrollTo()
-        compose.onNodeWithContentDescription("State: Rivers").assertIsDisplayed()
+        // The selection closes the menu. Verify the selected value on the same visible
+        // field rather than on the dismissed menu option.
+        compose.onNodeWithContentDescription("State: Rivers")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
         // Test-only quote creation runs in a coroutine; wait for the quote UI before
         // asserting its amounts so emulator scheduling cannot race the assertion.

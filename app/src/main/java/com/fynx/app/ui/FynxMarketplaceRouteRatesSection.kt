@@ -69,7 +69,10 @@ internal fun NigerianStatePicker(
     onValueChange: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
+    // Apply the caller's layout modifier to the direct parent of this picker.
+    // In checkout this Box is the Row child that receives weight(1f); applying weight
+    // only to the nested TextField does not participate in the Row's measurement.
+    Box(modifier = modifier) {
         OutlinedTextField(
             value = value,
             onValueChange = {},
@@ -77,7 +80,7 @@ internal fun NigerianStatePicker(
             enabled = enabled,
             label = { Text(label) },
             singleLine = true,
-            modifier = modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
                 .testTag("fynx-nigerian-state-picker-value")
                 .semantics { contentDescription = "$label: $value" },
             trailingIcon = {
