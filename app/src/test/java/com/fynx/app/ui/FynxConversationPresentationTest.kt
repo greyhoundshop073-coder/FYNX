@@ -61,6 +61,10 @@ class FynxConversationPresentationTest {
             FynxMessageDeliveryState.SENT,
             base.copy(messagePayload = mapOf("deliveryState" to "sent")).fynxDeliveryState()
         )
+        assertEquals(
+            FynxMessageDeliveryState.READ,
+            base.copy(readBy = listOf("group-member"), messagePayload = mapOf("deliveryState" to "sent")).fynxDeliveryState()
+        )
         assertEquals(FynxMessageDeliveryState.PENDING, base.copy(id = "offline-queued").fynxDeliveryState())
         assertEquals(
             FynxMessageDeliveryState.PENDING,
