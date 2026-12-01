@@ -190,10 +190,10 @@ class FynxMarketplaceScreensComposeTest {
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Rivers").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Rivers").performClick()
-        // The menu closes after selection; assert the selected value on the picker field,
-        // not on the now-dismissed dropdown-menu item.
-        compose.onNodeWithTag("fynx-nigerian-state-picker-value").assertTextContains("Rivers")
+        compose.onNodeWithTag("fynx-nigerian-state-option-Rivers").performClick()
+        // Verify the value through an explicit accessibility description on the field.
+        // OutlinedTextField text semantics are not consistently exposed as Text on API 35.
+        compose.onNodeWithContentDescription("Buyer destination state: Rivers").assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
         // Test-only quote creation runs in a coroutine; wait for the quote UI before
         // asserting its amounts so emulator scheduling cannot race the assertion.
