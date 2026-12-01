@@ -185,14 +185,18 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
         compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
-        // Open the actual dropdown button; the read-only field label itself does not expand the menu.
+        // The delivery fields are inside a vertically scrollable dialog. Text entry leaves
+        // the IME open and can place the state picker partly behind it; scroll the real field
+        // into the visible viewport before opening its trailing dropdown control.
+        compose.onNodeWithTag("fynx-nigerian-state-picker-value").performScrollTo()
         compose.onNodeWithTag("fynx-nigerian-state-picker-open").performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithText("Rivers").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("fynx-nigerian-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("fynx-nigerian-state-option-Rivers").performClick()
-        // Verify the value through an explicit accessibility description on the field.
-        // OutlinedTextField text semantics are not consistently exposed as Text on API 35.
+        // Selection closes the menu. Re-scroll the field into view before asserting its
+        // dynamic accessibility value; this avoids a false failure when the IME covers it.
+        compose.onNodeWithTag("fynx-nigerian-state-picker-value").performScrollTo()
         compose.onNodeWithContentDescription("Buyer destination state: Rivers").assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
         // Test-only quote creation runs in a coroutine; wait for the quote UI before
