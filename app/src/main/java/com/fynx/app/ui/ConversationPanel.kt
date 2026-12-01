@@ -741,6 +741,9 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         conversationScope.launch {
             sending = true
             networkError = null
+            // A terminally failed item is intentionally excluded from automatic
+            // reconnect. This explicit user action resets failures for this chat.
+            runCatching { FynxOfflineSync.retryFailedForRecipient(context, chat.username) }
             runCatching { FynxOfflineSync.drain(context) }
             restorePendingOutboxMessages()
             if (hasPendingOutbox) networkError = "Some messages are still saved on this device and will retry when the connection returns."
