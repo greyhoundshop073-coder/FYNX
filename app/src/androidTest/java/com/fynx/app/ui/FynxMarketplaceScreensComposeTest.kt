@@ -184,7 +184,10 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Phone").performTextInput("08000000000")
         compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        compose.onNodeWithText("State").performTextInput("Rivers")
+        // State is a read-only NigerianStatePicker, not a free-text input.
+        // Open the picker and select the actual state option instead of typing into it.
+        compose.onNodeWithText("State").performClick()
+        compose.onNodeWithText("Rivers").performClick()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
