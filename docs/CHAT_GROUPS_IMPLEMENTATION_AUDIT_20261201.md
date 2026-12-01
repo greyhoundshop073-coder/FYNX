@@ -4,7 +4,7 @@
 
 - Repository: `greyhoundshop073-coder/FYNX`
 - Combined candidate: PR #634, branch `integration/fynx-messaging-takeover-20261201`
-- Audited head: `ba0d0df81f202b88071ae7d7f47afffaac5c1856`
+- Audited candidate head: `0e78a09c6623d40315c8c1889da9dc169c3cda0a`; shared-content follow-up: PR #636, latest head `3c222c0b432c7566f43fbcb5b86ca0fb274a4a8b`
 - Canonical target remains `integration/fynx-single-apk-20261013`.
 - Source-level audit only: code presence is not proof of real two-account/device runtime behavior.
 
@@ -38,17 +38,16 @@
 
 ## Present but incomplete — genuine product work remains
 
-1. **Group Info shared content:** current screen previews photos/videos from messages already loaded in the conversation. It explicitly says the complete shared-links/files browser is unavailable. A complete implementation needs server-backed, paginated shared media, documents and links, respecting membership and new-member history visibility.
+1. **Group Info shared content — implementation added in PR #636:** authenticated server-backed pagination for media, files and links; membership and new-member history-window checks; Android tabs and load-more UI. Backend CI passed on implementation commit `769123c863355aaffcc776b8d3b97ee7937c4faf`; latest grouped head is undergoing fresh CI. Runtime/emulator visual certification remains outstanding.
 2. **Disappearing group messages:** the permissions model carries `disappearingSeconds`, but the UI explicitly says automatic expiry is unavailable. The server does not enforce message expiry end-to-end. Do not expose a duration selector until history reads, search, realtime, local cache and media authorization all enforce expiry.
 3. **Blocking from a group:** member management explicitly says “Block unavailable”. Existing account-level block state is not enough unless group history, realtime delivery and media access consistently enforce the viewer's block relationship. Do not wire a misleading no-op or treat “remove from group” as “block”.
 4. **Group calls:** remain disabled until a real multi-party media/signalling transport exists. Do not reuse one-to-one WebRTC and label it group calling.
 
 ## Verified CI issues on the audited head
 
-- `ChatsPanel.kt` uses `Icons.Default.Close` twice but is missing `androidx.compose.material.icons.filled.Close`.
-- The latest full-screen media update uses `CircleShape` and `Icons.Default.Close` in `FynxRemoteMedia.kt` without importing `androidx.compose.foundation.shape.CircleShape` and `androidx.compose.material.icons.filled.Close`.
-- Runtime capture scripts still expect the old `New group` / `＋ New group` label. The current ChatsPanel header exposes `Create group`; runtime selectors and the static harness must match that real accessibility label.
-- On the preceding exact candidate head, Backend CI passed while Android Build, Chat Final Closure and Group Parity failed at Kotlin compilation; the Android workflow also reported the stale runtime-capture contract. The latest head has a fresh run in progress; results must be checked again after this correction.
+- Missing `Close`, `CircleShape` and Java exception imports were corrected in the grouped follow-up branch.
+- Runtime capture scripts were aligned with the actual `Create group` accessibility label.
+- Backend CI on the shared-content implementation commit passed, including JavaScript syntax checks and PostgreSQL group-content integration. The latest grouped head has fresh Backend CI and Android Build runs in progress; do not treat the older candidate's CI as proof for the new head.
 - Genuine emulator screenshots for private Chat, group Chat, Group Info/member list and Chats directory are not yet certified.
 
 ## Coordination rules
