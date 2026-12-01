@@ -384,8 +384,13 @@ class FynxOfflineOutboxInstrumentationTest {
             assertEquals(0, FynxOfflineSync.drain(context))
             assertEquals(attemptsAfterFailure, postAttempts)
 
-            assertTrue(FynxOfflineOutbox.markPending(context, queued.id, testUsername))
-            assertTrue(FynxChatStore.updateDeliveryStateDurably(context, chatKey, queued.id, "pending"))
+            assertEquals(
+                "The explicit conversation retry action must re-queue only this recipient's failed message",
+                1,
+                FynxOfflineSync.retryFailedForRecipient(context, recipient)
+            )
+            assertEquals("pending", FynxOfflineOutbox.load(context).single().deliveryState)
+            assertEquals("pending", FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"])
             assertEquals(1, FynxOfflineSync.drain(context))
             assertTrue(FynxOfflineOutbox.load(context).isEmpty())
             assertTrue(FynxChatStore.load(context, chatKey).single().delivered)
