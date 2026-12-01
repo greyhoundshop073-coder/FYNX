@@ -648,34 +648,76 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         val normalized = content.trim()
         if (!canSendMessages) { syncMessage = "Sending messages is disabled in Group Settings."; return }
         if (normalized.isBlank() || sending || selectedGroup == null) return
+        if (messages.any { it.fromMe && !it.delivered && it.text.trim() == normalized && it.replyToId == replyTarget }) {
+            syncMessage = "This message is already saved for retry. Use Retry instead of sending it again."
+            return
+        }
         val requestAccountKey = groupAccountKey
         val requestToken = FynxBackendClient.accessToken(context)
-        val message = ChatMessage(normalized, true, UUID.randomUUID().toString(), delivered = false, read = false, replyToId = replyTarget)
+        val chatKey = "group_$groupId"
+        val message = ChatMessage(
+            text = normalized,
+            fromMe = true,
+            id = UUID.randomUUID().toString(),
+            delivered = false,
+            read = false,
+            replyToId = replyTarget,
+            messagePayload = mapOf("deliveryState" to "pending")
+        )
         val updatedMessages = messages + message
         messages = updatedMessages
-        FynxChatStore.save(context, "group_$groupId", updatedMessages)
         replyToId = null
         sending = true
         scope.launch {
             if (!isCurrentGroupAccount(requestAccountKey)) return@launch
+            val persisted = withContext(Dispatchers.IO) {
+                FynxChatStore.saveDurably(context, chatKey, updatedMessages)
+            }
+            if (!persisted) {
+                if (isCurrentGroupAccount(requestAccountKey)) {
+                    messages = messages.filterNot { it.id == message.id }
+                    syncMessage = "Message could not be saved locally. It remains in the composer; try again."
+                    sending = false
+                }
+                return@launch
+            }
             withContext(Dispatchers.IO) { FynxChatDraftStore.save(context, groupDraftKey, normalized) }
+            messages = messages.map {
+                if (it.id == message.id) it.copy(messagePayload = it.messagePayload + ("deliveryState" to "sending"))
+                else it
+            }
             FynxGroupRemoteClient.sendMessage(context, groupId, message, requestAccountKey, requestToken)
                 .onSuccess { remote ->
                     if (!isCurrentGroupAccount(requestAccountKey)) return@onSuccess
                     val serverMessage = FynxGroupRemoteClient.toChatMessage(remote, currentUsername, FynxBackendClient.baseUrl(context))
-                    messages = messages.map { if (it.id == message.id) serverMessage else it }
-                    FynxChatStore.save(context, "group_$groupId", messages)
-                    if (text.trim() == normalized) {
-                        text = ""
-                        withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, groupDraftKey) }
+                    val committed = withContext(Dispatchers.IO) {
+                        FynxChatStore.replaceMessageDurably(context, chatKey, message.id, serverMessage)
                     }
-                    syncMessage = null
+                    if (committed) {
+                        messages = messages.map { if (it.id == message.id) serverMessage else it }
+                        if (text.trim() == normalized) {
+                            text = ""
+                            withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, groupDraftKey) }
+                        }
+                        syncMessage = null
+                    } else {
+                        val pending = message.copy(messagePayload = message.messagePayload + ("deliveryState" to "pending"))
+                        messages = messages.map { if (it.id == message.id) pending else it }
+                        syncMessage = "Message was accepted but local confirmation is pending. It will reconcile safely."
+                    }
                 }
-                .onFailure {
+                .onFailure { error ->
                     if (!isCurrentGroupAccount(requestAccountKey)) return@onFailure
-                    messages = messages.map { if (it.id == message.id) it.copy(delivered = false, read = false) else it }
-                    FynxChatStore.save(context, "group_$groupId", messages)
-                    syncMessage = "Message not sent yet. It is saved; tap Retry to try again."
+                    val state = if (FynxBackendClient.isOfflineQueueableFailure(error)) "pending" else "failed"
+                    val failedOrPending = message.copy(messagePayload = message.messagePayload + ("deliveryState" to state))
+                    val next = messages.map { if (it.id == message.id) failedOrPending else it }
+                    messages = next
+                    withContext(Dispatchers.IO) { FynxChatStore.saveDurably(context, chatKey, next) }
+                    syncMessage = if (state == "failed") {
+                        "Message failed to send. Tap Retry after checking the message."
+                    } else {
+                        "Message not sent yet. It is saved; tap Retry to try again."
+                    }
                 }
             if (isCurrentGroupAccount(requestAccountKey)) sending = false
         }
