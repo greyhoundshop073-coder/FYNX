@@ -1261,11 +1261,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 IconButton(
                     onClick = {},
                     enabled = false,
-                    modifier = Modifier.size(40.dp).semantics {
-                        contentDescription = "Group calls unavailable until group calling is implemented"
-                    }
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(Icons.Default.Call, contentDescription = null, tint = glassPalette.messageMuted.copy(alpha = 0.5f), modifier = Modifier.size(21.dp))
+                    Icon(Icons.Filled.Call, contentDescription = "Group calling is not available yet", tint = glassPalette.messageMuted.copy(alpha = 0.5f), modifier = Modifier.size(21.dp))
                 }
                 IconButton(
                     onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" },
