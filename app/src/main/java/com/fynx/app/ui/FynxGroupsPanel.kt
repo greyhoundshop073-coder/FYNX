@@ -1387,7 +1387,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                     messagePayload = failedMessage.messagePayload + ("deliveryState" to "sending")
                                 )
                                 messages = messages.map { if (it.id == failedMessage.id) sendingMessage else it }
-                                if (!FynxChatStore.updateDeliveryStateDurably(context, chatKey, failedMessage.id, "sending", sendingMessage)) {
+                                val markedSending = withContext(Dispatchers.IO) {
+                                    FynxChatStore.updateDeliveryStateDurably(context, chatKey, failedMessage.id, "sending", sendingMessage)
+                                }
+                                if (!markedSending) {
                                     failedCount += 1
                                     lastError = "A saved message could not be prepared for retry. It remains in the conversation."
                                     continue
