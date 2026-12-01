@@ -761,51 +761,80 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             delivered = false,
             read = false,
             attachmentUri = uri.toString(),
-            attachmentType = type
+            attachmentType = type,
+            messagePayload = mapOf("pendingLocalUpload" to "true", "deliveryState" to "pending")
         )
-        val next = messages + optimistic
-        messages = next
-        FynxChatStore.save(context, "group_$groupId", next)
+        messages = messages + optimistic
         scope.launch {
             if (!isCurrentGroupAccount(requestAccountKey)) return@launch
-            var stagedUri: Uri? = null
-            runCatching { stagePendingGroupAttachment(context, uri, type) }
-                .onSuccess { durableUri ->
-                    stagedUri = durableUri
-                    if (!isCurrentGroupAccount(requestAccountKey)) {
-                        deletePendingGroupAttachment(context, durableUri.toString())
-                        return@onSuccess
-                    }
-                    messages = messages.map { if (it.id == optimistic.id) it.copy(attachmentUri = durableUri.toString()) else it }
-                    FynxChatStore.save(context, "group_$groupId", messages)
-                }
-                .onFailure {
-                    if (!isCurrentGroupAccount(requestAccountKey)) return@onFailure
-                    // Do not leave an unsendable URI in the outbox when durable staging failed.
+            val stagedResult = runCatching { stagePendingGroupAttachment(context, uri, type) }
+            val durableUri = stagedResult.getOrElse {
+                if (isCurrentGroupAccount(requestAccountKey)) {
                     messages = messages.filterNot { it.id == optimistic.id }
-                    FynxChatStore.save(context, "group_$groupId", messages)
                     syncMessage = "Attachment could not be saved for retry. Please choose it again."
                 }
-            if (stagedUri == null || !isCurrentGroupAccount(requestAccountKey)) return@launch
-            val stagedMessage = messages.firstOrNull { it.id == optimistic.id } ?: optimistic.copy(attachmentUri = stagedUri.toString())
+                return@launch
+            }
+            if (!isCurrentGroupAccount(requestAccountKey)) {
+                deletePendingGroupAttachment(context, durableUri.toString())
+                return@launch
+            }
+
+            val chatKey = "group_$groupId"
+            val stagedMessage = optimistic.copy(
+                attachmentUri = durableUri.toString(),
+                messagePayload = optimistic.messagePayload + ("deliveryState" to "pending")
+            )
+            val stagedSnapshot = messages.map { if (it.id == optimistic.id) stagedMessage else it }
+            messages = stagedSnapshot
+            val persisted = withContext(Dispatchers.IO) {
+                FynxChatStore.saveDurably(context, chatKey, stagedSnapshot)
+            }
+            if (!persisted) {
+                messages = messages.filterNot { it.id == optimistic.id }
+                deletePendingGroupAttachment(context, durableUri.toString())
+                syncMessage = "Attachment could not be saved locally. Please choose it again."
+                return@launch
+            }
+
+            messages = messages.map {
+                if (it.id == optimistic.id) it.copy(messagePayload = it.messagePayload + ("deliveryState" to "sending"))
+                else it
+            }
             FynxGroupRemoteClient.sendMessage(context, groupId, stagedMessage, requestAccountKey, requestToken)
                 .onSuccess { remote ->
                     if (!isCurrentGroupAccount(requestAccountKey)) return@onSuccess
                     val serverMessage = FynxGroupRemoteClient.toChatMessage(remote, currentUsername, FynxBackendClient.baseUrl(context))
-                    messages = messages.map { if (it.id == optimistic.id) serverMessage else it }
-                    FynxChatStore.save(context, "group_$groupId", messages)
-                    deletePendingGroupAttachment(context, stagedUri.toString())
-                    if (uri.scheme == "file") runCatching { File(uri.path.orEmpty()).takeIf { it.name.startsWith("fynx_group_voice_") }?.delete() }
-                    syncMessage = null
+                    val committed = withContext(Dispatchers.IO) {
+                        FynxChatStore.replaceMessageDurably(context, chatKey, optimistic.id, serverMessage)
+                    }
+                    if (committed) {
+                        messages = messages.map { if (it.id == optimistic.id) serverMessage else it }
+                        deletePendingGroupAttachment(context, durableUri.toString())
+                        if (uri.scheme == "file") runCatching { File(uri.path.orEmpty()).takeIf { it.name.startsWith("fynx_group_voice_") }?.delete() }
+                        syncMessage = null
+                    } else {
+                        val pending = stagedMessage.copy(messagePayload = stagedMessage.messagePayload + ("deliveryState" to "pending"))
+                        messages = messages.map { if (it.id == optimistic.id) pending else it }
+                        syncMessage = "Attachment was accepted but local confirmation is pending. It will reconcile safely."
+                    }
                 }
                 .onFailure { error ->
                     if (!isCurrentGroupAccount(requestAccountKey)) return@onFailure
-                    messages = messages.map { if (it.id == optimistic.id) it.copy(delivered = false, read = false) else it }
-                    FynxChatStore.save(context, "group_$groupId", messages)
-                    syncMessage = "Attachment not sent yet. It is saved for retry; try again when the connection is ready."
+                    val state = if (FynxBackendClient.isOfflineQueueableFailure(error)) "pending" else "failed"
+                    val failedOrPending = stagedMessage.copy(messagePayload = stagedMessage.messagePayload + ("deliveryState" to state))
+                    val next = messages.map { if (it.id == optimistic.id) failedOrPending else it }
+                    messages = next
+                    withContext(Dispatchers.IO) { FynxChatStore.saveDurably(context, chatKey, next) }
+                    syncMessage = if (state == "failed") {
+                        "Attachment failed to send. Tap Retry after checking the file."
+                    } else {
+                        "Attachment not sent yet. It is saved for retry; try again when the connection is ready."
+                    }
                 }
         }
     }
+
     fun beginGroupVoiceRecording() {
         if (!canSendMedia) {
             syncMessage = "Sending voice messages is disabled in Group Settings."
