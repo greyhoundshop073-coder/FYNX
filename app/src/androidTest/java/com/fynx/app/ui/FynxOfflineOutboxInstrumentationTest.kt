@@ -394,7 +394,11 @@ class FynxOfflineOutboxInstrumentationTest {
             assertEquals(1, FynxOfflineSync.drain(context))
             assertTrue(FynxOfflineOutbox.load(context).isEmpty())
             assertTrue(FynxChatStore.load(context, chatKey).single().delivered)
-            assertFalse(FynxChatStore.load(context, chatKey).single().messagePayload.containsKey("deliveryState"))
+            assertEquals(
+                "The server-accepted message must retain the authoritative delivered state",
+                "delivered",
+                FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"]
+            )
         } finally {
             FynxBackendClient.requestExecutorForTests = null
             FynxOfflineOutbox.load(context).forEach { FynxOfflineOutbox.remove(context, it.id, testUsername) }
