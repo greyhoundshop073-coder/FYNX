@@ -141,11 +141,10 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
                 }
             }
             if (!sessionIsCurrent()) return@LaunchedEffect
-            // Capture an account-scoped, durable local snapshot after pending work
-            // has drained and immediately before the remote request. The canonical
-            // store currently exposes synchronized load/save/mutation methods; the
-            // refresh guard uses that same monitor for compare-and-save so local
-            // create/edit/leave/pending-sync changes cannot be overwritten.
+            // Capture the account-scoped rows, pending-sync IDs and store revision
+            // after pending work drains and immediately before the remote request.
+            // The guard saves through saveIfRevisionMatches only while this session
+            // is current, so a stale response cannot overwrite a local mutation.
             val requestedSnapshot = withContext(Dispatchers.IO) {
                 synchronized(FynxGroupsStore) {
                     val pendingSyncGroupsForAccount =
