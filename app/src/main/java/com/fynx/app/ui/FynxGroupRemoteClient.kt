@@ -13,6 +13,8 @@ import java.util.concurrent.ConcurrentHashMap
 object FynxGroupRemoteClient {
     data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList())
     data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN",val supportsReadReceipts:Boolean=false)
+    data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?)
+    data class RemoteSharedPage(val items:List<RemoteSharedItem>,val hasMore:Boolean,val page:Int,val category:String,val historyScope:String)
     private val sendMutex = Mutex()
     private val rsvpMutex = Mutex()
     private val groupReadReceiptSupportByScope = ConcurrentHashMap<String, Boolean>()
@@ -162,6 +164,25 @@ object FynxGroupRemoteClient {
     suspend fun loadJoinRequests(context:Context,groupId:String):Result<List<RemoteJoinRequest>> = runCatching { val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/join-requests").getOrThrow()).optJSONArray("requests")?:JSONArray();buildList{for(i in 0 until a.length()){val o=a.getJSONObject(i);add(RemoteJoinRequest(o.optString("username"),o.optLong("requestedAt")))}} }
     suspend fun approveJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/approve",JSONObject().toString()).getOrThrow();Unit}
     suspend fun rejectJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/reject",JSONObject().toString()).getOrThrow();Unit}
+
+    suspend fun loadSharedItems(context:Context,groupId:String,category:String,page:Int=0,limit:Int=30):Result<RemoteSharedPage> = runCatching {
+        require(category in setOf("media","files","links")) { "Invalid shared content category." }
+        val safePage=page.coerceIn(0,10000); val safeLimit=limit.coerceIn(1,100)
+        val root=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/shared?category=$category&page=$safePage&limit=$safeLimit").getOrThrow())
+        val array=root.optJSONArray("items")?:JSONArray()
+        val items=buildList {
+            for(index in 0 until array.length()) {
+                val item=array.optJSONObject(index)?:continue
+                add(RemoteSharedItem(item.optString("id"),item.optString("text"),item.optString("senderUsername"),item.optLong("timestamp"),
+                    item.optString("attachmentMediaId").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optString("attachmentType").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optString("attachmentUrl").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optString("linkUrl").takeIf { it.isNotBlank()&&it!="null" }))
+            }
+        }
+        RemoteSharedPage(items,root.optBoolean("hasMore"),root.optInt("page",safePage),root.optString("category",category),root.optString("historyScope","UNKNOWN"))
+    }
+
     suspend fun loadMessagePage(context:Context,groupId:String,before:RemoteMessage?=null,limit:Int=50,query:String?=null):Result<RemoteMessagePage> {
         val receiptScope = groupReadReceiptScope(context, groupId)
         return runCatching {

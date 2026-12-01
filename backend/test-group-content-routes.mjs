@@ -181,6 +181,17 @@ try {
   const params = { groupId };
   const messagePath = "/api/groups/:groupId/messages";
   const readPath = "/api/groups/:groupId/read";
+
+  const sharedPath = "/api/groups/:groupId/shared";
+  const linkMessageId = randomUUID();
+  const linkMessage = await call("POST", messagePath, params, adminId, { id: linkMessageId, text: "Guide https://example.com/fynx-guide" });
+  assert.equal(linkMessage.statusCode, 201);
+  const sharedLinks = await call("GET", sharedPath, params, memberId, {}, { category: "links", page: "0", limit: "10" });
+  assert.equal(sharedLinks.statusCode, 200);
+  assert.ok(sharedLinks.body.items.some(item => item.id === linkMessageId && item.linkUrl === "https://example.com/fynx-guide"));
+  assert.equal((await call("GET", sharedPath, params, outsiderId, {}, { category: "links" })).statusCode, 403);
+  assert.equal((await call("GET", sharedPath, params, memberId, {}, { category: "unsupported" })).statusCode, 400);
+
   const messageActionPath = "/api/groups/:groupId/messages/:messageId";
   const rootMessageId = randomUUID();
   const rootText = "The order has arrived at the warehouse.";

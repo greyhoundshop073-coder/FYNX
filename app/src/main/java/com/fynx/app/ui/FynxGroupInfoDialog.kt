@@ -14,8 +14,10 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,22 +48,29 @@ fun FynxGroupInfoDialog(
             }.thenBy { it.username.lowercase() }
         )
     }
-    val mediaCount = messages.count {
-        it.attachmentUri != null && it.attachmentType in setOf("image", "video", "video_note")
+    val context=LocalContext.current
+    val uriHandler=LocalUriHandler.current
+    val scope=rememberCoroutineScope()
+    var category by remember(group.id){mutableStateOf("media")}
+    var sharedItems by remember(group.id,category){mutableStateOf<List<FynxGroupRemoteClient.RemoteSharedItem>>(emptyList())}
+    var page by remember(group.id,category){mutableIntStateOf(0)}
+    var hasMore by remember(group.id,category){mutableStateOf(false)}
+    var loading by remember(group.id,category){mutableStateOf(false)}
+    var loadError by remember(group.id,category){mutableStateOf<String?>(null)}
+    fun loadShared(nextPage:Int){
+        if(loading)return
+        loading=true;loadError=null
+        scope.launch {
+            FynxGroupRemoteClient.loadSharedItems(context,group.id,category,nextPage).onSuccess { result ->
+                if(result.category==category){
+                    sharedItems=if(nextPage==0)result.items else (sharedItems+result.items).distinctBy{if(category=="links")it.id+":"+it.linkUrl else it.id}
+                    page=result.page;hasMore=result.hasMore
+                }
+            }.onFailure{loadError=it.message?:"Unable to load shared content."}
+            loading=false
+        }
     }
-    val fileCount = messages.count {
-        it.attachmentUri != null && it.attachmentType !in setOf("image", "video", "video_note")
-    }
-    val mediaItems = remember(messages) {
-        messages.asReversed()
-            .filter {
-                it.attachmentUri != null &&
-                    (it.attachmentType == null || it.attachmentType in setOf("image", "video", "video_note"))
-            }
-            .distinctBy { it.attachmentUri }
-            .take(12)
-    }
-
+    LaunchedEffect(group.id,category){loadShared(0)}
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -168,68 +177,43 @@ fun FynxGroupInfoDialog(
                 }
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xCC12161F))
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Shared media and files", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
-                            Text("$mediaCount", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FBFFF))
+                    modifier=Modifier.fillMaxWidth(),
+                    shape=RoundedCornerShape(22.dp),
+                    colors=CardDefaults.cardColors(containerColor=Color(0xCC12161F))
+                ){
+                    Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        Text("Shared content",style=MaterialTheme.typography.titleMedium,color=Color.White)
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            listOf("media" to "Media","files" to "Files","links" to "Links").forEach{(key,label)->
+                                FilterChip(selected=category==key,onClick={category=key},label={Text(label)})
+                            }
                         }
-                        if (mediaItems.isEmpty()) {
-                            Text(
-                                "Photos and videos shared in this conversation will appear here.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF9EABB8)
-                            )
-                        } else {
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                mediaItems.forEach { item ->
-                                    Column(
-                                        Modifier.width(124.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Box(Modifier.size(124.dp).clip(RoundedCornerShape(14.dp))) {
-                                            FynxRemoteMedia(
-                                                mediaUrl = item.attachmentUri.orEmpty(),
-                                                type = if (item.attachmentType == "video" || item.attachmentType == "video_note") "video" else "image",
-                                                modifier = Modifier.fillMaxSize(),
-                                                autoPlay = false,
-                                                allowImagePreview = true
-                                            )
-                                        }
-                                        Text(
-                                            if (item.attachmentType == "video" || item.attachmentType == "video_note") "Video" else "Photo",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFB7C3D0)
-                                        )
+                        if(loading&&sharedItems.isEmpty())CircularProgressIndicator(color=Color(0xFF007FFF))
+                        else if(loadError!=null&&sharedItems.isEmpty())Text(loadError.orEmpty(),color=Color(0xFFFF9A9A))
+                        else if(sharedItems.isEmpty())Text("Nothing shared here yet.",color=Color(0xFF9EABB8))
+                        else sharedItems.forEach{item->
+                            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                if(category=="links"){
+                                    TextButton(onClick={item.linkUrl?.let{url->runCatching{uriHandler.openUri(url)}}},enabled=!item.linkUrl.isNullOrBlank()){
+                                        Text(item.linkUrl?:item.text,color=Color(0xFF8FBFFF))
                                     }
+                                }else{
+                                    Text(if(category=="media")item.attachmentType.orEmpty().replaceFirstChar{it.uppercase()} else "Shared file",color=Color.White)
+                                    if(category=="media"&&!item.attachmentUrl.isNullOrBlank())FynxRemoteMedia(
+                                        mediaUrl=item.attachmentUrl,
+                                        type=if(item.attachmentType=="video"||item.attachmentType=="video_note")"video" else "image",
+                                        modifier=Modifier.fillMaxWidth().heightIn(max=190.dp),
+                                        autoPlay=false,
+                                        allowImagePreview=true
+                                    )
+                                    if(category=="files")Text("Open the original message to preview or download this attachment.",color=Color(0xFF9EABB8),style=MaterialTheme.typography.bodySmall)
                                 }
+                                Text("Shared by @${item.senderUsername}",color=Color(0xFF9EABB8),style=MaterialTheme.typography.labelSmall)
                             }
-                            if (mediaItems.size < mediaCount) {
-                                Text(
-                                    "Showing the ${mediaItems.size} most recent unique photos and videos from the loaded conversation history.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF9EABB8)
-                                )
-                            }
+                            Divider(color=Color(0x332F80ED))
                         }
-                        if (fileCount > 0) {
-                            Text(
-                                "$fileCount other files are in the loaded history. Open their original messages to use them.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFB7C3D0)
-                            )
-                        }
-                        Text(
-                            "This preview uses currently loaded conversation history. A complete shared-links/files browser is not available yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF9EABB8)
-                        )
+                        if(loadError!=null&&sharedItems.isNotEmpty())Text(loadError.orEmpty(),color=Color(0xFFFF9A9A))
+                        if(hasMore)Button(onClick={loadShared(page+1)},enabled=!loading,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF007FFF))){Text(if(loading)"Loading…" else "Load more")}
                     }
                 }
 
