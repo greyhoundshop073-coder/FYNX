@@ -187,6 +187,7 @@ class FynxMarketplaceScreensComposeTest {
         // State is a read-only NigerianStatePicker, not a free-text input.
         // Open the picker and select the actual state option instead of typing into it.
         compose.onNodeWithText("State").performClick()
+        compose.onNodeWithText("Rivers").performScrollTo()
         compose.onNodeWithText("Rivers").performClick()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
