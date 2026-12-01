@@ -34,6 +34,13 @@ class FynxGroupListRefreshGuardTest {
     }
 
     @Test
+    fun accountRevisionChangeRejectsOlderRemoteSnapshotEvenWhenRowsLookIdentical() {
+        val locallyChanged = baseline.copy(revision = baseline.revision + 1L)
+
+        assertFalse(fynxGroupListSnapshotIsUnchanged(baseline, locallyChanged))
+    }
+
+    @Test
     fun pendingSyncMutationRejectsOlderRemoteSnapshot() {
         val locallyChanged = baseline.copy(pendingSyncGroupIds = setOf("group-pending"))
 
