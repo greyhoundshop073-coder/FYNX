@@ -198,7 +198,7 @@ class FynxMarketplaceScreensComposeTest {
         // Selection closes the menu. Re-scroll the field into view before asserting its
         // dynamic accessibility value; this avoids a false failure when the IME covers it.
         compose.onNodeWithTag("fynx-nigerian-state-picker-value").performScrollTo()
-        compose.onNodeWithContentDescription("Buyer destination state: Rivers").assertIsDisplayed()
+        compose.onNodeWithContentDescription("State: Rivers").assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
         // Test-only quote creation runs in a coroutine; wait for the quote UI before
         // asserting its amounts so emulator scheduling cannot race the assertion.
