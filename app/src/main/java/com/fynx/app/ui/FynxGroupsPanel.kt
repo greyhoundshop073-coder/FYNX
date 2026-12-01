@@ -35,14 +35,12 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.ContentCopy
@@ -508,7 +506,6 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var showSettings by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
     var showGroupInfo by remember { mutableStateOf(false) }
-    var showGroupCallMenu by remember { mutableStateOf(false) }
     var showInvitesDirectly by remember { mutableStateOf(false) }
     var showPollsDirectly by remember { mutableStateOf(false) }
     var showLocationShare by remember { mutableStateOf(false) }
@@ -1273,26 +1270,6 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 border = BorderStroke(1.dp, Color.White.copy(alpha = .14f))
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        IconButton(onClick = { showGroupCallMenu = true }, enabled = selectedGroup != null, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Call, contentDescription = "Group call options", tint = Color(0xFF58A6FF), modifier = Modifier.size(22.dp))
-                        }
-                        DropdownMenu(
-                            expanded = showGroupCallMenu,
-                            onDismissRequest = { showGroupCallMenu = false },
-                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xE612161F)).border(1.dp, Color(0x66007FFF), RoundedCornerShape(18.dp))
-                        ) {
-                            DropdownMenuItem(text = { Text("Voice call — unavailable") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = Color(0xFF58A6FF)) })
-                            DropdownMenuItem(text = { Text("Video call — unavailable") }, onClick = {}, enabled = false, leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF58A6FF)) })
-                            HorizontalDivider(color = Color.White.copy(alpha = .12f))
-                            Text(
-                                "Group calling is not connected to this build yet. Voice and video actions stay disabled until the separate calling integration is reconciled.",
-                                Modifier.widthIn(max = 260.dp).padding(12.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFB7C3D0)
-                            )
-                        }
-                    }
                     IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, modifier = Modifier.size(48.dp)) {
                         Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, "Search", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
