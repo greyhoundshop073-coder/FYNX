@@ -1,5 +1,7 @@
 package com.fynx.app.ui
 
+import androidx.compose.material.icons.filled.Close
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
