@@ -115,7 +115,7 @@ fun ChatMessage.fynxDeliveryState(): FynxMessageDeliveryState? {
             id.startsWith("offline-") || messagePayload["pendingLocalUpload"] == "true" -> FynxMessageDeliveryState.PENDING
             read -> FynxMessageDeliveryState.READ
             delivered -> FynxMessageDeliveryState.DELIVERED
-            else -> FynxMessageDeliveryState.SENT
+            else -> FynxMessageDeliveryState.PENDING
         }
     }
 }
