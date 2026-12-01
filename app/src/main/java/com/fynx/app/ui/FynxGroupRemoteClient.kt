@@ -526,7 +526,31 @@ object FynxGroupRemoteClient {
         val safeId=rawId.ifBlank { "group-response-" + o.optLong("timestamp") + "-" + o.optString("senderUsername").hashCode() }
         return RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList())
     }
-    fun toChatMessage(m:RemoteMessage,currentUsername:String,baseUrl:String)=ChatMessage(if(m.deleted)"Message deleted" else m.text,m.senderUsername.equals(currentUsername.removePrefix("@"),true),m.id,m.timestamp,delivered=true,read=false,replyToId=m.replyToId,reaction=m.reaction,edited=m.edited,attachmentUri=m.attachmentUrl?.let{if(it.startsWith("http"))it else baseUrl.trimEnd('/')+it},attachmentType=m.attachmentType,senderUsername=m.senderUsername,pinned=m.pinned,deleted=m.deleted,readBy=m.readBy)
+    fun toChatMessage(m: RemoteMessage, currentUsername: String, baseUrl: String): ChatMessage {
+        val fromMe = m.senderUsername.equals(currentUsername.removePrefix("@"), true)
+        // A server-returned group message is confirmed as sent; only a server
+        // reader list may advance it to Read. Do not call server acceptance Delivered.
+        val deliveryState = if (!fromMe) null else if (m.readBy.isNotEmpty()) "read" else "sent"
+        val payload = deliveryState?.let { mapOf("deliveryState" to it) } ?: emptyMap()
+        return ChatMessage(
+            text = if (m.deleted) "Message deleted" else m.text,
+            fromMe = fromMe,
+            id = m.id,
+            timestamp = m.timestamp,
+            delivered = true,
+            read = false,
+            replyToId = m.replyToId,
+            reaction = m.reaction,
+            edited = m.edited,
+            attachmentUri = m.attachmentUrl?.let { if (it.startsWith("http")) it else baseUrl.trimEnd('/') + it },
+            attachmentType = m.attachmentType,
+            senderUsername = m.senderUsername,
+            pinned = m.pinned,
+            deleted = m.deleted,
+            readBy = m.readBy,
+            messagePayload = payload
+        )
+    }
 }
 
 
