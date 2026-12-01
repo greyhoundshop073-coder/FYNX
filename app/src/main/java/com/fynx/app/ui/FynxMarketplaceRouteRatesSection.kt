@@ -74,7 +74,7 @@ internal fun NigerianStatePicker(
             enabled = enabled,
             label = { Text(label) },
             singleLine = true,
-            modifier = modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             trailingIcon = {
                 Box {
                     TextButton(onClick = { expanded = true }, enabled = enabled) {

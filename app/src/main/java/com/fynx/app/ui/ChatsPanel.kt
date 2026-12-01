@@ -31,7 +31,7 @@ import java.security.MessageDigest
 
 @Composable
 fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit = {}, onCreateGroup: () -> Unit = {}, onOpenContacts: () -> Unit = {}) {
-    var section by remember { mutableStateOf("Chats") }
+    var section by remember { mutableStateOf("All") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Disk-backed stores must not be parsed inside composition. Load previews,
@@ -43,6 +43,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
     var showArchived by remember { mutableStateOf(false) }
     var openMenuFor by remember { mutableStateOf<String?>(null) }
     var chatSearch by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
     var draftPreviews by remember { mutableStateOf(emptyMap<String, String>()) }
     var pendingRecipients by remember { mutableStateOf(emptySet<String>()) }
     var failedRecipients by remember { mutableStateOf(emptySet<String>()) }
@@ -241,42 +242,54 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            if (showArchived) {
-                Text(
-                    "Archived conversations",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Chats", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            TextButton(onClick = onCreateGroup, modifier = Modifier.semantics { contentDescription = "Create group" }) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("Create group")
             }
-            TextButton(
-                onClick = { section = if (section == "Chats") "Groups" else "Chats" },
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = if (section == "Chats") "Open Groups" else "Open Chats"
-                }
+            IconButton(
+                onClick = {
+                    searchOpen = !searchOpen
+                    if (!searchOpen) chatSearch = ""
+                },
+                modifier = Modifier.semantics { contentDescription = if (searchOpen) "Close chat search" else "Search chats" }
             ) {
-                Text(if (section == "Chats") "Groups" else "Chats")
+                Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, contentDescription = null)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        if (section == "Chats") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { showArchived = !showArchived }) { Text(if (showArchived) "All chats" else "Archived") }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = section == "All", onClick = { section = "All"; showArchived = false }, label = { Text("All") })
+            FilterChip(selected = section == "Chats", onClick = { section = "Chats"; showArchived = false }, label = { Text("Chats") })
+            FilterChip(selected = section == "Groups", onClick = { section = "Groups"; showArchived = false }, label = { Text("Groups") })
+        }
+        if (section != "Groups") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { showArchived = !showArchived }) {
+                    Text(if (showArchived) "All chats" else "Archived")
+                }
+                if (showArchived) {
+                    Text("Archived conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = chatSearch,
-                onValueChange = { chatSearch = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                singleLine = true,
-                shape = FynxDesign.ControlShape,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search chats") },
-                placeholder = { Text("Search names, usernames, drafts or latest message") },
-            )
-            Spacer(Modifier.height(14.dp))
-            if (visibleChats.isEmpty()) {
+            if (searchOpen) {
+                OutlinedTextField(
+                    value = chatSearch,
+                    onValueChange = { chatSearch = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    singleLine = true,
+                    shape = FynxDesign.ControlShape,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { chatSearch = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear chat search") }
+                    },
+                    placeholder = { Text("Search names, usernames, drafts or messages") }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            if (visibleChats.isEmpty() && !(section == "All" && !showArchived && normalizedChatSearch.isBlank() && groups.isNotEmpty())) {
                 Card(Modifier.fillMaxWidth(), shape = FynxDesign.CardShape) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (showArchived) "No archived chats" else if (normalizedChatSearch.isNotBlank()) "No matching chats" else "Messages", style = MaterialTheme.typography.titleLarge)
@@ -475,7 +488,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                         }
                     }
 
-                    if (!showArchived && normalizedChatSearch.isBlank() && groups.isNotEmpty()) {
+                    if (section == "All" && !showArchived && normalizedChatSearch.isBlank() && groups.isNotEmpty()) {
                         item {
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -514,11 +527,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = onCreateGroup, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Create group" }) { Text("＋ Create group") }
         } else {
-            Button(onClick = onCreateGroup, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Create group" }) { Text("＋ New group") }
-            Spacer(Modifier.height(10.dp))
             if (groups.isEmpty()) {
                 Text("No groups yet", style = MaterialTheme.typography.titleMedium)
                 Text("Create a group to start a shared conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
