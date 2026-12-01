@@ -1615,11 +1615,13 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                                     rounded = false,
                                                     loopVideo = true,
                                                     autoPlay = false,
+                                                    allowImagePreview = true,
+                                                    allowVideoPreview = true,
                                                     autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe
                                                 )
                                             }
                                         } else {
-                                            FynxRemoteMedia(mediaUrl = message.attachmentUri, type = if (message.messageType == "gif") "gif" else (message.attachmentType ?: "image"), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe)
+                                            FynxRemoteMedia(mediaUrl = message.attachmentUri, type = if (message.messageType == "gif") "gif" else (message.attachmentType ?: "image"), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe)
                                         }
                                     }
                                     if (message.text.isNotBlank()) SelectionContainer { Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp) }
@@ -1856,10 +1858,16 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             }
         } else Surface(color = glassPalette.backgroundMid.copy(alpha = 0.80f), contentColor = glassPalette.messageText, tonalElevation = 0.dp, shape = RoundedCornerShape(32.dp), border = BorderStroke(1.dp, glassPalette.bubbleRim.copy(alpha = 0.38f)), modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = "Chat message composer area" }) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(Modifier.width(2.dp))
+                IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Default.Add, "Attachments", Modifier.size(23.dp))
+                }
+                IconButton(onClick = { showEmojiPanel = !showEmojiPanel }, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Default.EmojiEmotions, "Emoji", Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(3.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
@@ -1881,71 +1889,59 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         unfocusedPlaceholderColor = glassPalette.messageMuted
                     ),
                     placeholder = { Text(if (editingId == null) "Message..." else "Edit message...") },
-                    leadingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { showAttachmentSheet = true }) { Icon(Icons.Default.Add, "Attachments", Modifier.size(23.dp)) }
-                            IconButton(onClick = { showEmojiPanel = !showEmojiPanel }) { Icon(Icons.Default.EmojiEmotions, "Emoji", Modifier.size(22.dp)) }
-                        }
-                    },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                        
-                        val voiceMode = text.isBlank() && attachment == null
-                        val recordingMode = voiceMode && composerVideoMode
-                        Box(
-                            Modifier
-                                .size(46.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(if (voiceMode) Color(0xFF007FFF) else glassPalette.outgoingStart)
-                                .semantics {
-                                    contentDescription = when {
-                                        !voiceMode -> "Send message"
-                                        recordingMode -> "Hold to record video note"
-                                        else -> "Hold to record voice message"
-                                    }
-                                }
-                                .pointerInput(voiceMode, recordingMode, sending) {
-                                    if (sending) return@pointerInput
-                                    if (!voiceMode) {
-                                        detectTapGestures(onTap = { submitComposer() })
-                                        return@pointerInput
-                                    }
-                                    detectTapGestures(
-                                        onTap = {
-                                            composerVideoMode = !composerVideoMode
-                                        },
-                                        onLongPress = {
-                                            if (recordingMode) {
-                                                videoNoteMode = true
-                                                cameraInitialMode = CameraMode.VIDEO
-                                                showCamera = true
-                                            } else {
-                                                startRecording()
-                                            }
-                                        },
-                                        onPress = {
-                                            tryAwaitRelease()
-                                            if (isRecording) stopRecording()
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                if (!voiceMode) Icons.Default.Send else if (recordingMode) Icons.Default.Videocam else Icons.Default.Mic,
-                                if (!voiceMode) "Send message" else if (recordingMode) "Hold to record video note" else "Hold to record voice message",
-                                Modifier.size(22.dp),
-                                tint = Color.White
-                            )
-                        }
-                        }
-                    },
                     singleLine = false,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
                         if (text.isNotBlank() && !sending) submitComposer()
                     })
                 )
+                val voiceMode = text.isBlank() && attachment == null
+                val recordingMode = voiceMode && composerVideoMode
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (voiceMode) Color(0xFF007FFF) else glassPalette.outgoingStart)
+                        .semantics {
+                            contentDescription = when {
+                                !voiceMode -> "Send message"
+                                recordingMode -> "Hold to record video note"
+                                else -> "Hold to record voice message"
+                            }
+                        }
+                        .pointerInput(voiceMode, recordingMode, sending) {
+                            if (sending) return@pointerInput
+                            if (!voiceMode) {
+                                detectTapGestures(onTap = { submitComposer() })
+                                return@pointerInput
+                            }
+                            detectTapGestures(
+                                onTap = { composerVideoMode = !composerVideoMode },
+                                onLongPress = {
+                                    if (recordingMode) {
+                                        videoNoteMode = true
+                                        cameraInitialMode = CameraMode.VIDEO
+                                        showCamera = true
+                                    } else {
+                                        startRecording()
+                                    }
+                                },
+                                onPress = {
+                                    tryAwaitRelease()
+                                    if (isRecording) stopRecording()
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (!voiceMode) Icons.Default.Send else if (recordingMode) Icons.Default.Videocam else Icons.Default.Mic,
+                        if (!voiceMode) "Send message" else if (recordingMode) "Hold to record video note" else "Hold to record voice message",
+                        Modifier.size(22.dp),
+                        tint = Color.White
+                    )
+                }
+
                 Spacer(Modifier.width(2.dp))
             }
         }
