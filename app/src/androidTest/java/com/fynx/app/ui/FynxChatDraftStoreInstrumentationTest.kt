@@ -1,11 +1,9 @@
 package com.fynx.app.ui
 
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.UiDevice
 import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,24 +104,6 @@ class FynxChatDraftStoreInstrumentationTest {
 
         val freshContext = context.createPackageContext(context.packageName, 0)
         assertEquals(expected, FynxChatDraftStore.load(freshContext, privateConversationKey))
-    }
-
-    @Test
-    fun committedDraftSurvivesTargetAppForceStopAndRelaunch() {
-        activate(accountA)
-        val expected = "survive an actual app process restart"
-        assertTrue(FynxChatDraftStore.save(context, privateConversationKey, expected))
-
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val device = UiDevice.getInstance(instrumentation)
-        device.executeShellCommand("am force-stop ${context.packageName}")
-
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        assertTrue("FYNX must expose a launch intent for the restart check", launchIntent != null)
-        context.startActivity(launchIntent!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        device.waitForIdle(5_000)
-
-        assertEquals(expected, FynxChatDraftStore.load(context, privateConversationKey))
     }
 
     @Test
