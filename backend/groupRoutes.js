@@ -120,6 +120,51 @@ export function registerGroupRoutes({ app }) {
   });
 
   app.patch('/api/groups/:groupId/photo',auth,async(req,res)=>{try{await ensureSchema();const groupId=String(req.params?.groupId||'');if(!validId(groupId))return res.status(400).json({error:'invalid group id'});const access=await member(groupId,req.user.sub);if(!access||!canManageMembers(access.role))return res.status(403).json({error:'group management permission required'});const value=req.body?.mediaId;const mediaId=value==null||String(value).trim()===''?null:Number(value);if(mediaId!==null){if(!Number.isInteger(mediaId)||mediaId<1)return res.status(400).json({error:'invalid group photo'});const owned=await pool.query(`SELECT id FROM message_media WHERE id=$1 AND owner_id=$2 LIMIT 1`,[mediaId,req.user.sub]);if(!owned.rows[0])return res.status(403).json({error:'group photo is not owned by this account'});}const row=(await pool.query(`UPDATE fynx_groups SET group_photo_media_id=$1,updated_at=NOW() WHERE id=$2 RETURNING group_photo_media_id`,[mediaId,groupId])).rows[0];return res.json({groupPhotoMediaId:row?.group_photo_media_id==null?null:String(row.group_photo_media_id)});}catch(error){console.error('group photo update',error);return res.status(500).json({error:'group photo update failed'});}});
+
+  app.get('/api/groups/:groupId/shared',auth,async(req,res)=>{try{
+    await ensureSchema();
+    const groupId=String(req.params?.groupId||'');
+    if(!validId(groupId))return res.status(400).json({error:'invalid group id'});
+    const historyMember=await memberHistory(groupId,req.user.sub);
+    if(!historyMember)return res.status(403).json({error:'group membership required'});
+    const category=String(req.query?.category||'media').trim().toLowerCase();
+    if(!['media','files','links'].includes(category))return res.status(400).json({error:'invalid shared content category'});
+    const page=Number(req.query?.page??0),limit=Number(req.query?.limit??30);
+    if(!Number.isSafeInteger(page)||page<0||page>10000||!Number.isSafeInteger(limit)||limit<1||limit>100)return res.status(400).json({error:'invalid shared content pagination'});
+    const cutoff=historyMember.show_history_to_new_members?null:historyMember.joined_at;
+    const offset=page*limit;
+    let rows;
+    if(category==='links'){
+      rows=(await pool.query(`
+        SELECT m.id,m.text,m.created_at,u.username AS sender_username,matched.url_match[1] AS link_url
+        FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id
+        CROSS JOIN LATERAL regexp_matches(m.text,'(https?://[^[:space:]<>"]+)','gi') AS matched(url_match)
+        WHERE m.group_id=$1 AND m.deleted_at IS NULL AND ($2::timestamptz IS NULL OR m.created_at >= $2)
+        ORDER BY m.created_at DESC,m.id DESC LIMIT $3 OFFSET $4
+      `,[groupId,cutoff,limit+1,offset])).rows;
+    }else{
+      const types=category==='media'?['image','video','video_note']:['audio','document'];
+      rows=(await pool.query(`
+        SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.created_at,u.username AS sender_username
+        FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id
+        WHERE m.group_id=$1 AND m.deleted_at IS NULL AND m.attachment_media_id IS NOT NULL
+          AND m.attachment_type=ANY($2::text[]) AND ($3::timestamptz IS NULL OR m.created_at >= $3)
+        ORDER BY m.created_at DESC,m.id DESC LIMIT $4 OFFSET $5
+      `,[groupId,types,cutoff,limit+1,offset])).rows;
+    }
+    const hasMore=rows.length>limit;
+    const items=rows.slice(0,limit).map(row=>({
+      id:String(row.id),text:String(row.text||''),senderUsername:String(row.sender_username||''),
+      timestamp:new Date(row.created_at).getTime(),
+      attachmentMediaId:row.attachment_media_id==null?null:String(row.attachment_media_id),
+      attachmentType:row.attachment_type||null,
+      attachmentUrl:row.attachment_media_id==null?null:`/api/media/${row.attachment_media_id}`,
+      linkUrl:row.link_url||null
+    }));
+    res.set('Cache-Control','no-store');
+    return res.json({items,category,page,hasMore,historyScope:(historyMember.show_history_to_new_members?'ALL:':'FROM:')+new Date(historyMember.joined_at).getTime()});
+  }catch(error){console.error('group shared content lookup',error);return res.status(500).json({error:'shared group content lookup failed'});}});
+
   app.get('/api/groups/:groupId/messages',auth,async(req,res)=>{try{
     await ensureSchema();
     const groupId=String(req.params?.groupId||'');
