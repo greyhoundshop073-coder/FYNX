@@ -193,6 +193,20 @@ try {
   assert.equal((await call("GET", sharedPath, params, memberId, {}, { category: "unsupported" })).statusCode, 400);
 
   const messageActionPath = "/api/groups/:groupId/messages/:messageId";
+  const expiryMessageId = randomUUID();
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=3600 WHERE id=$1", [groupId]);
+  const expiringSend = await call("POST", messagePath, params, adminId, { id: expiryMessageId, text: "This message expires after one hour." });
+  assert.equal(expiringSend.statusCode, 201);
+  const initialExpiry = expiringSend.body?.message?.expiresAt;
+  assert.ok(Number.isFinite(initialExpiry) && initialExpiry > Date.now(), "new group messages must return their server-assigned expiry timestamp");
+  const expiryEdit = await call("PATCH", messageActionPath, { ...params, messageId: expiryMessageId }, adminId, { action: "edit", text: "Edited but still expires after one hour." });
+  assert.equal(expiryEdit.statusCode, 200);
+  assert.equal(expiryEdit.body?.message?.expiresAt, initialExpiry, "editing a disappearing message must preserve expiry metadata in the action response");
+  const expiryReaction = await call("PATCH", messageActionPath, { ...params, messageId: expiryMessageId }, memberId, { action: "reaction", reaction: "👍" });
+  assert.equal(expiryReaction.statusCode, 200);
+  assert.equal(expiryReaction.body?.message?.expiresAt, initialExpiry, "reacting to a disappearing message must preserve expiry metadata");
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=0 WHERE id=$1", [groupId]);
+
   const rootMessageId = randomUUID();
   const rootText = "The order has arrived at the warehouse.";
   const rootSend = await call("POST", messagePath, params, adminId, { id: rootMessageId, text: rootText });
