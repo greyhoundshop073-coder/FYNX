@@ -363,6 +363,7 @@ class FynxOfflineOutboxInstrumentationTest {
             }
         }
         val chatKey = "@offline-terminal-test"
+        val otherChatKey = "@offline-terminal-other"
         try {
             val queued = FynxProductionMessaging.sendStructuredMessage(
                 context = context, recipientUsername = recipient, messageType = "location",
@@ -376,7 +377,6 @@ class FynxOfflineOutboxInstrumentationTest {
 
             // A second terminal failure proves Retry is scoped to the selected peer.
             val otherRecipient = "offline-terminal-other"
-            val otherChatKey = "@$otherRecipient"
             val otherOutboxId = "offline-terminal-other-${UUID.randomUUID()}"
             val otherFailedItem = FynxOfflineOutbox.Item(
                 id = otherOutboxId,
