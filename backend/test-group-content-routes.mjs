@@ -410,7 +410,7 @@ try {
   // Viewer-specific group blocking: the blocker hides only the selected sender,
   // while other members retain the complete conversation.
   const blockPath = `/api/groups/${groupId}/blocks/:userId`;
-  const blocked = await call("PUT", blockPath, { ...params, userId: String(adminId) }, memberId);
+  const blocked = await call("POST", blockPath, { ...params, userId: String(adminId) }, memberId);
   assert.equal(blocked.statusCode, 200, "a member must be able to block another current group member");
   assert.equal(blocked.body?.blocked, true);
   const blockList = await call("GET", "/api/groups/:groupId/blocks", params, memberId);
