@@ -423,9 +423,9 @@ try {
   const unaffectedHistory = await call("GET", messagePath, params, adminId, {}, { q: "pagination marker" });
   assert.ok(unaffectedHistory.body.messages.some(message => message.senderUsername === adminUsername),
     "blocking must not change another member's view");
-  const selfBlock = await call("PUT", blockPath, { ...params, userId: String(memberId) }, memberId);
+  const selfBlock = await call("POST", blockPath, { ...params, userId: String(memberId) }, memberId);
   assert.equal(selfBlock.statusCode, 400, "a member cannot block their own account");
-  const outsiderBlock = await call("PUT", blockPath, { ...params, userId: String(outsiderId) }, memberId);
+  const outsiderBlock = await call("POST", blockPath, { ...params, userId: String(outsiderId) }, memberId);
   assert.equal(outsiderBlock.statusCode, 404, "a non-member cannot be blocked through a group");
   const unblocked = await call("DELETE", blockPath, { ...params, userId: String(adminId) }, memberId);
   assert.equal(unblocked.statusCode, 200);
