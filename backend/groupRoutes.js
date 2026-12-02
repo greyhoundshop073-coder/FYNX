@@ -233,7 +233,7 @@ export function registerGroupRoutes({ app }) {
       ON CONFLICT(message_id,user_id) DO NOTHING RETURNING message_id`,[groupId,messageIds,req.user.sub,historyCutoff]);
     const changedIds=inserted.rows.map(row=>String(row.message_id));
     if(!changedIds.length)return res.json({messages:[]});
-    const changed=(await pool.query(`SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,u.username AS sender_username,
+    const changed=(await pool.query(`SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,m.expires_at,u.username AS sender_username,
       COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by
       FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.group_id=$1 AND m.id=ANY($2::text[])`,[groupId,changedIds])).rows;
     const messages=changed.map(messageJson);
@@ -246,7 +246,7 @@ export function registerGroupRoutes({ app }) {
         const samePayload=existingMessage&&String(existingMessage.sender_id)===String(req.user.sub)&&String(existingMessage.text||'')===text&&String(existingMessage.attachment_media_id??'')===String(attachmentMediaId??'')&&String(existingMessage.attachment_type||'')===String(attachmentType||'')&&String(existingMessage.reply_to_id||'')===String(replyToId||'');
         const visibleForMember=existingMessage&&(!existingMessage.expires_at||new Date(existingMessage.expires_at).getTime()>Date.now())&&(groupHistory.show_history_to_new_members||new Date(existingMessage.created_at).getTime()>=new Date(groupHistory.joined_at).getTime());
         if(!samePayload||!visibleForMember)return res.status(409).json({error:'message id conflict'});
-      }const row=(await pool.query(`SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,u.username AS sender_username,COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.id=$1 AND m.group_id=$2 AND (m.expires_at IS NULL OR m.expires_at>NOW()) LIMIT 1`,[id,groupId])).rows[0];
+      }const row=(await pool.query(`SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,m.expires_at,u.username AS sender_username,COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.id=$1 AND m.group_id=$2 AND (m.expires_at IS NULL OR m.expires_at>NOW()) LIMIT 1`,[id,groupId])).rows[0];
       const message = messageJson(row);
       await broadcastGroupMessage(groupId, message);
       res.status(201).json({message});}catch(error){console.error('group message send',error);return res.status(500).json({error:'group message send failed'});}});
@@ -257,7 +257,7 @@ export function registerGroupRoutes({ app }) {
     else if(action==='pin'){if(role!=='ADMIN'&&role!=='MODERATOR')return res.status(403).json({error:'moderator permission required'});await pool.query(`UPDATE fynx_group_messages SET pinned=$1 WHERE id=$2 AND group_id=$3`,[Boolean(req.body?.pinned),messageId,groupId]);}
     else if(action==='delete'){if(String(row.sender_id)!==String(req.user.sub)&&role!=='ADMIN'&&role!=='MODERATOR')return res.status(403).json({error:'message deletion permission required'});await pool.query(`UPDATE fynx_group_messages SET deleted_at=NOW(),text='',attachment_media_id=NULL,attachment_type=NULL WHERE id=$1 AND group_id=$2`,[messageId,groupId]);}
     else return res.status(400).json({error:'unsupported message action'});
-    const updated=(await pool.query(`SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,u.username AS sender_username,COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.id=$1 AND m.group_id=$2 LIMIT 1`,[messageId,groupId])).rows[0];
+    const updated=(await pool.query(`SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,m.expires_at,u.username AS sender_username,COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.id=$1 AND m.group_id=$2 LIMIT 1`,[messageId,groupId])).rows[0];
     const message = messageJson(updated);
     await broadcastGroupMessage(groupId, message);
     return res.json({message});
