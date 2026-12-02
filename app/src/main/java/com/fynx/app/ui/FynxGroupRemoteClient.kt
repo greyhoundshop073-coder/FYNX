@@ -11,7 +11,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 object FynxGroupRemoteClient {
-    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList())
+    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null)
     data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN",val supportsReadReceipts:Boolean=false)
     data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?)
     data class RemoteSharedPage(val items:List<RemoteSharedItem>,val hasMore:Boolean,val page:Int,val category:String,val historyScope:String)
@@ -215,7 +215,7 @@ object FynxGroupRemoteClient {
                         val o=a.getJSONObject(i)
                         val rawId=o.optString("id").trim()
                         val safeId=rawId.ifBlank { "group-remote-$i-" + o.optLong("timestamp") }
-                        RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList())
+                        RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") && it > 0L })
                     }.getOrNull()?.let(::add)
                 }
             }.distinctBy { it.id }
@@ -589,6 +589,7 @@ object FynxGroupRemoteClient {
             pinned = m.pinned,
             deleted = m.deleted,
             readBy = m.readBy,
+            expiresAt = m.expiresAt,
             messagePayload = payload
         )
     }
