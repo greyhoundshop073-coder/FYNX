@@ -7395,7 +7395,7 @@ if not FAILURES:
                 reset=restore_home_after_restart("authenticated-home-chat-group-reset") or xml
                 groups_xml=tap_control(reset,["Chat"],"chat-for-group",["Search chats"])
                 if groups_xml:
-                    groups_tab=tap_control(groups_xml,["Groups"],"chat-groups-tab",["New group"])
+                    groups_tab=tap_control(groups_xml,["Groups"],"chat-groups-tab",["Create group"])
                     if groups_tab:
                         clear_runtime_log()
                         group_after=tap_first_group_if_present(groups_tab,"group-chat-entry")
