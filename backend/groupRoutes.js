@@ -54,7 +54,7 @@ export function registerGroupRoutes({ app }) {
   };
   const canManageMembers = role => role === 'ADMIN' || role === 'MODERATOR';
   const normalizeRole = role => ['MEMBER','MODERATOR'].includes(String(role||'').toUpperCase()) ? String(role).toUpperCase() : 'MEMBER';
-  const messageJson = row => ({id:String(row.id),text:row.deleted_at?'This message was deleted':(row.text||''),senderUsername:row.sender_username||'',timestamp:new Date(row.created_at).getTime(),attachmentMediaId:row.deleted_at?null:(row.attachment_media_id==null?null:String(row.attachment_media_id)),attachmentType:row.deleted_at?null:(row.attachment_type||null),attachmentUrl:row.deleted_at?null:(row.attachment_media_id==null?null:`/api/media/${row.attachment_media_id}`),replyToId:row.reply_to_id||null,reaction:row.reaction||null,edited:Boolean(row.edited_at),deleted:Boolean(row.deleted_at),pinned:Boolean(row.pinned),readBy:Array.isArray(row.read_by)?row.read_by:[]});
+  const messageJson = row => ({id:String(row.id),text:row.deleted_at?'This message was deleted':(row.text||''),senderUsername:row.sender_username||'',timestamp:new Date(row.created_at).getTime(),attachmentMediaId:row.deleted_at?null:(row.attachment_media_id==null?null:String(row.attachment_media_id)),attachmentType:row.deleted_at?null:(row.attachment_type||null),attachmentUrl:row.deleted_at?null:(row.attachment_media_id==null?null:`/api/media/${row.attachment_media_id}`),replyToId:row.reply_to_id||null,reaction:row.reaction||null,edited:Boolean(row.edited_at),deleted:Boolean(row.deleted_at),pinned:Boolean(row.pinned),readBy:Array.isArray(row.read_by)?row.read_by:[],expiresAt:row.expires_at?new Date(row.expires_at).getTime():null});
 
   // Return only groups for which the authenticated account is a current member.
   // This is the source of truth for reinstall and multi-device group discovery.
@@ -197,7 +197,7 @@ export function registerGroupRoutes({ app }) {
     const beforeId=hasCursor?String(rawBeforeId||''):'';
     if(hasCursor&&(!Number.isSafeInteger(beforeTimestamp)||beforeTimestamp<1||!validId(beforeId)))return res.status(400).json({error:'invalid message history cursor'});
     const rows=(await pool.query(
-      `SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,u.username AS sender_username,COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by
+      `SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,m.expires_at,u.username AS sender_username,COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by
        FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id
        WHERE m.group_id=$1
          AND ($2::text IS NULL OR to_tsvector('simple',COALESCE(m.text,'')) @@ plainto_tsquery('simple',$2))
