@@ -15,6 +15,7 @@ GROUP_CHAT_PANEL = (ROOT / "app/src/main/java/com/fynx/app/ui/GroupChatPanel.kt"
 EMULATOR_WRAPPER = (ROOT / "scripts/run_android_runtime_emulator_certification.sh").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
 CONTACTS_PANEL = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxContactsPanel.kt").read_text(encoding="utf-8")
+OFFLINE_QUEUE_TEST = (ROOT / "app/src/test/java/com/fynx/app/ui/FynxOfflineQueuePolicyTest.kt").read_text(encoding="utf-8")
 
 chat_command = (
     "FYNX_CHAT_GROUPS_VISUALS_ONLY=1 FYNX_LOCAL_VISUALS_ONLY=1 "
@@ -86,6 +87,11 @@ checks = {
         and "FynxContactMatchState.UNAVAILABLE" in CONTACTS_PANEL
         and 'FynxContactMatchState.UNAVAILABLE -> "Could not check"' in CONTACTS_PANEL
         and 'Text("Match unavailable"' in CONTACTS_PANEL
+    ),
+    "offline queue policy test imports every typed transport exception it exercises": (
+        "import java.io.InterruptedIOException" in OFFLINE_QUEUE_TEST
+        and "import java.net.NoRouteToHostException" in OFFLINE_QUEUE_TEST
+        and "import java.net.SocketException" in OFFLINE_QUEUE_TEST
     ),
     "contacts disclosure copy explains the data flow before allowing access": (
         "normalised phone number to FYNX servers over HTTPS" in CONTACTS_PANEL
