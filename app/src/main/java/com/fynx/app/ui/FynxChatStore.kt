@@ -103,7 +103,7 @@ object FynxChatStore {
         // A transient/failed remote history response must never erase an already
         // established local conversation. The screen can reconcile authoritative
         // data later, but persistence must keep the last known good history.
-        if (syncInitialized && previous.isNotEmpty() && messages.isEmpty()) return true
+        if (syncInitialized && previous.isNotEmpty() && messages.isEmpty() && !chatKey.startsWith("group_")) return true
 
         val aliases = loadOutboxReplacements(prefs, context, chatKey)
         val reconciliation = reconcilePendingOutboxMessages(messages, previous, aliases)
