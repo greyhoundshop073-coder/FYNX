@@ -18,6 +18,8 @@ export function registerGroupRoutes({ app }) {
       CREATE TABLE IF NOT EXISTS fynx_group_members (group_id TEXT NOT NULL REFERENCES fynx_groups(id) ON DELETE CASCADE, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL DEFAULT 'MEMBER', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(group_id,user_id));
       CREATE TABLE IF NOT EXISTS fynx_group_messages (id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES fynx_groups(id) ON DELETE CASCADE, sender_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL DEFAULT '', attachment_media_id BIGINT, attachment_type TEXT, reply_to_id TEXT, reaction TEXT, edited_at TIMESTAMPTZ, deleted_at TIMESTAMPTZ, pinned BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
        CREATE TABLE IF NOT EXISTS fynx_group_message_reads (message_id TEXT NOT NULL REFERENCES fynx_group_messages(id) ON DELETE CASCADE, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(message_id,user_id));
+      CREATE TABLE IF NOT EXISTS fynx_group_member_blocks (group_id TEXT NOT NULL REFERENCES fynx_groups(id) ON DELETE CASCADE, blocker_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, blocked_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(group_id,blocker_user_id,blocked_user_id), CHECK(blocker_user_id<>blocked_user_id));
+      CREATE INDEX IF NOT EXISTS fynx_group_member_blocks_blocked_idx ON fynx_group_member_blocks(group_id,blocked_user_id,blocker_user_id);
        CREATE INDEX IF NOT EXISTS fynx_group_message_reads_user_idx ON fynx_group_message_reads(user_id,message_id);
       ALTER TABLE fynx_group_messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT;
       ALTER TABLE fynx_group_messages ADD COLUMN IF NOT EXISTS reaction TEXT;
@@ -121,6 +123,11 @@ export function registerGroupRoutes({ app }) {
 
   app.patch('/api/groups/:groupId/photo',auth,async(req,res)=>{try{await ensureSchema();const groupId=String(req.params?.groupId||'');if(!validId(groupId))return res.status(400).json({error:'invalid group id'});const access=await member(groupId,req.user.sub);if(!access||!canManageMembers(access.role))return res.status(403).json({error:'group management permission required'});const value=req.body?.mediaId;const mediaId=value==null||String(value).trim()===''?null:Number(value);if(mediaId!==null){if(!Number.isInteger(mediaId)||mediaId<1)return res.status(400).json({error:'invalid group photo'});const owned=await pool.query(`SELECT id FROM message_media WHERE id=$1 AND owner_id=$2 LIMIT 1`,[mediaId,req.user.sub]);if(!owned.rows[0])return res.status(403).json({error:'group photo is not owned by this account'});}const row=(await pool.query(`UPDATE fynx_groups SET group_photo_media_id=$1,updated_at=NOW() WHERE id=$2 RETURNING group_photo_media_id`,[mediaId,groupId])).rows[0];return res.json({groupPhotoMediaId:row?.group_photo_media_id==null?null:String(row.group_photo_media_id)});}catch(error){console.error('group photo update',error);return res.status(500).json({error:'group photo update failed'});}});
 
+  // Group member blocks are viewer-specific: they hide the selected sender only for the blocking member.
+  app.get('/api/groups/:groupId/blocks',auth,async(req,res)=>{try{await ensureSchema();const groupId=String(req.params?.groupId||'');if(!validId(groupId))return res.status(400).json({error:'invalid group id'});if(!await member(groupId,req.user.sub))return res.status(403).json({error:'group membership required'});const rows=(await pool.query(`SELECT b.blocked_user_id,u.username,b.created_at FROM fynx_group_member_blocks b JOIN users u ON u.id=b.blocked_user_id WHERE b.group_id=$1 AND b.blocker_user_id=$2 ORDER BY lower(u.username)`,[groupId,req.user.sub])).rows;res.set('Cache-Control','no-store');return res.json({blockedMembers:rows.map(row=>({userId:String(row.blocked_user_id),username:row.username,createdAt:new Date(row.created_at).getTime()}))});}catch(error){console.error('group block list',error);return res.status(500).json({error:'group block list failed'});}});
+  app.put('/api/groups/:groupId/blocks/:userId',auth,async(req,res)=>{try{await ensureSchema();const groupId=String(req.params?.groupId||''),targetId=String(req.params?.userId||'');if(!validId(groupId)||!/^\\d{1,20}$/.test(targetId))return res.status(400).json({error:'invalid group or member id'});if(String(req.user.sub)===targetId)return res.status(400).json({error:'cannot block yourself'});if(!await member(groupId,req.user.sub))return res.status(403).json({error:'group membership required'});if(!await member(groupId,targetId))return res.status(404).json({error:'group member not found'});await pool.query(`INSERT INTO fynx_group_member_blocks(group_id,blocker_user_id,blocked_user_id) VALUES($1,$2,$3) ON CONFLICT(group_id,blocker_user_id,blocked_user_id) DO NOTHING`,[groupId,req.user.sub,targetId]);return res.json({blocked:true,userId:targetId});}catch(error){console.error('group member block',error);return res.status(500).json({error:'group member block failed'});}});
+  app.delete('/api/groups/:groupId/blocks/:userId',auth,async(req,res)=>{try{await ensureSchema();const groupId=String(req.params?.groupId||''),targetId=String(req.params?.userId||'');if(!validId(groupId)||!/^\\d{1,20}$/.test(targetId))return res.status(400).json({error:'invalid group or member id'});if(!await member(groupId,req.user.sub))return res.status(403).json({error:'group membership required'});await pool.query(`DELETE FROM fynx_group_member_blocks WHERE group_id=$1 AND blocker_user_id=$2 AND blocked_user_id=$3`,[groupId,req.user.sub,targetId]);return res.json({blocked:false,userId:targetId});}catch(error){console.error('group member unblock',error);return res.status(500).json({error:'group member unblock failed'});}});
+
   app.get('/api/groups/:groupId/shared',auth,async(req,res)=>{try{
     await ensureSchema();
     const groupId=String(req.params?.groupId||'');
@@ -140,8 +147,9 @@ export function registerGroupRoutes({ app }) {
         FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id
         CROSS JOIN LATERAL regexp_matches(m.text,'(https?://[^[:space:]<>"]+)','gi') AS matched(url_match)
         WHERE m.group_id=$1 AND m.deleted_at IS NULL AND ($2::timestamptz IS NULL OR m.created_at >= $2)
+          AND NOT EXISTS (SELECT 1 FROM fynx_group_member_blocks block WHERE block.group_id=m.group_id AND block.blocker_user_id=$5 AND block.blocked_user_id=m.sender_id)
         ORDER BY m.created_at DESC,m.id DESC LIMIT $3 OFFSET $4
-      `,[groupId,cutoff,limit+1,offset])).rows;
+      `,[groupId,cutoff,limit+1,offset,req.user.sub])).rows;
     }else{
       const types=category==='media'?['image','video','video_note']:['audio','document'];
       rows=(await pool.query(`
@@ -149,8 +157,9 @@ export function registerGroupRoutes({ app }) {
         FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id
         WHERE m.group_id=$1 AND m.deleted_at IS NULL AND m.attachment_media_id IS NOT NULL
           AND m.attachment_type=ANY($2::text[]) AND ($3::timestamptz IS NULL OR m.created_at >= $3)
+          AND NOT EXISTS (SELECT 1 FROM fynx_group_member_blocks block WHERE block.group_id=m.group_id AND block.blocker_user_id=$6 AND block.blocked_user_id=m.sender_id)
         ORDER BY m.created_at DESC,m.id DESC LIMIT $4 OFFSET $5
-      `,[groupId,types,cutoff,limit+1,offset])).rows;
+      `,[groupId,types,cutoff,limit+1,offset,req.user.sub])).rows;
     }
     const hasMore=rows.length>limit;
     const items=rows.slice(0,limit).map(row=>({
@@ -190,12 +199,13 @@ export function registerGroupRoutes({ app }) {
        WHERE m.group_id=$1
          AND ($2::text IS NULL OR to_tsvector('simple',COALESCE(m.text,'')) @@ plainto_tsquery('simple',$2))
           AND ($6::timestamptz IS NULL OR m.created_at >= $6)
+         AND NOT EXISTS (SELECT 1 FROM fynx_group_member_blocks block WHERE block.group_id=m.group_id AND block.blocker_user_id=$7 AND block.blocked_user_id=m.sender_id)
          AND (
            $3::bigint IS NULL OR m.created_at < to_timestamp($3::double precision / 1000.0)
            OR (date_trunc('milliseconds',m.created_at)=to_timestamp($3::double precision / 1000.0) AND m.id < $4)
          )
        ORDER BY m.created_at DESC,m.id DESC LIMIT $5`,
-      [groupId,searchQuery,beforeTimestamp,beforeId,limit+1,historyCutoff]
+      [groupId,searchQuery,beforeTimestamp,beforeId,limit+1,historyCutoff,req.user.sub]
     )).rows;
     const hasMore=rows.length>limit;
     const pageRows=rows.slice(0,limit);
@@ -216,7 +226,7 @@ export function registerGroupRoutes({ app }) {
     if(!messageIds.length)return res.json({messages:[]});
     const inserted=await pool.query(`INSERT INTO fynx_group_message_reads(message_id,user_id)
       SELECT message.id,$3 FROM fynx_group_messages message
-      WHERE message.group_id=$1 AND message.id=ANY($2::text[]) AND message.sender_id<>$3 AND ($4::timestamptz IS NULL OR message.created_at >= $4)
+      WHERE message.group_id=$1 AND message.id=ANY($2::text[]) AND message.sender_id<>$3 AND ($4::timestamptz IS NULL OR message.created_at >= $4) AND NOT EXISTS (SELECT 1 FROM fynx_group_member_blocks block WHERE block.group_id=message.group_id AND block.blocker_user_id=$3 AND block.blocked_user_id=message.sender_id)
       ON CONFLICT(message_id,user_id) DO NOTHING RETURNING message_id`,[groupId,messageIds,req.user.sub,historyCutoff]);
     const changedIds=inserted.rows.map(row=>String(row.message_id));
     if(!changedIds.length)return res.json({messages:[]});
@@ -238,7 +248,7 @@ export function registerGroupRoutes({ app }) {
       await broadcastGroupMessage(groupId, message);
       res.status(201).json({message});}catch(error){console.error('group message send',error);return res.status(500).json({error:'group message send failed'});}});
 
-  const getMessage = async (groupId,messageId,userId) => (await pool.query(`SELECT m.*,gm.role FROM fynx_group_messages m JOIN fynx_group_members gm ON gm.group_id=m.group_id AND gm.user_id=$3 JOIN fynx_groups g ON g.id=m.group_id WHERE m.id=$1 AND m.group_id=$2 AND (g.show_history_to_new_members IS DISTINCT FROM FALSE OR m.created_at >= gm.created_at) LIMIT 1`,[messageId,groupId,userId])).rows[0] || null;
+  const getMessage = async (groupId,messageId,userId) => (await pool.query(`SELECT m.*,gm.role FROM fynx_group_messages m JOIN fynx_group_members gm ON gm.group_id=m.group_id AND gm.user_id=$3 JOIN fynx_groups g ON g.id=m.group_id WHERE m.id=$1 AND m.group_id=$2 AND (g.show_history_to_new_members IS DISTINCT FROM FALSE OR m.created_at >= gm.created_at) AND NOT EXISTS (SELECT 1 FROM fynx_group_member_blocks block WHERE block.group_id=m.group_id AND block.blocker_user_id=$3 AND block.blocked_user_id=m.sender_id) LIMIT 1`,[messageId,groupId,userId])).rows[0] || null;
   app.patch('/api/groups/:groupId/messages/:messageId',auth,async(req,res)=>{try{await ensureSchema();const groupId=String(req.params.groupId||''),messageId=String(req.params.messageId||'');const row=await getMessage(groupId,messageId,req.user.sub);if(!row)return res.status(404).json({error:'message not found'});if(row.deleted_at)return res.status(409).json({error:'message already deleted'});const role=String(row.role);const action=String(req.body?.action||'');if(action==='edit'){if(String(row.sender_id)!==String(req.user.sub))return res.status(403).json({error:'only the sender can edit this message'});const text=String(req.body?.text||'').trim().slice(0,4000);if(!text)return res.status(400).json({error:'message text is required'});await pool.query(`UPDATE fynx_group_messages SET text=$1,edited_at=NOW() WHERE id=$2 AND group_id=$3`,[text,messageId,groupId]);}
     else if(action==='reaction'){const reaction=req.body?.reaction==null?null:String(req.body.reaction).slice(0,16);await pool.query(`UPDATE fynx_group_messages SET reaction=$1 WHERE id=$2 AND group_id=$3`,[reaction,messageId,groupId]);}
     else if(action==='pin'){if(role!=='ADMIN'&&role!=='MODERATOR')return res.status(403).json({error:'moderator permission required'});await pool.query(`UPDATE fynx_group_messages SET pinned=$1 WHERE id=$2 AND group_id=$3`,[Boolean(req.body?.pinned),messageId,groupId]);}
