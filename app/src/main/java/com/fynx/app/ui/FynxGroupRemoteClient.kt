@@ -25,6 +25,7 @@ object FynxGroupRemoteClient {
     }
     data class RemotePermissions(val sendMessages:Boolean=true,val sendMedia:Boolean=true,val addMembers:Boolean=true,val inviteLinks:Boolean=true,val approveNewMembers:Boolean=false,val disappearingSeconds:Int=0,val showHistoryToNewMembers:Boolean=true,val supportsHistoryVisibility:Boolean=false,val supportsJoinRequestApproval:Boolean=false,val supportsInvitePreview:Boolean=false)
     data class RemoteMember(val username:String,val role:String,val joinedAt:Long)
+    data class RemoteBlockedMember(val userId:String,val username:String,val createdAt:Long)
     data class RemoteInvite(val groupId:String,val token:String,val name:String,val description:String,val memberCount:Int,val approveNewMembers:Boolean,val alreadyMember:Boolean,val pending:Boolean,val supportsJoinRequestApproval:Boolean=false)
     data class RemoteJoinRequest(val username:String,val requestedAt:Long)
     data class RemotePollOption(val id:String,val text:String,val voteCount:Int,val selectedByMe:Boolean=false)
@@ -164,6 +165,21 @@ object FynxGroupRemoteClient {
     suspend fun loadJoinRequests(context:Context,groupId:String):Result<List<RemoteJoinRequest>> = runCatching { val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/join-requests").getOrThrow()).optJSONArray("requests")?:JSONArray();buildList{for(i in 0 until a.length()){val o=a.getJSONObject(i);add(RemoteJoinRequest(o.optString("username"),o.optLong("requestedAt")))}} }
     suspend fun approveJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/approve",JSONObject().toString()).getOrThrow();Unit}
     suspend fun rejectJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/reject",JSONObject().toString()).getOrThrow();Unit}
+
+    suspend fun loadBlockedMembers(context:Context,groupId:String):Result<List<RemoteBlockedMember>> = runCatching {
+        val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/blocks").getOrThrow()).optJSONArray("blockedMembers")?:JSONArray()
+        buildList { for(i in 0 until a.length()) { val o=a.getJSONObject(i); add(RemoteBlockedMember(o.optString("userId"),o.optString("username"),o.optLong("createdAt"))) } }
+    }
+    suspend fun blockMember(context:Context,groupId:String,userId:String):Result<Unit> = runCatching {
+        require(userId.matches(Regex("[0-9]{1,20}"))) { "Invalid group member." }
+        FynxBackendClient.postJson(context,"/api/groups/$groupId/blocks/$userId","{}").getOrThrow()
+        Unit
+    }
+    suspend fun unblockMember(context:Context,groupId:String,userId:String):Result<Unit> = runCatching {
+        require(userId.matches(Regex("[0-9]{1,20}"))) { "Invalid group member." }
+        FynxBackendClient.delete(context,"/api/groups/$groupId/blocks/$userId").getOrThrow()
+        Unit
+    }
 
     suspend fun loadSharedItems(context:Context,groupId:String,category:String,page:Int=0,limit:Int=30):Result<RemoteSharedPage> = runCatching {
         require(category in setOf("media","files","links")) { "Invalid shared content category." }
