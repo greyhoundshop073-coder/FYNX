@@ -433,6 +433,21 @@ try {
   assert.ok(restoredHistory.body.messages.some(message => message.senderUsername === adminUsername),
     "unblocking must restore the sender's messages in history");
 
+  // Server-side disappearing-message expiry: existing messages are unchanged,
+  // while newly sent messages receive the group-configured expiry and disappear from history.
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=60 WHERE id=$1", [groupId]);
+  const expiringId = randomUUID();
+  const expiringSend = await call("POST", messagePath, params, adminId, { id: expiringId, text: "server expiry contract marker" });
+  assert.equal(expiringSend.statusCode, 201);
+  const expiryRow = (await client.query("SELECT expires_at FROM fynx_group_messages WHERE id=$1", [expiringId])).rows[0];
+  assert.ok(expiryRow?.expires_at, "new group messages must receive a server expiry when configured");
+  assert.ok(new Date(expiryRow.expires_at).getTime() > Date.now() && new Date(expiryRow.expires_at).getTime() <= Date.now()+61000,
+    "the stored expiry must match the configured interval");
+  await client.query("UPDATE fynx_group_messages SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1", [expiringId]);
+  const expiredHistory = await call("GET", messagePath, params, memberId, {}, { q: "server expiry contract marker" });
+  assert.equal(expiredHistory.statusCode, 200);
+  assert.equal(expiredHistory.body.messages.length, 0, "expired group messages must not be returned in history");
+
   console.log("GROUP MESSAGE + CONTENT POSTGRESQL ROUTE INTEGRATION: GREEN (two-account send/reply, idempotent retry, read receipts, search pagination, message permissions, new-member history privacy, poll creation/voting, event validation and RSVP)");
 } finally {
   await client.query("DELETE FROM fynx_groups WHERE id=$1", [groupId]).catch(() => {});
