@@ -32,5 +32,6 @@ data class ChatMessage(
     val messageType: String = "text",
     val messagePayload: Map<String, String> = emptyMap(),
     val deleted: Boolean = false,
-    val readBy: List<String> = emptyList()
+    val readBy: List<String> = emptyList(),
+    val expiresAt: Long? = null
 )
