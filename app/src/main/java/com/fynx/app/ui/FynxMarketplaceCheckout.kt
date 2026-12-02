@@ -97,6 +97,21 @@ internal data class FynxMarketplaceCheckoutAddress(
     val country: String
 )
 
+/** Validate the destination fields required to resolve a Nigerian seller-arranged delivery route. */
+internal fun marketplaceDeliveryAddressValidationMessage(
+    name: String,
+    phone: String,
+    address: String,
+    city: String,
+    state: String
+): String? = when {
+    name.isBlank() || phone.isBlank() || address.isBlank() ->
+        "Name, phone and delivery address are required."
+    city.isBlank() || state.isBlank() ->
+        "Enter a delivery city and select a Nigerian state to calculate delivery."
+    else -> null
+}
+
 
 private const val MARKETPLACE_CHECKOUT_ATTEMPTS_PREFS = "fynx_marketplace_checkout_attempts"
 private const val MARKETPLACE_CHECKOUT_ORDER_ID_PREFIX = "order_id_"
@@ -553,9 +568,12 @@ internal fun FynxMarketplaceCheckoutDialog(
             message = quantityError
             return
         }
-        if (fulfillment == "DELIVERY" && (name.isBlank() || phone.isBlank() || address.isBlank())) {
-            message = "Name, phone and delivery address are required."
-            return
+        if (fulfillment == "DELIVERY") {
+            val addressError = marketplaceDeliveryAddressValidationMessage(name, phone, address, city, state)
+            if (addressError != null) {
+                message = addressError
+                return
+            }
         }
         busy = true
         message = null

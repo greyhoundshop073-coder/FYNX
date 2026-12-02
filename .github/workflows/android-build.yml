@@ -320,7 +320,7 @@ jobs:
             id
             exit 1
           fi
-      - name: Run focused Marketplace delivery checkout instrumentation
+      - name: Run Marketplace checkout Compose instrumentation
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/marketplace-checkout-instrumentation-fields-20261130' }}
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2.38.0
@@ -337,7 +337,7 @@ jobs:
           heap-size: 512M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           pre-emulator-launch-script: bash scripts/configure_android_emulator_storage.sh
-          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.fynx.app.ui.FynxMarketplaceScreensComposeTest#actualMarketplaceCheckoutDeliveryPreviewRequiresAddressAndCalculatesDeliveryFee --no-daemon --build-cache
+          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.fynx.app.ui.FynxMarketplaceScreensComposeTest --no-daemon --build-cache && mkdir -p fynx-runtime-screenshots/marketplace-test-fixtures && (adb pull /sdcard/Android/data/com.fynx.app/files/marketplace-test-fixtures fynx-runtime-screenshots/marketplace-test-fixtures || echo "Optional Marketplace screenshot pull found no files.")
       - name: Upload focused Marketplace checkout instrumentation reports
         if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/marketplace-checkout-instrumentation-fields-20261130' }}
         uses: actions/upload-artifact@v4
@@ -448,7 +448,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Upload isolated Marketplace test-data screenshots
-        if: ${{ always() && github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'fix/marketplace-cards-quickcart-rebased-20261115' || github.event.pull_request.base.ref == 'integration/fynx-single-apk-consolidation-20261117')  || github.event.pull_request.head.ref == 'integration/fynx-single-apk-consolidation-20261117' }}
+        if: ${{ always() && github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'fix/marketplace-cards-quickcart-rebased-20261115' || github.event.pull_request.head.ref == 'fix/marketplace-checkout-instrumentation-fields-20261130' || github.event.pull_request.base.ref == 'integration/fynx-single-apk-consolidation-20261117')  || github.event.pull_request.head.ref == 'integration/fynx-single-apk-consolidation-20261117' }}
         uses: actions/upload-artifact@v4
         with:
           name: FYNX-marketplace-isolated-test-screenshots-${{ github.sha }}

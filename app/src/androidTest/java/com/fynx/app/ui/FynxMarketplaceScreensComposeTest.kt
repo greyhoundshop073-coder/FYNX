@@ -200,17 +200,18 @@ class FynxMarketplaceScreensComposeTest {
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithTag("fynx-nigerian-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("fynx-nigerian-state-option-Rivers").performClick()
-        // Inspect the actual picker node after selection. The tagged field is the
-        // stable control; its semantics configuration must expose the selected state.
-        val selectedStatePicker = compose.onNodeWithTag("fynx-nigerian-state-picker-value")
-        selectedStatePicker.performScrollTo().assertIsDisplayed()
-        val selectedStateSemantics = selectedStatePicker.fetchSemanticsNode().config.toString()
-        android.util.Log.i("FYNX_CHECKOUT_STATE_PICKER_AFTER_RIVERS", selectedStateSemantics)
-        assertTrue(
-            "Expected the state picker semantics to contain Rivers, but found: $selectedStateSemantics",
-            selectedStateSemantics.contains("State: Rivers")
-        )
+        // Rivers is near the bottom of the 37-state menu. Its semantics node can
+        // exist before it is inside the menu's clipped viewport, so scroll the real
+        // menu item into view before tapping it.
+        val riversOption = compose.onNodeWithTag("fynx-nigerian-state-option-Rivers")
+        riversOption.performScrollTo().assertIsDisplayed().performClick()
+        // Wait for the callback to update the controlled field before requesting a quote.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("State: Rivers")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("State: Rivers")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
         // Test-only quote creation runs in a coroutine; wait for the quote UI before
         // asserting its amounts so emulator scheduling cannot race the assertion.
@@ -228,6 +229,42 @@ class FynxMarketplaceScreensComposeTest {
         }
         compose.onNodeWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
             .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun actualMarketplaceCheckoutDeliveryRequiresCityAndStateBeforeQuote() {
+        compose.setContent {
+            MaterialTheme {
+                FynxMarketplacePanel(
+                    currentUsername = FynxMarketplaceIsolatedTestFixtures.buyer.username,
+                    testOnlyListings = listOf(marketplaceListings.first())
+                )
+            }
+        }
+        scrollMarketplaceToRecommendedProducts()
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
+        compose.onNodeWithText("Buy now").performScrollTo().performClick()
+        compose.onNodeWithText("Delivery").performClick()
+        compose.onNodeWithTag("fynx-marketplace-checkout-full-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply {
+            pressBack()
+            waitForIdle()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Review exact total").performClick()
+        compose.onNodeWithText(
+            "Enter a delivery city and select a Nigerian state to calculate delivery."
+        ).assertIsDisplayed()
+        assertTrue(
+            "An incomplete Nigerian destination must not produce a checkout quote",
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isEmpty()
+        )
     }
 
     @Test
