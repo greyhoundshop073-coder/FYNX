@@ -307,8 +307,20 @@ async function broadcastMessage(message) {
 async function broadcastGroupMessage(groupId, message) {
   if (!pool) return;
   const members = await pool.query(
-    "SELECT user_id FROM fynx_group_members WHERE group_id = $1",
-    [String(groupId)]
+    `SELECT gm.user_id
+       FROM fynx_group_members gm
+       WHERE gm.group_id = $1
+         AND (
+           gm.user_id = $2
+           OR NOT EXISTS (
+             SELECT 1
+             FROM fynx_group_member_blocks block
+             WHERE block.group_id = gm.group_id
+               AND block.blocker_user_id = gm.user_id
+               AND block.blocked_user_id = $2
+           )
+         )`,
+    [String(groupId), String(message?.senderId ?? message?.sender_id ?? "")]
   );
   const payload = { type: "group_message", groupId: String(groupId), message };
   for (const row of members.rows) broadcastToUser(row.user_id, payload);
