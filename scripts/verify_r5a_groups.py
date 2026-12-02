@@ -40,7 +40,7 @@ check('server exposes authenticated member removal', "app.delete('/api/groups/:g
 check('owner cannot be removed', "group owner cannot be removed" in membership)
 check('moderator cannot remove moderators/admins', "moderators can only remove members" in membership)
 check('membership controls are wired into production bootstrap', "registerGroupMembershipRoutes({ app });" in bootstrap)
-check('backend exposes an authenticated group realtime broadcast hub', 'app.locals.fynxBroadcastGroupMessage' in server and 'SELECT user_id FROM fynx_group_members' in server)
+check('backend exposes authenticated recipient-aware group realtime broadcasts', 'app.locals.fynxBroadcastGroupMessage' in server and 'FROM fynx_group_members gm' in server and 'fynx_group_member_blocks' in server and 'block.blocker_user_id = gm.user_id' in server and 'block.blocked_user_id = source.sender_id' in server)
 check('group message send/action routes publish realtime updates', 'broadcastGroupMessage(groupId, message)' in group)
 check('realtime client accepts group message events', '"group_message" in realtime and "GroupMessage" in realtime')
 check('group chat subscribes to authenticated realtime updates', 'FynxRealtimeClient(' in group_panel and 'Event.GroupMessage' in group_panel)
