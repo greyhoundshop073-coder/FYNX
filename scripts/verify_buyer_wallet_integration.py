@@ -15,6 +15,8 @@ wallet_backend = (ROOT / "backend/buyerWallet.js").read_text()
 actions = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxWalletActionPanels.kt").read_text()
 seller_center = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMarketplaceSellerCenterPanel.kt").read_text()
 transactions = (ROOT / "backend/marketplaceTransactions.js").read_text()
+quote = (ROOT / "backend/marketplaceCheckout.js").read_text()
+checkout_order = (ROOT / "backend/marketplaceCheckoutOrder.js").read_text()
 runtime = (ROOT / "scripts/verify_authenticated_runtime_navigation.py").read_text()
 runtime_ast = ast.parse(runtime)
 status_runtime = (ROOT / "scripts/verify_status_creator_runtime.py").read_text()
@@ -116,9 +118,9 @@ checks = [
   and "validateWithdrawalAmount(amount)" in client),
 
  ("wallet statements download an owner-scoped formula-safe CSV", "rememberLauncherForActivityResult" in panel and "CreateDocument(\"text/csv\")" in panel and "/api/wallet/statement.csv" in client and "buildBuyerWalletStatementCsv" in wallet_backend),
- ("seller earnings explicitly disclose default five-percent Marketplace commission", '"FYNX Marketplace commission · default 5%"' in seller_center and 'record.marketplaceFee' in seller_center),
+ ("seller earnings disclose the buyer-paid default five-percent Marketplace fee and keep seller-side fees separate", '"FYNX Marketplace fee · default 5% paid by buyer"' in seller_center and '"Seller-side FYNX fee"' in seller_center and 'record.marketplaceFee' in seller_center),
  ("Marketplace commission is not charged on wallet top-ups or withdrawals", 'wallet top-ups and bank withdrawals are not charged this fee' in seller_center),
- ("default Marketplace fee policy is seller-paid at five percent", "process.env.FYNX_MARKETPLACE_FEE_MODE || 'SELLER'" in transactions and "process.env.FYNX_MARKETPLACE_FEE_BPS || '500'" in transactions and 'const mode = configuredMode;' in transactions),
+ ("default Marketplace fee policy is buyer-paid at five percent", "process.env.FYNX_MARKETPLACE_FEE_MODE || 'BUYER'" in transactions and "process.env.FYNX_MARKETPLACE_FEE_MODE || 'BUYER'" in quote and "process.env.FYNX_MARKETPLACE_FEE_MODE || 'BUYER'" in checkout_order and "process.env.FYNX_MARKETPLACE_FEE_BPS || '500'" in transactions and 'const mode = configuredMode;' in transactions),
  ("FYNX revenue report uses the admin-only revenue endpoint", '"/api/admin/revenue"' in admin_client and "if(!(await requireAdmin(req,res)))return" in admin_routes),
  ("owner/admin control center shows separate Marketplace commission totals", '"FYNX Business Revenue"' in admin_panel and '"Marketplace commission ledger"' in admin_panel and 'it.source == "MARKETPLACE_FEE"' in admin_panel),
  ("company commission is explicitly separate from personal wallet balances", "tracked separately from customer wallet balances and seller payouts" in admin_panel)
