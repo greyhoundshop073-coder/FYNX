@@ -406,6 +406,33 @@ try {
   assert.equal(outsiderContent.statusCode, 403, "non-members must not read private group content");
 
   await runContentReportIntegration();
+
+  // Viewer-specific group blocking: the blocker hides only the selected sender,
+  // while other members retain the complete conversation.
+  const blockPath = `/api/groups/${groupId}/blocks/:userId`;
+  const blocked = await call("PUT", blockPath, { ...params, userId: String(adminId) }, memberId);
+  assert.equal(blocked.statusCode, 200, "a member must be able to block another current group member");
+  assert.equal(blocked.body?.blocked, true);
+  const blockList = await call("GET", "/api/groups/:groupId/blocks", params, memberId);
+  assert.equal(blockList.statusCode, 200);
+  assert.ok(blockList.body.blockedMembers.some(item => item.userId === String(adminId)));
+  const blockedHistory = await call("GET", messagePath, params, memberId, {}, { q: "pagination marker" });
+  assert.equal(blockedHistory.statusCode, 200);
+  assert.ok(blockedHistory.body.messages.every(message => message.senderUsername !== adminUsername),
+    "a blocker must not receive the blocked sender's messages in server history");
+  const unaffectedHistory = await call("GET", messagePath, params, adminId, {}, { q: "pagination marker" });
+  assert.ok(unaffectedHistory.body.messages.some(message => message.senderUsername === adminUsername),
+    "blocking must not change another member's view");
+  const selfBlock = await call("PUT", blockPath, { ...params, userId: String(memberId) }, memberId);
+  assert.equal(selfBlock.statusCode, 400, "a member cannot block their own account");
+  const outsiderBlock = await call("PUT", blockPath, { ...params, userId: String(outsiderId) }, memberId);
+  assert.equal(outsiderBlock.statusCode, 404, "a non-member cannot be blocked through a group");
+  const unblocked = await call("DELETE", blockPath, { ...params, userId: String(adminId) }, memberId);
+  assert.equal(unblocked.statusCode, 200);
+  const restoredHistory = await call("GET", messagePath, params, memberId, {}, { q: "pagination marker" });
+  assert.ok(restoredHistory.body.messages.some(message => message.senderUsername === adminUsername),
+    "unblocking must restore the sender's messages in history");
+
   console.log("GROUP MESSAGE + CONTENT POSTGRESQL ROUTE INTEGRATION: GREEN (two-account send/reply, idempotent retry, read receipts, search pagination, message permissions, new-member history privacy, poll creation/voting, event validation and RSVP)");
 } finally {
   await client.query("DELETE FROM fynx_groups WHERE id=$1", [groupId]).catch(() => {});
