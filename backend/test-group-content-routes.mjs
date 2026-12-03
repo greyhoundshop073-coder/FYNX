@@ -245,6 +245,32 @@ try {
   });
   assert.equal(conflictingVoiceRetry.statusCode, 409, "a retry cannot silently change voice-note duration");
 
+  const voiceMedia = await client.query(
+    "INSERT INTO message_media(owner_id,mime_type,data,byte_size) VALUES($1,'audio/mp4',decode('00','hex'),1) RETURNING id",
+    [adminId]
+  );
+  const voiceMessageId = randomUUID();
+  const voiceDurationMs = 15432;
+  const voiceSend = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs
+  });
+  assert.equal(voiceSend.statusCode, 201, "an admin must be able to send a group voice note");
+  assert.equal(voiceSend.body?.message?.voiceDurationMs, voiceDurationMs, "send response must preserve voice-note duration");
+  const voiceHistory = await call("GET", messagePath, params, memberId);
+  assert.equal(voiceHistory.body.messages.find(message => message.id === voiceMessageId)?.voiceDurationMs, voiceDurationMs,
+    "recipients must receive voice-note duration through group history");
+  const voiceRetry = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs
+  });
+  assert.equal(voiceRetry.statusCode, 201, "same-payload voice-note retry must be idempotent");
+  const conflictingVoiceRetry = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs: voiceDurationMs + 1
+  });
+  assert.equal(conflictingVoiceRetry.statusCode, 409, "voice-note duration is part of the idempotency payload");
+
   const rootMessageId = randomUUID();
   const rootText = "The order has arrived at the warehouse.";
   const rootSend = await call("POST", messagePath, params, adminId, { id: rootMessageId, text: rootText });
