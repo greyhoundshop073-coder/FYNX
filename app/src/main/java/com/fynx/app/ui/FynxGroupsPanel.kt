@@ -944,7 +944,12 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         while (voiceRecording) {
             val now = System.currentTimeMillis()
             val pausedNow = if (voiceRecordingPaused && voiceRecordingPausedAt > 0L) now - voiceRecordingPausedAt else 0L
-            voiceRecordingElapsed = (now - voiceRecordingStartedAt - voiceRecordingPausedTotalMs - pausedNow).coerceAtLeast(0L)
+            val elapsed = (now - voiceRecordingStartedAt - voiceRecordingPausedTotalMs - pausedNow).coerceAtLeast(0L)
+            voiceRecordingElapsed = elapsed
+            if (elapsed >= 120_000L) {
+                finishGroupVoiceRecording()
+                break
+            }
             kotlinx.coroutines.delay(250L)
         }
     }
