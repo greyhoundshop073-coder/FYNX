@@ -13,8 +13,8 @@ client_test_content = (root / client_test_path).read_text(encoding="utf-8")
 checks = [
     ("backend exposes total, buyer and seller fee fields",
      "marketplaceFee, marketplaceFeeBuyer, marketplaceFeeSeller" in server),
-    ("new checkout defaults to the buyer-paid five-percent FYNX fee",
-     "FYNX_MARKETPLACE_FEE_MODE || 'BUYER'" in server and "FYNX_MARKETPLACE_FEE_MODE || 'BUYER'" in checkout_order and "FYNX_MARKETPLACE_FEE_BPS || '500'" in server and "FYNX_MARKETPLACE_FEE_BPS || '500'" in checkout_order),
+    ("new checkout keeps the seller-paid five-percent FYNX fee",
+     "FYNX_MARKETPLACE_FEE_MODE || 'SELLER'" in server and "FYNX_MARKETPLACE_FEE_MODE || 'SELLER'" in checkout_order and "FYNX_MARKETPLACE_FEE_BPS || '500'" in server and "FYNX_MARKETPLACE_FEE_BPS || '500'" in checkout_order),
     ("Android quote parser requires the full marketplace fee field",
      'val marketplaceFee = amount("marketplaceFee")' in client and 'marketplaceFee = marketplaceFee' in client),
     ("Android quote parser requires the buyer-payable fee field",
