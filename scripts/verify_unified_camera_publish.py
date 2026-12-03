@@ -25,6 +25,10 @@ checks = [
     ("the camera editor retains Next as a separate Home Feed handoff", 'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("gallery selection preserves existing media and enforces four items", "uris.distinct().filterNot { it in capturedUris }" in home and "selected.take(availableSlots)" in home and "val nextUris = (capturedUris + accepted).take(4)" in home),
     ("camera editor tools and effect tiles expose merged accessible labels", "contentDescription = label" in camera and 'CameraEditorRailAction("Text"' in camera and "CameraEffectTile(" in camera),
+    ("Status handoff transfers ownership of imported media before the camera dialog is disposed",
+     "releaseUnneededInitialMediaCopies(setOf(finalUri))" in camera
+     and "initialMediaHandedOff = true" in camera
+     and camera.index("initialMediaHandedOff = true", camera.index("onShareToStatus(finalUri")) < camera.index("onShareToStatus(finalUri"))),
 ]
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:

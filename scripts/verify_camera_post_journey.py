@@ -538,6 +538,30 @@ checks.extend([
      and "camera-post-more-options-row" in runtime),
 ])
 
+
+checks.extend([
+    ("video Text tool and effect tiles expose accessible tappable labels",
+     'modifier = Modifier.width(58.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
+     and 'modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
+     and 'CameraEditorRailAction("Text"' in camera),
+    ("camera permissions are contextual and microphone permission is deferred until video recording",
+     "FynxCameraPermissionPolicy.entryPermissions()" in camera
+     and "FynxCameraPermissionPolicy.shouldRequestMicrophoneForVideo(hasAudio)" in camera
+     and "openingCameraRequestsOnlyCameraPermission" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")
+     and "microphoneIsRequestedOnlyWhenVideoRecordingNeedsIt" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")),
+])
+
+
+checks.extend([
+    ("this delivery runs the full emulator/UI certification and uploads its screenshots",
+     "feat/home-camera-status-consolidated-20261203" in workflow
+     and "Full build, test and lint" in workflow
+     and "Run Android instrumentation tests and capture the real FYNX UI" in workflow
+     and "Upload FYNX runtime screenshots and UI hierarchies" in workflow
+     and "Ensure FFmpeg for isolated Home Feed visual fixtures" in workflow
+     and "Install Python image-analysis dependency for runtime certification" in workflow),
+])
+
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:
     print(("PASS" if ok else "FAIL") + ": " + name)
@@ -559,15 +583,3 @@ if failed:
     raise SystemExit("Camera -> Post journey verification failed: " + ", ".join(failed))
 print(f"Camera -> Post journey verification GREEN ({len(checks)} checks)")
 
-
-checks.extend([
-    ("video Text tool and effect tiles expose accessible tappable labels",
-     'modifier = Modifier.width(58.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
-     and 'modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
-     and 'CameraEditorRailAction("Text"' in camera),
-    ("camera permissions are contextual and microphone permission is deferred until video recording",
-     "FynxCameraPermissionPolicy.entryPermissions()" in camera
-     and "FynxCameraPermissionPolicy.shouldRequestMicrophoneForVideo(hasAudio)" in camera
-     and "openingCameraRequestsOnlyCameraPermission" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")
-     and "microphoneIsRequestedOnlyWhenVideoRecordingNeedsIt" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")),
-])
