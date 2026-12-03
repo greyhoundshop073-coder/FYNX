@@ -752,7 +752,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             if (isCurrentGroupAccount(requestAccountKey)) sending = false
         }
     }
-    fun sendGroupAttachment(uri: android.net.Uri, type: String) {
+    fun sendGroupAttachment(uri: android.net.Uri, type: String, voiceDurationMs: Long = 0L) {
         val requestAccountKey = groupAccountKey
         val requestToken = FynxBackendClient.accessToken(context)
         if (!isCurrentGroupAccount(requestAccountKey)) return
@@ -769,6 +769,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             read = false,
             attachmentUri = uri.toString(),
             attachmentType = type,
+            voiceDurationMs = voiceDurationMs.coerceIn(0L, 120_000L),
             messagePayload = mapOf("pendingLocalUpload" to "true", "deliveryState" to "pending")
         )
         messages = messages + optimistic
@@ -932,7 +933,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             syncMessage = "Voice recording was too short or could not be saved. Try again."
             return
         }
-        sendGroupAttachment(Uri.fromFile(file), "audio")
+        sendGroupAttachment(Uri.fromFile(file), "audio", duration.coerceAtMost(120_000L))
     }
 
     val groupVoicePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

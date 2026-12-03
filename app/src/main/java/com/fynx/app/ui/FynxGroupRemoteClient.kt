@@ -11,7 +11,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 object FynxGroupRemoteClient {
-    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null)
+    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null,val voiceDurationMs:Long=0L)
     data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN",val supportsReadReceipts:Boolean=false)
     data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?,val expiresAt:Long?=null)
     data class RemoteSharedPage(val items:List<RemoteSharedItem>,val hasMore:Boolean,val page:Int,val category:String,val historyScope:String)
@@ -282,6 +282,7 @@ object FynxGroupRemoteClient {
                 if (mediaId != null) put("attachmentMediaId", mediaId)
                 if (mediaType != null) put("attachmentType", mediaType)
                 if (message.replyToId != null) put("replyToId", message.replyToId)
+                if (message.voiceDurationMs > 0L) put("voiceDurationMs", message.voiceDurationMs)
             }
             val result = runCatching {
                 val raw = FynxBackendClient.postJsonForSession(
@@ -566,7 +567,7 @@ object FynxGroupRemoteClient {
     private fun toRemoteMessage(o:JSONObject):RemoteMessage {
         val rawId=o.optString("id").trim()
         val safeId=rawId.ifBlank { "group-response-" + o.optLong("timestamp") + "-" + o.optString("senderUsername").hashCode() }
-        return RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") && it > 0L })
+        return RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") && it > 0L },o.optLong("voiceDurationMs").coerceIn(0L,120_000L))
     }
     fun toChatMessage(m: RemoteMessage, currentUsername: String, baseUrl: String): ChatMessage {
         val fromMe = m.senderUsername.equals(currentUsername.removePrefix("@"), true)
@@ -586,6 +587,7 @@ object FynxGroupRemoteClient {
             edited = m.edited,
             attachmentUri = m.attachmentUrl?.let { if (it.startsWith("http")) it else baseUrl.trimEnd('/') + it },
             attachmentType = m.attachmentType,
+            voiceDurationMs = m.voiceDurationMs,
             senderUsername = m.senderUsername,
             pinned = m.pinned,
             deleted = m.deleted,
