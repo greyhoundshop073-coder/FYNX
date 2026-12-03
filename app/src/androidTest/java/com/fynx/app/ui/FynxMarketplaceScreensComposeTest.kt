@@ -149,6 +149,9 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Checkout").assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Total: NGN 57,500.00").fetchSemanticsNodes().isNotEmpty()
+        }
         // Marketplace commission is seller-paid; the buyer checkout must not show or add it.
         assertTrue(
             "Buyer checkout must not display a FYNX marketplace commission",
