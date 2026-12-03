@@ -219,8 +219,11 @@ class FynxMarketplaceScreensComposeTest {
             compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Seller-paid Marketplace commission must not appear as a buyer checkout fee",
+            compose.onAllNodesWithText("FYNX fee: NGN 2,875.00").fetchSemanticsNodes().isEmpty()
+        )
+        compose.onNodeWithText("Total: NGN 59,000.00").performScrollTo().assertIsDisplayed()
         saveScreenshot("marketplace-checkout-delivery-quote.png")
         compose.onNodeWithText("Confirm test preview").performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
