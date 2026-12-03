@@ -3813,7 +3813,6 @@ private fun FynxMarketplaceMultiCheckoutDialog(context: android.content.Context,
                 Text("Unit price: "+quoted.currency+" "+String.format(Locale.US,"%,.2f",quoted.unitPrice))
                 Text("Line subtotal: "+quoted.currency+" "+String.format(Locale.US,"%,.2f",quoted.subtotal))
                 Text("Delivery: "+quoted.currency+" "+String.format(Locale.US,"%,.2f",quoted.deliveryFee))
-                Text("FYNX fee: "+quoted.currency+" "+String.format(Locale.US,"%,.2f",quoted.marketplaceFeeBuyer))
                 if (quoted.fulfillmentMethod == "DELIVERY") {
                     quoted.shippingAddress?.let { a ->
                         Text("Deliver to: "+a.optString("name")+" • "+a.optString("phone"))
@@ -3879,7 +3878,7 @@ private fun MarketplaceMultiProductPaymentDialog(
             ) {
                 Text("Multi-product checkout", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "One protected payment covers the products in this cart, including the reviewed delivery and FYNX fee amounts.",
+                    "One protected payment covers the products in this cart, including the reviewed delivery charges.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
