@@ -5,7 +5,7 @@
 **Current workstream:** Chat & Groups consolidated delivery  
 **Current branch:** `feat/chat-groups-professional-layout-20261203`  
 **Current PR:** [#638](https://github.com/greyhoundshop073-coder/FYNX/pull/638) → `integration/fynx-single-apk-20261013`  
-**Current exact head:** `646793255a90c9c33e42b42727a3c12c78d41951` (documentation-only follow-up; latest implementation commit `fff68bea88e02e1764ce6b5e379bdce6f21a4ee7`).  
+**Current branch head:** re-fetch PR #638 before editing; this handoff is updated in the consolidated acceptance batch based on pre-batch head `80ea9593288da646ac63eec787b494ce90df46f1`.  
 **PR state:** open, draft, mergeable, not merged. No release/deploy performed.  
 **Exact-head CI:** all five required runs passed: Push Android Build `47152214292`; PR Android Build `47152228618`; Backend CI `47152228616`; Chat Final Closure `47152228553`; Chat Group Parity + Layout Safety `47152228567`.
 
@@ -15,26 +15,30 @@ The owner expects professional, consolidated engineering: gather the full scope 
 
 ## Current evidence and honest limits
 
-- At head `946a2fe...`, the Android runtime artifact verified local Chat list/private conversation/Groups navigation, local private-message persistence, local group creation, creator ADMIN status, and local group-message persistence after reopening.
-- That runtime was deliberately offline and used disposable local fixtures. It does **not** prove production authentication, two-account live delivery, server read receipts, live FCM, or full Group Info/Settings/member-management/shared-content journeys.
-- At head `fff68be...`, the realtime group-message parser now preserves server `expiresAt`; regression tests cover both expiring and non-expiring realtime messages. All exact-head CI listed above passed.
-- The prior work did not finish a full end-to-end acceptance matrix for every Chat/Groups capability. Do not call the overall feature complete based solely on these checks.
+- Current pre-batch head: `80ea9593288da646ac63eec787b494ce90df46f1`.
+- Exact-head pull-request CI on that head: Backend CI run `47165893379`, Android Build run `47165893406`, Chat Group Parity + Layout Safety run `47165893384`, and Chat Final Closure run `47165893308` — all completed successfully.
+- Android Build executed fast build/test/lint and the emulator instrumentation suite: **104 tests, 0 failed, 1 skipped**. The skipped test was `debugAndroidRuntimeCanReachLiveNeonFunction`. The workflow's separate full-build step was skipped.
+- The same Android job captured Chat/Groups UI screenshots and UI hierarchies using a disposable local fixture. The log explicitly says backend probing was disabled and the capture does not certify server behavior.
+- Backend CI exercised private-message pagination/isolation, group search/cursor pagination, group content/membership authorization and route registration. Production backend reachability was skipped.
+- Source review confirmed group expiry, viewer-specific group blocks, history/search/reply/read-receipt filters, shared-content authorization, permissions, invites, member actions, offline retry and account-scoped local persistence are present. See the acceptance matrix for the evidence-to-scope mapping.
+- A real two-account production run for message delivery, read receipts, realtime, FCM and remote media remains **unverified**. Do not call the feature fully live-certified on the strength of local fixtures or green CI.
+- Group calls remain deliberately disabled until genuine multi-party transport exists.
 
-## One consolidated next assignment
+## Consolidated audit and implementation batch
 
-Before any more feature edits, inspect the complete current PR diff and all existing implementation/test/runtime evidence, then produce one acceptance matrix for:
-1. Chat directory, private conversations, drafts, unread/read state, send/edit/delete/reply/reaction/search, attachment/media, delivery state, offline outbox, retry, account switching and reconnect.
-2. Groups directory/create/join/invite/member lifecycle, Group Info, Group Settings, roles/permissions, moderation/blocking, polls/events/announcements and navigation.
-3. Group conversation send/history/pagination/search/replies/reactions/pinning/read receipts/realtime delivery and reconnect.
-4. Shared Media/Files/Links authorization, account/member isolation, blocking, deletion, expiry, download/cache cleanup and media rendering.
-5. Disappearing-message expiry consistently across history, search, replies, realtime, read receipts, shared content, media authorization, local cache, reopened screens and stale/offline state.
-6. Layout/accessibility/keyboard/insets/scroll/touch targets/loading/empty/error/offline/retry states on relevant screen sizes.
-7. Backend routes, DB schema/indexes/migrations, authorization, API contracts, tests, CI gates and runtime capture harness.
+The full PR #638 changed-file inventory and diff were inspected alongside the active Chat/Groups UI, clients, backend routes, workflow jobs and existing backend/runtime evidence. The current acceptance matrix is `docs/CHAT_GROUPS_ACCEPTANCE_MATRIX_20261203.md`.
 
-For every row, record implementation status, exact files/contracts, existing test/evidence, missing test, runtime requirement and live-only dependency. Identify overlapping file ownership before edits. Then implement all safe related gaps in a coherent reviewable batch; update tests and this handoff/register together. Do not ask the owner to repeat decisions already in the repository. If authenticated two-account testing is blocked by missing real credentials or services, finish local/backend contract coverage and state the exact blocker; never fabricate accounts/messages or claim live success.
+This batch closes a discovered UI/API mismatch in `FynxGroupMembersDialog`:
+- The previous member dialog loaded the account-wide block list, showed “Block unavailable” for new blocks, and used the global unblock endpoint for existing blocks.
+- It now loads the group-scoped block list and authoritative member user IDs, exposes “Block for me” / “Unblock for me” for other members, and calls only `FynxGroupRemoteClient.blockMember/unblockMember`.
+- Member/block reads and block mutations are checked against the initiating account key and access token so a late response cannot update a different signed-in account's dialog.
+- The Chat/Groups parity gate now asserts this group-scoped behavior and rejects the old global-block wiring.
+
+The matrix separates implementation/source coverage, backend contract tests, local emulator capture and live-service verification. Do not reopen already implemented capabilities unless the new CI/runtime evidence reveals a regression.
+
+**Remaining acceptance gate:** run the complete relevant CI on the final exact PR head and inspect every job. Confirm the member-block change compiles and passes the parity gate. Live two-account delivery/receipts/realtime/FCM/media remain blocked until a deliberately enabled authenticated backend test is run with valid test accounts and services. No fabricated production evidence.
 
 **Guardrails:** Do not touch Marketplace. Do not merge PR #638, release, deploy, or publish a canonical APK without explicit owner approval.
-
 ---
 
 # FYNX Chat & Groups Foundation — Cross-Chat Handoff

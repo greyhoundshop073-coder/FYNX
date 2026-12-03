@@ -1,5 +1,7 @@
 # FYNX Chat and Groups implementation audit — 2026-12-01
 
+> **Historical audit note (superseded):** This file records the 2026-12-01 baseline and its then-open gaps. Its statements about disappearing-message expiry and group blocking are not current. The authoritative 2026-12-03 status and evidence are in [`CHAT_GROUPS_ACCEPTANCE_MATRIX_20261203.md`](CHAT_GROUPS_ACCEPTANCE_MATRIX_20261203.md) and the current PR #638 handoff. Do not use this historical file as the current acceptance checklist.
+
 ## Audit baseline
 
 - Repository: `greyhoundshop073-coder/FYNX`
