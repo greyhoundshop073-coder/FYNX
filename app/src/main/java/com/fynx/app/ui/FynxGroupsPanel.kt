@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -450,7 +451,7 @@ private fun FynxPulseStat(label: String, value: String, modifier: Modifier = Mod
 }
 
 @Composable
-fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@preview", onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}) {
+fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@preview", onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, externalMessageListState: LazyListState? = null) {
     val context = LocalContext.current
     val groupAccountKey = FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "signed_out"
     fun isCurrentGroupAccount(expected: String): Boolean {
@@ -999,7 +1000,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             }
     }
     val senderAvatarUris = remember(groupId, groupAccountKey) { mutableStateMapOf<String, String?>() }
-    val messageListState = rememberLazyListState()
+    val messageListState = externalMessageListState ?: rememberLazyListState()
     var observedGroupMessageIds by remember(groupId, groupAccountKey) { mutableStateOf<Set<String>>(emptySet()) }
     var observedGroupMessages by remember(groupId, groupAccountKey) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var initialGroupMessagePositionHandled by remember(groupId, groupAccountKey) { mutableStateOf(false) }

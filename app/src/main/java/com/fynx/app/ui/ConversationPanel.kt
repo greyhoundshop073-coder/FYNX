@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -69,7 +70,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, onVoiceCall: () -> Unit = {}, onVideoCall: () -> Unit = {}) {
+fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, onVoiceCall: () -> Unit = {}, onVideoCall: () -> Unit = {}, externalMessageListState: LazyListState? = null) {
     val context = LocalContext.current
     val screenWidthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
     val messageBubbleMaxWidth = (screenWidthDp.dp * 0.82f).coerceAtMost(360.dp)
@@ -1038,7 +1039,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         else -> remoteSearchMessages
     }
     val pinnedMessage = messages.lastOrNull { it.pinned }
-    val messageListState = rememberLazyListState()
+    val messageListState = externalMessageListState ?: rememberLazyListState()
     var unreadIncomingCount by remember(chat.username) { mutableIntStateOf(0) }
     var observedMessageIds by remember(chat.username) { mutableStateOf<Set<String>>(emptySet()) }
     var observedMessages by remember(chat.username) { mutableStateOf<List<ChatMessage>>(emptyList()) }
