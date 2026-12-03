@@ -63,7 +63,7 @@ require("private and group message lists use deliberate vertical rhythm and inse
 require("group bubbles use a responsive screen-width cap rather than a fixed narrow width", "val messageBubbleMaxWidth = (screenWidthDp.dp * 0.82f).coerceAtMost(360.dp)" in ACTIVE_GROUP and ".widthIn(max = messageBubbleMaxWidth)" in ACTIVE_GROUP)
 require("incoming group messages resolve participant avatars and display sender names with profile navigation", "message.senderName?.takeIf" in ACTIVE_GROUP and "ownerUsername = message.senderUsername" in ACTIVE_GROUP and "onOpenProfile" in ACTIVE_GROUP and "Open group member profile" in ACTIVE_GROUP and "Group member" in ACTIVE_GROUP)
 require("group info and searchable member directory open the selected member profile", "onOpenProfile(member.username)" in ACTIVE_GROUP and "onOpenProfile = onOpenProfile" in ACTIVE_GROUP)
-require("group conversation profile navigation returns through the app profile route", "onOpenProfile = { profileUser = it }" in (UI / "FynxApp.kt").read_text(encoding="utf-8") and "onOpenProfile = { profileUser = it }" in (UI / "FynxApp.kt").read_text(encoding="utf-8"))
+require("private and group profile navigation preserve the originating conversation as the Back destination", (UI / "FynxApp.kt").read_text(encoding="utf-8").count("onOpenProfile = { profileUser = it }") >= 2)
 require("default group wallpaper is pure black while alternative group wallpapers remain available", "else->Color(0xFF000000)" in (UI / "FynxGroupWallpaper.kt").read_text(encoding="utf-8") and all(name in (UI / "FynxGroupWallpaper.kt").read_text(encoding="utf-8") for name in ["Classic","Midnight","Aurora","Sunrise"]))
 
 # Shared private-chat and model contracts remain covered.
