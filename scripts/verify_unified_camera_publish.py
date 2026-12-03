@@ -22,7 +22,7 @@ checks = [
     ("Home receives the shared camera request and its initial mode", "cameraInitialMode = homeCameraInitialMode" in app and "initialMode = activeCameraInitialMode" in home and "activeCameraInitialMode = cameraInitialMode" in home),
     ("Status creator is dismissed before the shared camera dialog opens", "pendingStatusCameraMode = mode" in app and "withFrameNanos { }" in app and "homeCameraRequest += 1" in app),
     ("Home camera is disposed before the Status composer dialog opens", "LaunchedEffect(statusInitialMediaUri, statusInitialMediaType)" in app and "withFrameNanos { }" in app and "statusCreatorRequested = true" in app),
-    ("the post composer retains the existing Home Feed publishing route", "FynxMultiMediaPostClient.createPost" in home and 'else -> \"Post\"' in home),
+    ("the post composer preserves Home Feed, Status and Both publishing destinations", "FynxMultiMediaPostClient.createPost" in home and all(f'Text("{label}")' in home for label in ("Home Feed", "Status", "Both")) and 'publishDestination == "BOTH" -> "Publish to both"' in home),
     ("the camera editor retains Next as a separate Home Feed handoff", 'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("gallery selection preserves existing media and enforces four items", "uris.distinct().filterNot { it in capturedUris }" in home and "selected.take(availableSlots)" in home and "val nextUris = (capturedUris + accepted).take(4)" in home),
     ("camera editor tools and effect tiles expose merged accessible labels", "contentDescription = label" in camera and 'CameraEditorRailAction("Text"' in camera and "CameraEffectTile(" in camera),

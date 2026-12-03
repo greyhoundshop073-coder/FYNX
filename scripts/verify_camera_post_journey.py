@@ -197,8 +197,8 @@ checks = [
      "selectedComposerVisual" in home and "Add description..." in home
      and "# Hashtags" in home and "@ Mention" in home
      and "Who can view this post" in home
-     and 'Text("Publish to")' not in home
-     and "Add to your post" in home),
+     and all(f'Text("{label}")' in home for label in ["Home Feed", "Status", "Both"])
+     and 'publishDestination == "BOTH" -> "Publish to both"' in home),
     ("New post composer reserves navigation safe area at the root and keeps Drafts/Post above it",
      "Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 64.dp))" in home
      and ".background(MaterialTheme.colorScheme.surface)\n                            .imePadding()\n                            // Keep both button hit targets clear of Android gesture navigation.\n                            .padding(bottom = 32.dp)" in home
@@ -388,7 +388,7 @@ checks = [
      and 'Text("Next")' in camera
      and "showYourStoryAction = cameraEditingMediaUri == null" in home
      and "onShareToStatus = { uri, type ->" in home
-     and 'Text("Publish to")' not in home),
+     and all(f'Text("{label}")' in home for label in ["Home Feed", "Status", "Both"])),
 ]
 
 checks.extend([

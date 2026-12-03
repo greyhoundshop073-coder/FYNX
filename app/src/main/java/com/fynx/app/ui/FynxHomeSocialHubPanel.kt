@@ -1026,6 +1026,36 @@ fun FynxHomeSocialHubPanel(
                             }
                         }
 
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF)),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF007FFF).copy(alpha = 0.24f))
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Publish to", style = MaterialTheme.typography.titleMedium, color = Color(0xFF1C2434))
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = publishDestination == "FEED", onClick = { publishDestination = "FEED" }, enabled = !posting && !feedPublished && !statusPublished, label = { Text("Home Feed") })
+                                    FilterChip(selected = publishDestination == "STATUS", onClick = { publishDestination = "STATUS" }, enabled = !posting && !feedPublished && !statusPublished, label = { Text("Status") })
+                                    FilterChip(selected = publishDestination == "BOTH", onClick = { publishDestination = "BOTH" }, enabled = !posting && !feedPublished && !statusPublished, label = { Text("Both") })
+                                }
+                                Text(
+                                    when {
+                                        publishDestination != "FEED" && statusMediaCandidates.size > 1 -> "Status supports one photo or video at a time. Remove extra media to share to Status."
+                                        publishDestination != "FEED" && capturedTypes.any { it == "audio" } -> "Voice attachments are not available in this photo/video Status share."
+                                        publishDestination != "FEED" && text.length > FYNX_STATUS_MAX_TEXT_LENGTH -> "Status captions are limited to 700 characters. Shorten the caption to continue."
+                                        feedPublished && publishDestination == "BOTH" -> "Home Feed is published. Complete the Status share to finish this post."
+                                        statusPublished && publishDestination == "BOTH" -> "Status is published. Complete the Home Feed post to finish."
+                                        publishDestination == "BOTH" -> "The same edited media and caption will be shared to both destinations."
+                                        publishDestination == "STATUS" -> "Share this update to your 24-hour Status story."
+                                        else -> "Publish this update to your Home Feed."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (publishDestination != "FEED" && !statusTargetValid) MaterialTheme.colorScheme.error else Color(0xFF475569)
+                                )
+                            }
+                        }
+
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
 
                         Row(
