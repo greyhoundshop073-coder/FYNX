@@ -28,7 +28,7 @@
 | Check | Run | Result | Important qualification |
 |---|---:|---|---|
 | FYNX Backend CI | `47165893379` | Success | Production backend reachability step was skipped; automated backend/database contract tests ran. |
-| FYNX Android Build | `47165893406` | Success | Fast build/test/lint passed. Emulator instrumentation: **104 tests, 0 failed, 1 skipped**. Separate full-build step skipped. |
+| FYNX Android Build | `47165893406` | Success | Fast build/test/lint passed. Emulator instrumentation: **104 tests, 0 failed, 1 skipped**. Separate full-build step skipped on the pre-batch head; the final-batch workflow condition now explicitly enables it for this branch. |
 | Chat Group Parity + Layout Safety | `47165893384` | Success | Parity/layout and offline recovery contract checks passed. |
 | Chat Final Closure | `47165893308` | Success | Closure checks, Android unit tests, lint and debug APK step passed. |
 
