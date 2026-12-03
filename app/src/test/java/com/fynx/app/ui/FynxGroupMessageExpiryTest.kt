@@ -26,4 +26,25 @@ class FynxGroupMessageExpiryTest {
         val result = mergeGroupMessageRefresh(emptyList(), listOf(expired, active), emptySet())
         assertEquals(listOf("active-remote"), result.map { it.id })
     }
+    @Test
+    fun realtimeMessagesPreserveServerExpiryMetadata() {
+        val expiresAt = System.currentTimeMillis() + 60_000L
+        val realtime = FynxGroupRemoteClient.fromRealtimeMessage(
+            """{"id":"realtime-expiring","text":"expires soon","senderUsername":"peer","timestamp":1000,"expiresAt":$expiresAt}"""
+        )
+        assertEquals(expiresAt, realtime?.expiresAt)
+        val chatMessage = realtime?.let {
+            FynxGroupRemoteClient.toChatMessage(it, "owner", "https://example.test")
+        }
+        assertEquals(expiresAt, chatMessage?.expiresAt)
+    }
+
+    @Test
+    fun realtimeMessagesWithoutExpiryRemainPermanent() {
+        val realtime = FynxGroupRemoteClient.fromRealtimeMessage(
+            """{"id":"realtime-permanent","text":"keep this","senderUsername":"peer","timestamp":1000}"""
+        )
+        assertEquals(null, realtime?.expiresAt)
+    }
+
 }
