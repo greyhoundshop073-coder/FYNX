@@ -487,11 +487,12 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
     var error by remember(resolvedUrl) { mutableStateOf<String?>(null) }
     var positionMs by remember(resolvedUrl) { mutableLongStateOf(0L) }
     var durationMs by remember(resolvedUrl) { mutableLongStateOf(maxDurationMs?.coerceAtLeast(0L) ?: 0L) }
+    var isSeeking by remember(resolvedUrl) { mutableStateOf(false) }
 
     DisposableEffect(resolvedUrl) { onDispose { player?.release(); player = null } }
     LaunchedEffect(playing, player) {
         while (playing) {
-            positionMs = player?.currentPosition?.toLong() ?: positionMs
+            if (!isSeeking) positionMs = player?.currentPosition?.toLong() ?: positionMs
             delay(120L)
         }
     }
@@ -566,9 +567,13 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
             Slider(
                 value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
                 onValueChange = { fraction ->
+                    isSeeking = true
                     if (durationMs > 0L) positionMs = (fraction * durationMs).toLong().coerceIn(0L, durationMs)
                 },
-                onValueChangeFinished = { player?.seekTo(positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) },
+                onValueChangeFinished = {
+                    player?.seekTo(positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                    isSeeking = false
+                },
                 enabled = player != null && durationMs > 0L && !loading,
                 modifier = Modifier.fillMaxWidth().height(20.dp)
             )
