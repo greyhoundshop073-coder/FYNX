@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.SentimentSatisfied
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -1331,6 +1332,7 @@ fun FynxHomeSocialHubPanel(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text("Add to your post", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ComposerAction("Marketplace", Icons.Default.Storefront, onClick = { showMorePostOptions = false; onOpenMarketplace() }, enabled = !posting, compact = true)
                     ComposerAction("Status", Icons.Default.Image, onClick = { showMorePostOptions = false; showComposer = false; onCreateStatus() }, enabled = !posting, compact = true)
                     TextButton(
                         onClick = { showMorePostOptions = false; showMusicPicker = true; notice = null },
