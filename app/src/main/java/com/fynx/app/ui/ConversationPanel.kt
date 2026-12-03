@@ -1622,6 +1622,11 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                                     autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe
                                                 )
                                             }
+                                        } else if (message.attachmentType == "document") {
+                                            FynxRemoteDocument(
+                                                message.attachmentUri,
+                                                Modifier.padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp)
+                                            )
                                         } else {
                                             FynxRemoteMedia(mediaUrl = message.attachmentUri, type = if (message.messageType == "gif") "gif" else (message.attachmentType ?: "image"), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe)
                                         }

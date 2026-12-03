@@ -12,6 +12,9 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.content.Intent
+import androidx.core.content.FileProvider
+import android.webkit.MimeTypeMap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -466,6 +470,93 @@ fun FynxRemoteProfileAvatar(
 }
 
 private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }
+
+
+@Composable
+fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val resolvedUrl = remember(mediaUrl) { resolveFynxMediaUrl(context, mediaUrl) }
+    val scope = rememberCoroutineScope()
+    var opening by remember(resolvedUrl) { mutableStateOf(false) }
+    var error by remember(resolvedUrl) { mutableStateOf<String?>(null) }
+    var sizeLabel by remember(resolvedUrl) { mutableStateOf<String?>(null) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        onClick = {
+            if (opening) return@Surface
+            val accountKey = FynxAuthStore.accountStorageKey(context)?.trim().orEmpty()
+            if (accountKey.isBlank()) {
+                error = "Sign in to open this file."
+                return@Surface
+            }
+            opening = true
+            error = null
+            scope.launch {
+                try {
+                    val safeAccount = accountKey.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(80)
+                    val directory = File(context.cacheDir, "fynx-documents/$safeAccount")
+                    if (!directory.exists() && !directory.mkdirs()) error("File cache is unavailable.")
+                    val digest = MessageDigest.getInstance("SHA-256")
+                        .digest(resolvedUrl.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                    val target = File(directory, "fynx_document_${digest.take(32)}")
+                    val mimeFile = File(directory, "fynx_document_${digest.take(32)}.mime")
+                    var mime = mimeFile.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.contains("/") }
+                    if (!target.isFile || target.length() <= 0L) {
+                        val downloaded = downloadRemoteMedia(context, resolvedUrl, target).getOrThrow()
+                        check(FynxAuthStore.accountStorageKey(context)?.trim() == accountKey) {
+                            "Your account changed while the file was downloading."
+                        }
+                        mime = downloaded.contentType?.takeIf { it.contains("/") } ?: "application/octet-stream"
+                        mimeFile.writeText(mime)
+                    }
+                    val contentType = mime ?: "application/octet-stream"
+                    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType) ?: "bin"
+                    val openedFile = if (target.extension.isBlank()) {
+                        val withExtension = File(directory, "fynx_document_${digest.take(32)}.$extension")
+                        if (!withExtension.exists()) target.copyTo(withExtension, overwrite = true)
+                        withExtension
+                    } else target
+                    sizeLabel = android.text.format.Formatter.formatShortFileSize(context, openedFile.length())
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", openedFile)
+                    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentType)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(intent, "Open file"))
+                } catch (failure: Throwable) {
+                    error = when (failure) {
+                        is android.content.ActivityNotFoundException -> "No installed app can open this file type."
+                        else -> failure.message?.takeIf { it.isNotBlank() } ?: "File could not be opened. Tap to retry."
+                    }
+                } finally {
+                    opening = false
+                }
+            }
+        }
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon( Icons.Default.AttachFile, contentDescription = "File attachment", modifier = Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("File attachment", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    error ?: sizeLabel?.let { "Tap to open · $it" } ?: "Tap to download and open",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                )
+            }
+            if (opening) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text("Open", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
 
 internal fun formatFynxAudioTime(milliseconds: Long): String {
     val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L)
