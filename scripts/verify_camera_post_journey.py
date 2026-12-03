@@ -169,9 +169,10 @@ checks = [
     ("Immersive Status media composer hides the app bottom navigation so caption and Send controls remain reachable",
      'visible = !statusComposerImmersive && ((selected != "Home" && selected != "Marketplace") || statusCreatorRequested || !homeChromeHidden)' in app_source
      and "onComposerVisibilityChange = { statusComposerImmersive = it }" in app_source),
-    ("One shared CameraX editor proceeds through its single Next action to New post",
-     "showYourStoryAction = false" in home
-     and "onShareToStatus =" not in home
+    ("One shared CameraX editor exposes separate Status — Your Story and Next publishing routes",
+     "showYourStoryAction = cameraEditingMediaUri == null" in home
+     and "onShareToStatus = { uri, type ->" in home
+     and "onOpenStatusWithMedia(uri, type)" in home
      and 'Text("Next")' in camera
      and 'onClick = { finishCameraMedia(toStatus = false) }' in camera
      and "onCaptured(finalUri, mediaType)" in camera),
@@ -182,20 +183,25 @@ checks = [
      and "FynxCameraCapturePanel(" not in status_hub
       and "cameraInitialMode = homeCameraInitialMode" in app_source
       and "initialMode = activeCameraInitialMode" in home
-     and 'onOpenUnifiedCamera = { mode -> homeCameraInitialMode = mode; selected = "Home"; homeCameraRequest += 1 }' in app_source),
-    ("Shared composer exposes all destinations and uses the existing Status publisher",
-     all(f'Text("{label}")' in home for label in ["Home Feed", "Status", "Both"])
-     and "FynxSharedStatusPublisher.publish(" in home
-     and "FynxStatusClient.create" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxSharedStatusPublisher.kt").read_text(encoding="utf-8")
-     and "statusMediaCandidates.size <= 1" in home),
+     and "pendingStatusCameraMode = mode" in app_source
+     and "withFrameNanos { }" in app_source
+     and "initialMediaUri = statusInitialMediaUri" in app_source
+     and "initialMediaType = statusInitialMediaType" in app_source),
+    ("Camera Status handoff uses the existing authenticated Status publisher without auto-publishing",
+     "showYourStoryAction = cameraEditingMediaUri == null" in home
+     and "onOpenStatusWithMedia(uri, type)" in home
+     and "initialMediaUri = statusInitialMediaUri" in app_source
+     and "initialMediaType = statusInitialMediaType" in app_source
+     and "FynxStatusClient.create" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusClient.kt").read_text(encoding="utf-8")
+     and "Accept media handed off from the Home camera" in status_hub),
     ("Camera editor exposes Next and preserves the existing captured-media callback",
      'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("Next details composer shows media preview, description, tag helpers, privacy and publish destinations",
      "selectedComposerVisual" in home and "Add description..." in home
      and "# Hashtags" in home and "@ Mention" in home
      and "Who can view this post" in home
-     and all(f'Text("{label}")' in home for label in ["Home Feed", "Status", "Both"])
-     and 'publishDestination == "BOTH" -> "Publish to both"' in home),
+     and 'Text("Publish to")' not in home
+     and "Add to your post" in home),
     ("New post composer reserves navigation safe area at the root and keeps Drafts/Post above it",
      "Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 64.dp))" in home
      and ".background(MaterialTheme.colorScheme.surface)\n                            .imePadding()\n                            // Keep both button hit targets clear of Android gesture navigation.\n                            .padding(bottom = 32.dp)" in home
@@ -343,7 +349,11 @@ checks = [
     ("Camera preview supports retake or cancel-edit before handoff", 'Text(if (initialMediaUri != null) "Cancel edit" else "Retake")' in camera and "fun retake()" in camera),
     ("Camera preview sends the captured asset to the composer", 'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("Captured media uses the authoritative media type resolver", "FynxMultiMediaPostClient.mediaKind(context, it)" in home),
-    ("Gallery media is deduplicated and capped at four", "uris.distinct().take(4)" in home and ".take(4)" in home),
+    ("Gallery selection preserves existing media, deduplicates new picks and enforces the four-item cap",
+     "uris.distinct().filterNot { it in capturedUris }" in home
+     and "selected.take(availableSlots)" in home
+     and "val nextUris = (capturedUris + accepted).take(4)" in home
+     and "capturedTypes = nextUris.map" in home),
     ("Combined camera and gallery media remains capped at four", "(capturedUris + uri).distinct().take(4)" in home),
     ("Composer camera returns to the same draft when cancelled", "cameraOpenedFromComposer = true" in home and "showComposer = true" in home),
     ("Publish button is locked while a post is being submitted", "enabled = !posting" in home and "posting = true" in home),
@@ -376,10 +386,12 @@ checks = [
      and "FynxStatusStore.save" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxSharedStatusPublisher.kt").read_text(encoding="utf-8")
      and "onCamera = { onOpenUnifiedCamera(CameraMode.PHOTO) }" in status_hub
      and "FynxCameraCapturePanel(" not in status_hub),
-    ("Recorded video keeps the same Next and Home Feed/Status/Both destination choice as photo media",
+    ("Recorded video editor exposes separate Status and Next actions; Next opens post details",
      'onClick = { finishCameraMedia(toStatus = false) }' in camera
      and 'Text("Next")' in camera
-     and all(f'Text("{label}")' in home for label in ["Home Feed", "Status", "Both"])),
+     and "showYourStoryAction = cameraEditingMediaUri == null" in home
+     and "onShareToStatus = { uri, type ->" in home
+     and 'Text("Publish to")' not in home),
 ]
 
 checks.extend([
