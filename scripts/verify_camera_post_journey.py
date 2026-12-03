@@ -10,6 +10,7 @@ client = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMultiMediaPostClient.kt"
 refresh = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxHomeLifecycle.kt").read_text(encoding="utf-8")
 backend = (ROOT / "backend/socialMultiMediaBootstrap.js").read_text(encoding="utf-8")
 runtime = (ROOT / "scripts/verify_authenticated_runtime_navigation.py").read_text(encoding="utf-8")
+runtime_runner = (ROOT / "scripts/run_android_runtime_certification.sh").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
 storage = (ROOT / "scripts/configure_android_emulator_storage.sh").read_text(encoding="utf-8")
 status_hub = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusHubPanel.kt").read_text(encoding="utf-8")
@@ -551,6 +552,16 @@ checks.extend([
      and "microphoneIsRequestedOnlyWhenVideoRecordingNeedsIt" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")),
 ])
 
+
+checks.extend([
+    ("Home/Camera runtime certification still runs after an unrelated instrumentation failure",
+     "FYNX_CAMERA_VISUALS_ONLY:" in workflow
+     and "github.event.pull_request.head.ref == 'feat/home-camera-status-consolidated-20261203'" in workflow
+     and "if CAMERA_VISUALS_ONLY:" in runtime
+     and runtime.index("if CAMERA_VISUALS_ONLY:") < runtime.index('if os.environ.get("FYNX_MARKETPLACE_VISUALS_ONLY") == "1":')
+     and 'FYNX_LOCAL_VISUALS_ONLY=1 FYNX_MARKETPLACE_VISUALS_ONLY=1 python3 scripts/verify_authenticated_runtime_navigation.py' in runtime_runner
+     and 'capture_camera_post_journey(xml, "camera-runtime")' in runtime),
+])
 
 checks.extend([
     ("this delivery runs the full emulator/UI certification and uploads its screenshots",
