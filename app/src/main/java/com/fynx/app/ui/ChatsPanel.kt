@@ -242,8 +242,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
     }.sortedWith(compareByDescending<ChatPreview> { FynxPreferencesStore.isChatPinned(context, it.username) })
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Chats", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
             TextButton(onClick = onCreateGroup, modifier = Modifier.semantics { contentDescription = "Create group" }) {
                 Icon(Icons.Default.Add, contentDescription = null)
@@ -260,8 +260,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                 Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, contentDescription = null)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(selected = section == "All", onClick = { section = "All"; showArchived = false }, label = { Text("All") })
             FilterChip(selected = section == "Chats", onClick = { section = "Chats"; showArchived = false }, label = { Text("Chats") })
             FilterChip(selected = section == "Groups", onClick = { section = "Groups"; showArchived = false }, label = { Text("Groups") })
@@ -530,8 +530,10 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             }
         } else {
             if (groups.isEmpty()) {
-                Text("No groups yet", style = MaterialTheme.typography.titleMedium)
-                Text("Create a group to start a shared conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().padding(start = 2.dp, top = 18.dp, end = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("No groups yet", style = MaterialTheme.typography.titleLarge)
+                    Text("Create a group to start a shared conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(rowSpacing), contentPadding = PaddingValues(bottom = 12.dp + LocalFynxBottomBarSpace.current)) {
                     items(groups, key = { it.id }) { group ->

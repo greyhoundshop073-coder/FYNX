@@ -188,7 +188,7 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF000000)).padding(horizontal = 16.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF000000)).padding(horizontal = 20.dp, vertical = 18.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
@@ -207,7 +207,7 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
                 Text("Create group")
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -232,7 +232,7 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
         createError?.let {
             Text(it, modifier = Modifier.padding(top = 7.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
         if (visible.isEmpty()) {
             Surface(
                 Modifier.fillMaxWidth(),
@@ -243,7 +243,7 @@ fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) 
                 Text("No groups found. Try another search or create a group.", Modifier.padding(16.dp), color = Color(0xFFB8C4D0))
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(visible, key = { it.id }) { group ->
                     Card(
                         onClick = { onOpenGroup(group.id) },
@@ -1228,14 +1228,14 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     FynxGroupWallpaperBackground(groupId = groupId, modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Surface(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             color = glassPalette.backgroundMid.copy(alpha = 0.78f),
             shape = RoundedCornerShape(28.dp),
             border = BorderStroke(1.dp, glassPalette.bubbleRim.copy(alpha = 0.42f)),
             tonalElevation = 0.dp
         ) {
             Row(
-                Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 3.dp),
+                Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
@@ -1418,7 +1418,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         }
         if (!canSendMessages) Text("Only admins can send messages in this group.", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(state = messageListState, modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+        LazyColumn(state = messageListState, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             if (normalizedGroupSearchQuery.isNotBlank() && remoteGroupSearchHasMore && remoteGroupSearchResults != null) {
                 item(key = "group-search-load-older") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

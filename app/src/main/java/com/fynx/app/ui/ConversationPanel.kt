@@ -1138,12 +1138,12 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(56.dp).clip(RoundedCornerShape(28.dp))
+                    .height(60.dp).clip(RoundedCornerShape(28.dp))
                     .background(glassPalette.backgroundMid.copy(alpha = 0.78f))
                     .border(1.dp, glassPalette.bubbleRim.copy(alpha = 0.42f), RoundedCornerShape(28.dp))
                     .padding(horizontal = 0.dp),
@@ -1347,7 +1347,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             ) { Text(if (sending) "Sending voice message…" else "Retry voice message") }
         }
 
-        LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             if (hasOlderMessages && searchQuery.isBlank()) {
                 item(key = "load_older_private_messages") {
                     TextButton(
