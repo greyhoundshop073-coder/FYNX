@@ -1,3 +1,42 @@
+# Current Chat & Groups Delivery Snapshot — 2026-12-03
+
+> Read this section first. The historical foundation notes below explain earlier ownership and decisions; they are not the current branch/PR status. Always re-fetch GitHub state before editing.
+
+**Current workstream:** Chat & Groups consolidated delivery  
+**Current branch:** `feat/chat-groups-professional-layout-20261203`  
+**Current PR:** [#638](https://github.com/greyhoundshop073-coder/FYNX/pull/638) → `integration/fynx-single-apk-20261013`  
+**Current exact head:** `fff68bea88e02e1764ce6b5e379bdce6f21a4ee7`  
+**PR state:** open, draft, mergeable, not merged. No release/deploy performed.  
+**Exact-head CI:** all five required runs passed: Push Android Build `47152214292`; PR Android Build `47152228618`; Backend CI `47152228616`; Chat Final Closure `47152228553`; Chat Group Parity + Layout Safety `47152228567`.
+
+## Owner's working expectation — mandatory
+
+The owner expects professional, consolidated engineering: gather the full scope and relevant information first, identify related gaps together, implement them in one coherent batch, verify the whole batch, and then move forward. Do not repeatedly rediscover or re-list already-known areas, do not drip-feed obvious related fixes as separate commits, and do not reopen verified work without a demonstrated regression or new requirement. When a genuinely new failure is discovered by CI/runtime after the audit, fix its root cause and rerun the affected checks.
+
+## Current evidence and honest limits
+
+- At head `946a2fe...`, the Android runtime artifact verified local Chat list/private conversation/Groups navigation, local private-message persistence, local group creation, creator ADMIN status, and local group-message persistence after reopening.
+- That runtime was deliberately offline and used disposable local fixtures. It does **not** prove production authentication, two-account live delivery, server read receipts, live FCM, or full Group Info/Settings/member-management/shared-content journeys.
+- At head `fff68be...`, the realtime group-message parser now preserves server `expiresAt`; regression tests cover both expiring and non-expiring realtime messages. All exact-head CI listed above passed.
+- The prior work did not finish a full end-to-end acceptance matrix for every Chat/Groups capability. Do not call the overall feature complete based solely on these checks.
+
+## One consolidated next assignment
+
+Before any more feature edits, inspect the complete current PR diff and all existing implementation/test/runtime evidence, then produce one acceptance matrix for:
+1. Chat directory, private conversations, drafts, unread/read state, send/edit/delete/reply/reaction/search, attachment/media, delivery state, offline outbox, retry, account switching and reconnect.
+2. Groups directory/create/join/invite/member lifecycle, Group Info, Group Settings, roles/permissions, moderation/blocking, polls/events/announcements and navigation.
+3. Group conversation send/history/pagination/search/replies/reactions/pinning/read receipts/realtime delivery and reconnect.
+4. Shared Media/Files/Links authorization, account/member isolation, blocking, deletion, expiry, download/cache cleanup and media rendering.
+5. Disappearing-message expiry consistently across history, search, replies, realtime, read receipts, shared content, media authorization, local cache, reopened screens and stale/offline state.
+6. Layout/accessibility/keyboard/insets/scroll/touch targets/loading/empty/error/offline/retry states on relevant screen sizes.
+7. Backend routes, DB schema/indexes/migrations, authorization, API contracts, tests, CI gates and runtime capture harness.
+
+For every row, record implementation status, exact files/contracts, existing test/evidence, missing test, runtime requirement and live-only dependency. Identify overlapping file ownership before edits. Then implement all safe related gaps in a coherent reviewable batch; update tests and this handoff/register together. Do not ask the owner to repeat decisions already in the repository. If authenticated two-account testing is blocked by missing real credentials or services, finish local/backend contract coverage and state the exact blocker; never fabricate accounts/messages or claim live success.
+
+**Guardrails:** Do not touch Marketplace. Do not merge PR #638, release, deploy, or publish a canonical APK without explicit owner approval.
+
+---
+
 # FYNX Chat & Groups Foundation — Cross-Chat Handoff
 
 **Owner:** Chat 1 — Foundation / reconciliation  
