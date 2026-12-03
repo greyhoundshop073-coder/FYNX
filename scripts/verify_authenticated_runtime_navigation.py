@@ -5852,7 +5852,13 @@ if CHAT_GROUPS_VISUALS_ONLY:
             )
             if chat_attach_xml:
                 (ROOT/"chat-attachment-menu.xml").write_text(chat_attach_xml+"\n", encoding="utf-8")
-                report.append("- PASS: private-chat plus menu exposes Camera, Gallery, Files, Location, Contact, Poll and Video note.")
+                required_chat_attachment_items = ["Camera", "Gallery", "Files", "Location", "Contact", "Poll", "Video note"]
+                chat_attach_xml = wait_for_controls(chat_attach_xml, required_chat_attachment_items, "chat-attachment-menu-items", timeout=5)
+                missing_chat_items = [label for label in required_chat_attachment_items if not find_control(chat_attach_xml, [label])]
+                if missing_chat_items:
+                    FAILURES.append("Private-chat plus menu is missing items: " + ", ".join(missing_chat_items))
+                else:
+                    report.append("- PASS: private-chat plus menu exposes Camera, Gallery, Files, Location, Contact, Poll and Video note.")
                 run("adb", "shell", "input", "keyevent", "4")
                 time.sleep(0.5)
                 chat_after_attachment = dump_ui("chat-after-attachment-dismiss.xml")
@@ -5922,7 +5928,13 @@ if CHAT_GROUPS_VISUALS_ONLY:
                         )
                         if group_attach_xml:
                             (ROOT/"group-attachment-menu.xml").write_text(group_attach_xml+"\n", encoding="utf-8")
-                            report.append("- PASS: group plus menu exposes Camera, Video note, Gallery, Files, Location, Contact and Create poll.")
+                            required_group_attachment_items = ["Camera", "Video note", "Gallery", "Files", "Location", "Contact", "Create poll"]
+                            group_attach_xml = wait_for_controls(group_attach_xml, required_group_attachment_items, "group-attachment-menu-items", timeout=5)
+                            missing_group_items = [label for label in required_group_attachment_items if not find_control(group_attach_xml, [label])]
+                            if missing_group_items:
+                                FAILURES.append("Group plus menu is missing items: " + ", ".join(missing_group_items))
+                            else:
+                                report.append("- PASS: group plus menu exposes Camera, Video note, Gallery, Files, Location, Contact and Create poll.")
                             run("adb", "shell", "input", "keyevent", "4")
                             time.sleep(0.5)
                             group_after_attachment = dump_ui("group-after-attachment-dismiss.xml")
