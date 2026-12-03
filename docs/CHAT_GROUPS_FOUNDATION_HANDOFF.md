@@ -5,7 +5,7 @@
 **Current workstream:** Chat & Groups consolidated delivery  
 **Current branch:** `feat/chat-groups-professional-layout-20261203`  
 **Current PR:** [#638](https://github.com/greyhoundshop073-coder/FYNX/pull/638) → `integration/fynx-single-apk-20261013`  
-**Current exact head:** `fff68bea88e02e1764ce6b5e379bdce6f21a4ee7`  
+**Current exact head:** `646793255a90c9c33e42b42727a3c12c78d41951` (documentation-only follow-up; latest implementation commit `fff68bea88e02e1764ce6b5e379bdce6f21a4ee7`).  
 **PR state:** open, draft, mergeable, not merged. No release/deploy performed.  
 **Exact-head CI:** all five required runs passed: Push Android Build `47152214292`; PR Android Build `47152228618`; Backend CI `47152228616`; Chat Final Closure `47152228553`; Chat Group Parity + Layout Safety `47152228567`.
 
