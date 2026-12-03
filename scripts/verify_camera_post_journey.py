@@ -189,7 +189,7 @@ checks = [
      and "onOpenStatusWithMedia(uri, type)" in home
      and "initialMediaUri = statusInitialMediaUri" in app_source
      and "initialMediaType = statusInitialMediaType" in app_source
-     and "FynxStatusClient.create" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusClient.kt").read_text(encoding="utf-8")
+     and "FynxStatusClient.create" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
      and "Accept media handed off from the Home camera" in status_hub),
     ("Camera editor exposes Next and preserves the existing captured-media callback",
      'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
