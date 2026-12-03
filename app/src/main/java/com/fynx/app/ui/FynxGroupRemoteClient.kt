@@ -11,7 +11,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 object FynxGroupRemoteClient {
-    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList())
+    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null)
     data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN",val supportsReadReceipts:Boolean=false)
     data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?)
     data class RemoteSharedPage(val items:List<RemoteSharedItem>,val hasMore:Boolean,val page:Int,val category:String,val historyScope:String)
@@ -24,7 +24,8 @@ object FynxGroupRemoteClient {
         return if (accountKey.isNotBlank() && safeGroupId.isNotBlank()) "$accountKey:$safeGroupId" else null
     }
     data class RemotePermissions(val sendMessages:Boolean=true,val sendMedia:Boolean=true,val addMembers:Boolean=true,val inviteLinks:Boolean=true,val approveNewMembers:Boolean=false,val disappearingSeconds:Int=0,val showHistoryToNewMembers:Boolean=true,val supportsHistoryVisibility:Boolean=false,val supportsJoinRequestApproval:Boolean=false,val supportsInvitePreview:Boolean=false)
-    data class RemoteMember(val username:String,val role:String,val joinedAt:Long)
+    data class RemoteMember(val username:String,val role:String,val joinedAt:Long,val userId:String="")
+    data class RemoteBlockedMember(val userId:String,val username:String,val createdAt:Long)
     data class RemoteInvite(val groupId:String,val token:String,val name:String,val description:String,val memberCount:Int,val approveNewMembers:Boolean,val alreadyMember:Boolean,val pending:Boolean,val supportsJoinRequestApproval:Boolean=false)
     data class RemoteJoinRequest(val username:String,val requestedAt:Long)
     data class RemotePollOption(val id:String,val text:String,val voteCount:Int,val selectedByMe:Boolean=false)
@@ -118,7 +119,7 @@ object FynxGroupRemoteClient {
         Unit
     }
     suspend fun updateGroupPhoto(context:Context,groupId:String,mediaId:String?):Result<String?> = runCatching { val body=JSONObject().apply{put("mediaId",mediaId?.trim()?.takeIf{it.isNotBlank()}?:JSONObject.NULL)}; val o=JSONObject(FynxBackendClient.patchJson(context,"/api/groups/$groupId/photo",body.toString()).getOrThrow()); o.optString("groupPhotoMediaId").takeIf{it.isNotBlank()&&it!="null"} }
-    suspend fun loadMembers(context:Context,groupId:String):Result<List<RemoteMember>> = runCatching { val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/members").getOrThrow()).optJSONArray("members")?:JSONArray();buildList{for(i in 0 until a.length()){val o=a.getJSONObject(i);add(RemoteMember(o.optString("username"),o.optString("role","MEMBER"),o.optLong("joinedAt")))}} }
+    suspend fun loadMembers(context:Context,groupId:String):Result<List<RemoteMember>> = runCatching { val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/members").getOrThrow()).optJSONArray("members")?:JSONArray();buildList{for(i in 0 until a.length()){val o=a.getJSONObject(i);add(RemoteMember(o.optString("username"),o.optString("role","MEMBER"),o.optLong("joinedAt"),o.optString("userId")))}} }
     suspend fun addMember(context:Context,groupId:String,username:String):Result<RemoteMember> = runCatching {
         val body=JSONObject().put("username",username.trim().removePrefix("@"))
         val root=JSONObject(FynxBackendClient.postJson(context,"/api/groups/$groupId/members",body.toString()).getOrThrow())
@@ -165,6 +166,21 @@ object FynxGroupRemoteClient {
     suspend fun approveJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/approve",JSONObject().toString()).getOrThrow();Unit}
     suspend fun rejectJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/reject",JSONObject().toString()).getOrThrow();Unit}
 
+    suspend fun loadBlockedMembers(context:Context,groupId:String):Result<List<RemoteBlockedMember>> = runCatching {
+        val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/blocks").getOrThrow()).optJSONArray("blockedMembers")?:JSONArray()
+        buildList { for(i in 0 until a.length()) { val o=a.getJSONObject(i); add(RemoteBlockedMember(o.optString("userId"),o.optString("username"),o.optLong("createdAt"))) } }
+    }
+    suspend fun blockMember(context:Context,groupId:String,userId:String):Result<Unit> = runCatching {
+        require(userId.matches(Regex("[0-9]{1,20}"))) { "Invalid group member." }
+        FynxBackendClient.postJson(context,"/api/groups/$groupId/blocks/$userId","{}").getOrThrow()
+        Unit
+    }
+    suspend fun unblockMember(context:Context,groupId:String,userId:String):Result<Unit> = runCatching {
+        require(userId.matches(Regex("[0-9]{1,20}"))) { "Invalid group member." }
+        FynxBackendClient.delete(context,"/api/groups/$groupId/blocks/$userId").getOrThrow()
+        Unit
+    }
+
     suspend fun loadSharedItems(context:Context,groupId:String,category:String,page:Int=0,limit:Int=30):Result<RemoteSharedPage> = runCatching {
         require(category in setOf("media","files","links")) { "Invalid shared content category." }
         val safePage=page.coerceIn(0,10000); val safeLimit=limit.coerceIn(1,100)
@@ -199,7 +215,7 @@ object FynxGroupRemoteClient {
                         val o=a.getJSONObject(i)
                         val rawId=o.optString("id").trim()
                         val safeId=rawId.ifBlank { "group-remote-$i-" + o.optLong("timestamp") }
-                        RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList())
+                        RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") && it > 0L })
                     }.getOrNull()?.let(::add)
                 }
             }.distinctBy { it.id }
@@ -573,6 +589,7 @@ object FynxGroupRemoteClient {
             pinned = m.pinned,
             deleted = m.deleted,
             readBy = m.readBy,
+            expiresAt = m.expiresAt,
             messagePayload = payload
         )
     }

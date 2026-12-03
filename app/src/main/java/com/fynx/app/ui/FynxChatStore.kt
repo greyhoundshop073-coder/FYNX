@@ -81,7 +81,7 @@ object FynxChatStore {
     fun load(context: Context, chatKey: String, fallback: ChatMessage? = null): List<ChatMessage> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(key(context, chatKey), null) ?: return fallback?.let { listOf(it) } ?: emptyList()
-        return parseMessages(raw, fallback)
+        return parseMessages(raw, fallback).filter { it.expiresAt == null || it.expiresAt > System.currentTimeMillis() }
     }
 
     @Synchronized
@@ -103,7 +103,7 @@ object FynxChatStore {
         // A transient/failed remote history response must never erase an already
         // established local conversation. The screen can reconcile authoritative
         // data later, but persistence must keep the last known good history.
-        if (syncInitialized && previous.isNotEmpty() && messages.isEmpty()) return true
+        if (syncInitialized && previous.isNotEmpty() && messages.isEmpty() && !chatKey.startsWith("group_")) return true
 
         val aliases = loadOutboxReplacements(prefs, context, chatKey)
         val reconciliation = reconcilePendingOutboxMessages(messages, previous, aliases)
@@ -161,6 +161,7 @@ object FynxChatStore {
                     put("pinned", message.pinned)
                     put("deleted", message.deleted)
                     put("readBy", JSONArray(message.readBy))
+                    put("expiresAt", message.expiresAt ?: JSONObject.NULL)
                 }
             )
         }
@@ -372,7 +373,8 @@ object FynxChatStore {
                         senderAvatarUri = item.optString("senderAvatarUri").takeIf { it.isNotBlank() },
                         pinned = item.optBoolean("pinned"),
                         deleted = item.optBoolean("deleted"),
-                        readBy = item.optJSONArray("readBy")?.let { values -> buildList { for (i in 0 until values.length()) values.optString(i).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList()
+                        readBy = item.optJSONArray("readBy")?.let { values -> buildList { for (i in 0 until values.length()) values.optString(i).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),
+                        expiresAt = item.optLong("expiresAt").takeIf { item.has("expiresAt") && !item.isNull("expiresAt") && it > 0L }
                     )
                 )
             }

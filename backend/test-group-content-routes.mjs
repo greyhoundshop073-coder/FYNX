@@ -193,6 +193,20 @@ try {
   assert.equal((await call("GET", sharedPath, params, memberId, {}, { category: "unsupported" })).statusCode, 400);
 
   const messageActionPath = "/api/groups/:groupId/messages/:messageId";
+  const expiryMessageId = randomUUID();
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=3600 WHERE id=$1", [groupId]);
+  const expiringSend = await call("POST", messagePath, params, adminId, { id: expiryMessageId, text: "This message expires after one hour." });
+  assert.equal(expiringSend.statusCode, 201);
+  const initialExpiry = expiringSend.body?.message?.expiresAt;
+  assert.ok(Number.isFinite(initialExpiry) && initialExpiry > Date.now(), "new group messages must return their server-assigned expiry timestamp");
+  const expiryEdit = await call("PATCH", messageActionPath, { ...params, messageId: expiryMessageId }, adminId, { action: "edit", text: "Edited but still expires after one hour." });
+  assert.equal(expiryEdit.statusCode, 200);
+  assert.equal(expiryEdit.body?.message?.expiresAt, initialExpiry, "editing a disappearing message must preserve expiry metadata in the action response");
+  const expiryReaction = await call("PATCH", messageActionPath, { ...params, messageId: expiryMessageId }, memberId, { action: "reaction", reaction: "👍" });
+  assert.equal(expiryReaction.statusCode, 200);
+  assert.equal(expiryReaction.body?.message?.expiresAt, initialExpiry, "reacting to a disappearing message must preserve expiry metadata");
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=0 WHERE id=$1", [groupId]);
+
   const rootMessageId = randomUUID();
   const rootText = "The order has arrived at the warehouse.";
   const rootSend = await call("POST", messagePath, params, adminId, { id: rootMessageId, text: rootText });
@@ -406,6 +420,48 @@ try {
   assert.equal(outsiderContent.statusCode, 403, "non-members must not read private group content");
 
   await runContentReportIntegration();
+
+  // Viewer-specific group blocking: the blocker hides only the selected sender,
+  // while other members retain the complete conversation.
+  const blockPath = "/api/groups/:groupId/blocks/:userId";
+  const blocked = await call("POST", blockPath, { ...params, userId: String(adminId) }, memberId);
+  assert.equal(blocked.statusCode, 200, "a member must be able to block another current group member");
+  assert.equal(blocked.body?.blocked, true);
+  const blockList = await call("GET", "/api/groups/:groupId/blocks", params, memberId);
+  assert.equal(blockList.statusCode, 200);
+  assert.ok(blockList.body.blockedMembers.some(item => item.userId === String(adminId)));
+  const blockedHistory = await call("GET", messagePath, params, memberId, {}, { q: "pagination marker" });
+  assert.equal(blockedHistory.statusCode, 200);
+  assert.ok(blockedHistory.body.messages.every(message => message.senderUsername !== adminUsername),
+    "a blocker must not receive the blocked sender's messages in server history");
+  const unaffectedHistory = await call("GET", messagePath, params, adminId, {}, { q: "pagination marker" });
+  assert.ok(unaffectedHistory.body.messages.some(message => message.senderUsername === adminUsername),
+    "blocking must not change another member's view");
+  const selfBlock = await call("POST", blockPath, { ...params, userId: String(memberId) }, memberId);
+  assert.equal(selfBlock.statusCode, 400, "a member cannot block their own account");
+  const outsiderBlock = await call("POST", blockPath, { ...params, userId: String(outsiderId) }, memberId);
+  assert.equal(outsiderBlock.statusCode, 404, "a non-member cannot be blocked through a group");
+  const unblocked = await call("DELETE", blockPath, { ...params, userId: String(adminId) }, memberId);
+  assert.equal(unblocked.statusCode, 200);
+  const restoredHistory = await call("GET", messagePath, params, memberId, {}, { q: "pagination marker" });
+  assert.ok(restoredHistory.body.messages.some(message => message.senderUsername === adminUsername),
+    "unblocking must restore the sender's messages in history");
+
+  // Server-side disappearing-message expiry: existing messages are unchanged,
+  // while newly sent messages receive the group-configured expiry and disappear from history.
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=60 WHERE id=$1", [groupId]);
+  const expiringId = randomUUID();
+  const serverExpirySend = await call("POST", messagePath, params, adminId, { id: expiringId, text: "server expiry contract marker" });
+  assert.equal(serverExpirySend.statusCode, 201);
+  const expiryRow = (await client.query("SELECT expires_at FROM fynx_group_messages WHERE id=$1", [expiringId])).rows[0];
+  assert.ok(expiryRow?.expires_at, "new group messages must receive a server expiry when configured");
+  assert.ok(new Date(expiryRow.expires_at).getTime() > Date.now() && new Date(expiryRow.expires_at).getTime() <= Date.now()+61000,
+    "the stored expiry must match the configured interval");
+  await client.query("UPDATE fynx_group_messages SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1", [expiringId]);
+  const expiredHistory = await call("GET", messagePath, params, memberId, {}, { q: "server expiry contract marker" });
+  assert.equal(expiredHistory.statusCode, 200);
+  assert.equal(expiredHistory.body.messages.length, 0, "expired group messages must not be returned in history");
+
   console.log("GROUP MESSAGE + CONTENT POSTGRESQL ROUTE INTEGRATION: GREEN (two-account send/reply, idempotent retry, read receipts, search pagination, message permissions, new-member history privacy, poll creation/voting, event validation and RSVP)");
 } finally {
   await client.query("DELETE FROM fynx_groups WHERE id=$1", [groupId]).catch(() => {});

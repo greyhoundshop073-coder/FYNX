@@ -91,11 +91,14 @@ internal fun mergeGroupMessageRefresh(
     latestRemote: List<ChatMessage>,
     authorizedMessageIds: Set<String>
 ): List<ChatMessage> {
-    val refreshedIds = latestRemote.asSequence().map { it.id }.toSet()
+    val now = System.currentTimeMillis()
+    val refreshed = latestRemote.filter { it.expiresAt == null || it.expiresAt > now }
+    val refreshedIds = refreshed.asSequence().map { it.id }.toSet()
     val retained = existing.filter {
-        it.id !in refreshedIds && (it.id in authorizedMessageIds || !it.delivered)
+        (it.expiresAt == null || it.expiresAt > now) &&
+            it.id !in refreshedIds && (it.id in authorizedMessageIds || !it.delivered)
     }
-    return (retained + latestRemote).distinctBy { it.id }.sortedBy { it.timestamp }
+    return (retained + refreshed).distinctBy { it.id }.sortedBy { it.timestamp }
 }
 
 private fun normalizedFynxGroupUsername(username: String): String =
