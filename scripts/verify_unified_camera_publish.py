@@ -21,6 +21,7 @@ checks = [
     ("Status hub does not create a second CameraX panel", "FynxCameraCapturePanel(" not in hub),
     ("Home receives the shared camera request and its initial mode", "cameraInitialMode = homeCameraInitialMode" in app and "initialMode = activeCameraInitialMode" in home and "activeCameraInitialMode = cameraInitialMode" in home),
     ("Status creator is dismissed before the shared camera dialog opens", "pendingStatusCameraMode = mode" in app and "withFrameNanos { }" in app and "homeCameraRequest += 1" in app),
+    ("Home camera is disposed before the Status composer dialog opens", "LaunchedEffect(statusInitialMediaUri, statusInitialMediaType)" in app and "withFrameNanos { }" in app and "statusCreatorRequested = true" in app),
     ("the post composer retains the existing Home Feed publishing route", "FynxMultiMediaPostClient.createPost" in home and 'else -> \"Post\"' in home),
     ("the camera editor retains Next as a separate Home Feed handoff", 'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("gallery selection preserves existing media and enforces four items", "uris.distinct().filterNot { it in capturedUris }" in home and "selected.take(availableSlots)" in home and "val nextUris = (capturedUris + accepted).take(4)" in home),
@@ -28,7 +29,8 @@ checks = [
     ("Status handoff transfers ownership of imported media before the camera dialog is disposed",
      "releaseUnneededInitialMediaCopies(setOf(finalUri))" in camera
      and "initialMediaHandedOff = true" in camera
-     and camera.index("initialMediaHandedOff = true", camera.index("onShareToStatus(finalUri")) < camera.index("onShareToStatus(finalUri"))),
+     and camera.index("releaseUnneededInitialMediaCopies(setOf(finalUri))") < camera.index("onShareToStatus(finalUri")
+     and camera.index("initialMediaHandedOff = true", camera.index("releaseUnneededInitialMediaCopies(setOf(finalUri))")) < camera.index("onShareToStatus(finalUri")),
 ]
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:
