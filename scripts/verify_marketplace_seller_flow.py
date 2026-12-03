@@ -608,7 +608,7 @@ checks.append(
          'deliveryFee = marketplaceRequiredBalance(row.opt("deliveryFee"))',
          'MoneySummaryRow("Gross product sales", grossSales, currency)',
          'MoneySummaryRow("Delivery fees", deliveryFees, currency)',
-         'MoneySummaryRow("Seller-side FYNX fee", marketplaceFees, currency)',
+         'MoneySummaryRow("FYNX commission", marketplaceFees, currency)',
          'MoneySummaryRow("Net seller earnings", netEarnings, currency)',
          'Net seller earnings include delivery fees and deduct the seller-side FYNX commission.',
      ))
