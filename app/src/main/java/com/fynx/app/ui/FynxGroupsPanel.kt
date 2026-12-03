@@ -2098,6 +2098,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             canAddMembers = canAddMembers,
             hasServerAccess = hasRemoteAccessToken,
             onDismiss = { showMembers = false },
+            onOpenProfile = onOpenProfile,
             onGroupChanged = { updated ->
                 if (FynxGroupsStore.updateGroup(context, updated, groupAccountKey.takeUnless { it == "signed_out" })) {
                     currentGroup = updated
@@ -2151,6 +2152,7 @@ private fun FynxGroupMembersDialog(
     canAddMembers: Boolean,
     hasServerAccess: Boolean,
     onDismiss: () -> Unit,
+    onOpenProfile: (String) -> Unit = {},
     onGroupChanged: (FynxGroup) -> Unit
 ) {
     val context = LocalContext.current
@@ -2292,12 +2294,20 @@ private fun FynxGroupMembersDialog(
                         FynxRemoteProfileAvatar(
                             mediaId = memberPhotoIds[member.username.removePrefix("@").trim()],
                             contentDescription = member.username,
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier.size(38.dp).clickable(role = Role.Button, onClickLabel = "Open member profile") {
+                                onOpenProfile(member.username)
+                            },
                             ownerUsername = member.username
                         )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(member.username, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                member.username,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open member profile") {
+                                    onOpenProfile(member.username)
+                                }
+                            )
                             Text(if (blocked) "Blocked for you" else member.role.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!isSelfMember) {
