@@ -450,7 +450,7 @@ private fun FynxPulseStat(label: String, value: String, modifier: Modifier = Mod
 }
 
 @Composable
-fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@preview", onBack: () -> Unit) {
+fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@preview", onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}) {
     val context = LocalContext.current
     val groupAccountKey = FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "signed_out"
     fun isCurrentGroupAccount(expected: String): Boolean {
@@ -542,6 +542,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var voiceRecordingStartedAt by remember { mutableLongStateOf(0L) }
     var voiceRecordingElapsed by remember { mutableLongStateOf(0L) }
     var voiceRecording by remember { mutableStateOf(false) }
+    var voiceRecordingPaused by remember { mutableStateOf(false) }
+    var voiceRecordingPausedAt by remember { mutableLongStateOf(0L) }
+    var voiceRecordingPausedTotalMs by remember { mutableLongStateOf(0L) }
     var searchOpen by remember(groupId, groupAccountKey) { mutableStateOf(false) }
     var searchQuery by remember(groupId, groupAccountKey) { mutableStateOf("") }
     var remoteGroupSearchResults by remember(groupId, groupAccountKey) { mutableStateOf<List<ChatMessage>?>(null) }
@@ -861,6 +864,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             voiceFile = file
             voiceRecordingStartedAt = System.currentTimeMillis()
             voiceRecordingElapsed = 0L
+            voiceRecordingPausedAt = 0L
+            voiceRecordingPausedTotalMs = 0L
+            voiceRecordingPaused = false
             voiceRecording = true
             syncMessage = "Recording voice message — tap Stop to send."
         }.onFailure { error ->
@@ -873,15 +879,53 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         }
     }
 
+    fun pauseGroupVoiceRecording() {
+        val recorder = voiceRecorder ?: return
+        if (voiceRecordingPaused) return
+        runCatching { recorder.pause() }.onSuccess {
+            voiceRecordingPausedAt = System.currentTimeMillis()
+            voiceRecordingPaused = true
+        }.onFailure { syncMessage = "Voice recording could not be paused. Please try again." }
+    }
+
+    fun resumeGroupVoiceRecording() {
+        val recorder = voiceRecorder ?: return
+        if (!voiceRecordingPaused) return
+        runCatching { recorder.resume() }.onSuccess {
+            voiceRecordingPausedTotalMs += (System.currentTimeMillis() - voiceRecordingPausedAt).coerceAtLeast(0L)
+            voiceRecordingPausedAt = 0L
+            voiceRecordingPaused = false
+        }.onFailure { syncMessage = "Voice recording could not be resumed. Please try again." }
+    }
+
+    fun cancelGroupVoiceRecording() {
+        voiceRecorder?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        voiceRecorder = null
+        voiceFile?.delete()
+        voiceFile = null
+        voiceRecording = false
+        voiceRecordingPaused = false
+        voiceRecordingPausedAt = 0L
+        voiceRecordingPausedTotalMs = 0L
+        voiceRecordingElapsed = 0L
+        syncMessage = "Voice recording discarded."
+    }
+
     fun finishGroupVoiceRecording() {
         val recorder = voiceRecorder ?: return
         val file = voiceFile
-        val duration = System.currentTimeMillis() - voiceRecordingStartedAt
+        val now = System.currentTimeMillis()
+        val pausedNow = if (voiceRecordingPaused && voiceRecordingPausedAt > 0L) now - voiceRecordingPausedAt else 0L
+        val duration = (now - voiceRecordingStartedAt - voiceRecordingPausedTotalMs - pausedNow).coerceAtLeast(0L)
+        if (voiceRecordingPaused) runCatching { recorder.resume() }
         val stopped = runCatching { recorder.stop() }
         runCatching { recorder.release() }
         voiceRecorder = null
         voiceFile = null
         voiceRecording = false
+        voiceRecordingPaused = false
+        voiceRecordingPausedAt = 0L
+        voiceRecordingPausedTotalMs = 0L
         voiceRecordingElapsed = 0L
         if (stopped.isFailure || file == null || !file.exists() || file.length() <= 0L || duration < 500L) {
             file?.delete()
@@ -898,7 +942,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
 
     LaunchedEffect(voiceRecording, voiceRecordingStartedAt) {
         while (voiceRecording) {
-            voiceRecordingElapsed = (System.currentTimeMillis() - voiceRecordingStartedAt).coerceAtLeast(0L)
+            val now = System.currentTimeMillis()
+            val pausedNow = if (voiceRecordingPaused && voiceRecordingPausedAt > 0L) now - voiceRecordingPausedAt else 0L
+            voiceRecordingElapsed = (now - voiceRecordingStartedAt - voiceRecordingPausedTotalMs - pausedNow).coerceAtLeast(0L)
             kotlinx.coroutines.delay(250L)
         }
     }
@@ -906,7 +952,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     val activeVoiceFile by rememberUpdatedState(voiceFile)
     DisposableEffect(groupId) {
         onDispose {
-            activeVoiceRecorder?.let { runCatching { it.stop() }; runCatching { it.release() } }
+            activeVoiceRecorder?.let { runCatching { if (voiceRecordingPaused) it.resume() }; runCatching { it.stop() }; runCatching { it.release() } }
             activeVoiceFile?.delete()
         }
     }
@@ -1518,7 +1564,13 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromMe) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
                         if (!message.fromMe) {
                             if (showSenderHeader) {
-                                FynxAvatar(message.senderName?.takeIf { it.isNotBlank() } ?: message.senderUsername ?: "Group member", Modifier.size(32.dp), ownerUsername = message.senderUsername)
+                                FynxAvatar(
+                                    message.senderName?.takeIf { it.isNotBlank() } ?: message.senderUsername ?: "Group member",
+                                    Modifier.size(32.dp).clickable(role = Role.Button, onClickLabel = "Open group member profile") {
+                                        message.senderUsername?.takeIf { it.isNotBlank() }?.let(onOpenProfile)
+                                    },
+                                    ownerUsername = message.senderUsername
+                                )
                             } else {
                                 Spacer(Modifier.width(32.dp))
                             }
@@ -1530,7 +1582,11 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                     color = glassPalette.messageMuted,
-                                    modifier = Modifier.padding(start = 3.dp, bottom = 2.dp)
+                                    modifier = Modifier.padding(start = 3.dp, bottom = 2.dp).clickable(
+                                        enabled = !message.senderUsername.isNullOrBlank(),
+                                        role = Role.Button,
+                                        onClickLabel = "Open group member profile"
+                                    ) { message.senderUsername?.takeIf { it.isNotBlank() }?.let(onOpenProfile) }
                                 )
                             }
                             Box {
@@ -1597,7 +1653,11 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         }
                                     }
                                 if (message.attachmentUri != null) {
-                                    if (message.attachmentType == "audio") FynxRemoteAudio(message.attachmentUri, Modifier.fillMaxWidth())
+                                    if (message.attachmentType == "audio") FynxRemoteAudio(
+                                        message.attachmentUri,
+                                        Modifier.fillMaxWidth(),
+                                        message.voiceDurationMs.takeIf { it > 0L }
+                                    )
                                     else if (message.attachmentType == "video_note") {
                                         Box(Modifier.size(170.dp).clip(CircleShape)) {
                                             FynxRemoteMedia(message.attachmentUri, "video", Modifier.fillMaxSize(), rounded = false, loopVideo = true, autoPlay = false, allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe, expiresAt = message.expiresAt)
@@ -1741,6 +1801,31 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 }
             }
         }
+        if (voiceRecording) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Default.Mic, contentDescription = "Recording voice message", tint = MaterialTheme.colorScheme.error)
+                    Column(Modifier.weight(1f)) {
+                        Text(if (voiceRecordingPaused) "Recording paused" else "Recording voice message", style = MaterialTheme.typography.labelMedium)
+                        Text(formatFynxAudioTime(voiceRecordingElapsed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { if (voiceRecordingPaused) resumeGroupVoiceRecording() else pauseGroupVoiceRecording() }) {
+                        Text(if (voiceRecordingPaused) "Resume" else "Pause")
+                    }
+                    TextButton(onClick = { cancelGroupVoiceRecording() }) { Text("Cancel") }
+                    Button(onClick = { finishGroupVoiceRecording() }, enabled = !sending) { Text("Send") }
+                }
+            }
+        }
         Surface(color = glassPalette.backgroundMid.copy(alpha = 0.80f), contentColor = glassPalette.messageText, tonalElevation = 0.dp, shape = RoundedCornerShape(32.dp), border = BorderStroke(1.dp, glassPalette.bubbleRim.copy(alpha = 0.38f)), modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 6.dp)) {
             Column(Modifier.fillMaxWidth()) {
                 if (showAttachmentMenu && canSendMessages) {
@@ -1837,10 +1922,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         contentAlignment = Alignment.Center
                     ) {
                         IconButton(
-                            enabled = canSendMessages,
+                            enabled = canSendMessages && !voiceRecording,
                             onClick = {
                                 when {
-                                    voiceRecording -> finishGroupVoiceRecording()
                                     editingMessageId != null -> submitGroupEdit()
                                     text.isNotBlank() -> shareGroupTextMessage(text, replyToId)
                                     !canSendMedia -> syncMessage = "Sending voice messages is disabled in Group Settings."
@@ -1851,12 +1935,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         ) {
                             Icon(
                                 when {
-                                    voiceRecording -> Icons.Default.Stop
                                     editingMessageId != null || text.isNotBlank() -> Icons.Default.Send
                                     else -> Icons.Default.Mic
                                 },
                                 when {
-                                    voiceRecording -> "Stop recording and send"
                                     editingMessageId != null -> "Save edited message"
                                     text.isNotBlank() -> "Send group message"
                                     else -> "Record voice message"
@@ -2001,7 +2083,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             onManageMembers = { showGroupInfo = false; showMembers = true },
             onInvite = { showGroupInfo = false; showInvitesDirectly = true; showTools = true },
             onOpenTools = { showGroupInfo = false; showTools = true },
-            onOpenSettings = { showGroupInfo = false; showSettings = true }
+            onOpenSettings = { showGroupInfo = false; showSettings = true },
+            onOpenProfile = onOpenProfile
         )
         if (showMembers) FynxGroupMembersDialog(
             group = groupForDialogs,

@@ -69,3 +69,21 @@ After the consolidated batch is pushed:
 3. Fix any new failure at its root cause and rerun affected checks on the new exact head.
 4. Update this matrix and `CHAT_GROUPS_FOUNDATION_HANDOFF.md` with final head/run IDs.
 5. Keep PR #638 open and unmerged until the owner explicitly approves merge/release.
+
+
+## Extended user-journey audit — 2026-12-03
+
+This extension covers the real interaction surface, not just feature presence. It was added after a deeper source review and must be closed with emulator evidence.
+
+| Journey | Source findings | Required acceptance | Current status |
+|---|---|---|---|
+| Private voice recording | RECORD_AUDIO permission flow; AAC/M4A recorder; pause/resume/cancel/send; 120-second cap; durable attachment outbox and retry. | Exercise deny/grant permission, pause/resume, cancel, short recording, 120-second cap, send, offline retry, restart and account switch. | Source reviewed; full device journey pending. |
+| Private received voice note | Audio bubble uses remote download/cache and MediaPlayer; initial player exposed play/pause and progress but lacked clear elapsed/total duration and seeking. | Play/pause/replay, seek, duration, completion, interrupted download, offline cache, error and lifecycle cleanup. | Player UX improved in this batch; device playback certification pending. |
+| Group voice recording | Previously Stop immediately sent; no pause/cancel controls. | Same pause/resume/cancel/send model as private chat, paused-time-correct duration, short/failed recording handling, cleanup on exit. | Controls added in this batch; device journey pending. |
+| Group received voice notes | Shared audio player now receives server duration metadata when available. | Verify sender/recipient audio playback and duration on two accounts/devices. | Source corrected; live verification pending. |
+| Photo/video messages | Private/group messages use shared remote media loader/viewer, authenticated download, cache, image preview, video preview, optional gallery save and expiry cleanup for expiring group media. | Send and receive image/video, caption, tap preview/full-screen, playback/pause, save-to-gallery preference, denied storage/media permission, corrupt/oversize file, retry, cache eviction, expiry and offline reopen. | Source reviewed; visual/device journeys pending. |
+| Profile navigation | Private header avatar/name route to Profile. Group message sender avatar/name and Group Info member rows now route to Profile through the same app-level destination. | Tap incoming sender, group member and contact card; back returns to originating conversation without losing scroll/draft. | Navigation wired in this batch; emulator test pending. |
+| Message bubbles and status | Private/group bubbles support sender alignment, text/media content, timestamps, edited marker, reactions, reply gesture, delivery state and group read-by count. | Verify long text, multiline, links, emoji, reply/edit/delete/reaction/pin, pending/failed/retry, delivered/read and contrast/accessibility across screen sizes. | Source reviewed; screenshot and interaction matrix pending. |
+| Chat/Groups integration | Chat list, Groups filter/manager, drafts, outbox, search, profile, notification/mute, shared content, permissions, invites and FYNX profile links share app-level state and services. | Verify navigation round trips, account switch, profile back stack, notification deep links, status/profile/avatar changes, and Marketplace handoff without regressions. | Integration map extended; cross-feature runtime certification pending. |
+
+**Evidence rule:** source inspection and local emulator fixtures do not prove real delivery, remote media authorization, push notifications, or multi-account profile routing. Record each as unverified until exercised with approved test accounts and configured services.

@@ -467,6 +467,15 @@ fun FynxRemoteProfileAvatar(
 
 private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }
 
+internal fun formatFynxAudioTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L)
+    val seconds = totalSeconds % 60L
+    val minutes = (totalSeconds / 60L) % 60L
+    val hours = totalSeconds / 3600L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
+    else "%d:%02d".format(totalSeconds / 60L, seconds)
+}
+
 @Composable
 fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDurationMs: Long? = null) {
     val context = LocalContext.current
@@ -477,33 +486,58 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
     var loading by remember(resolvedUrl) { mutableStateOf(false) }
     var error by remember(resolvedUrl) { mutableStateOf<String?>(null) }
     var positionMs by remember(resolvedUrl) { mutableLongStateOf(0L) }
-    var durationMs by remember(resolvedUrl) { mutableLongStateOf(maxDurationMs ?: 0L) }
+    var durationMs by remember(resolvedUrl) { mutableLongStateOf(maxDurationMs?.coerceAtLeast(0L) ?: 0L) }
 
     DisposableEffect(resolvedUrl) { onDispose { player?.release(); player = null } }
-    LaunchedEffect(playing, player) { while (playing) { positionMs = player?.currentPosition?.toLong() ?: positionMs; delay(120L) } }
+    LaunchedEffect(playing, player) {
+        while (playing) {
+            positionMs = player?.currentPosition?.toLong() ?: positionMs
+            delay(120L)
+        }
+    }
 
     Row(modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(modifier = Modifier.size(42.dp), shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
             IconButton(enabled = !loading, onClick = {
                 if (playing) { player?.pause(); playing = false; return@IconButton }
-                if (player != null) { player?.start(); playing = true; return@IconButton }
-                loading = true; error = null
+                if (player != null) {
+                    if ((player?.currentPosition ?: 0) >= (player?.duration ?: Int.MAX_VALUE)) {
+                        player?.seekTo(0)
+                        positionMs = 0L
+                    }
+                    player?.start()
+                    playing = true
+                    return@IconButton
+                }
+                loading = true
+                error = null
                 scope.launch {
                     try {
                         val cached = remoteMediaCacheFile(context, resolvedUrl, ".audio")
                         val target = cached ?: File.createTempFile("fynx_audio_", ".audio", context.cacheDir)
                         if (cached?.exists() != true) downloadRemoteMedia(context, resolvedUrl, target).getOrThrow()
                         val next = MediaPlayer().apply {
-                            setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build())
+                            setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
                             setDataSource(target.absolutePath)
-                            setOnPreparedListener { durationMs = it.duration.toLong(); loading = false; player = it; it.start(); playing = true }
-                            setOnCompletionListener { playing = false }
+                            setOnPreparedListener {
+                                durationMs = it.duration.toLong().coerceAtLeast(0L)
+                                positionMs = 0L
+                                loading = false
+                                player = it
+                                it.start()
+                                playing = true
+                            }
+                            setOnCompletionListener {
+                                playing = false
+                                positionMs = durationMs
+                                runCatching { it.seekTo(0) }
+                            }
                             setOnErrorListener { failedPlayer, _, _ ->
                                 runCatching { failedPlayer.release() }
                                 if (player === failedPlayer) player = null
                                 loading = false
                                 playing = false
-                                error = "Audio unavailable"
+                                error = "Audio unavailable. Tap to retry."
                                 true
                             }
                             prepareAsync()
@@ -514,11 +548,34 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
                         player = null
                         loading = false
                         playing = false
-                        error = t.message ?: "Audio unavailable"
+                        error = "Audio unavailable. Tap to retry."
                     }
                 }
-            }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause audio" else "Play audio") }
+            }) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause voice message" else "Play voice message")
+            }
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp)) { LinearProgressIndicator(progress = { if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth()); Text(error ?: "Audio", style = MaterialTheme.typography.labelSmall) }
+        Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Voice message", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                if (loading) CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+            }
+            Slider(
+                value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                onValueChange = { fraction ->
+                    if (durationMs > 0L) positionMs = (fraction * durationMs).toLong().coerceIn(0L, durationMs)
+                },
+                onValueChangeFinished = { player?.seekTo(positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) },
+                enabled = player != null && durationMs > 0L && !loading,
+                modifier = Modifier.fillMaxWidth().height(20.dp)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatFynxAudioTime(positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(error ?: formatFynxAudioTime(durationMs), style = MaterialTheme.typography.labelSmall, color = if (error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            }
+        }
     }
 }

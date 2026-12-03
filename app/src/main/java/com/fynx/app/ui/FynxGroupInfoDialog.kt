@@ -35,7 +35,8 @@ fun FynxGroupInfoDialog(
     onManageMembers: () -> Unit,
     onInvite: () -> Unit,
     onOpenTools: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenProfile: (String) -> Unit = {}
 ) {
     val members = remember(group.id, group.members) {
         group.members.sortedWith(
@@ -158,7 +159,10 @@ fun FynxGroupInfoDialog(
                             Text("Member details will appear here when the group list refreshes.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EABB8))
                         } else {
                             members.take(8).forEach { member ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { onOpenProfile(member.username) },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     FynxAvatar(member.username, Modifier.size(36.dp), ownerUsername = member.username)
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                         Text("@${member.username.removePrefix("@")}", style = MaterialTheme.typography.bodyMedium, color = Color.White)
