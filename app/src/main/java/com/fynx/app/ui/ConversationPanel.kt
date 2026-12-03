@@ -70,7 +70,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, onVoiceCall: () -> Unit = {}, onVideoCall: () -> Unit = {}, externalMessageListState: LazyListState? = null) {
+fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, onVoiceCall: () -> Unit = {}, onVideoCall: () -> Unit = {}, externalMessageListState: LazyListState? = null, externalInitialPositionHandled: MutableState<Boolean>? = null) {
     val context = LocalContext.current
     val screenWidthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
     val messageBubbleMaxWidth = (screenWidthDp.dp * 0.82f).coerceAtMost(360.dp)
@@ -1043,7 +1043,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var unreadIncomingCount by remember(chat.username) { mutableIntStateOf(0) }
     var observedMessageIds by remember(chat.username) { mutableStateOf<Set<String>>(emptySet()) }
     var observedMessages by remember(chat.username) { mutableStateOf<List<ChatMessage>>(emptyList()) }
-    var initialMessagePositionHandled by remember(chat.username) { mutableStateOf(false) }
+    val initialPositionHandledState = externalInitialPositionHandled ?: remember(chat.username) { mutableStateOf(false) }
+    var initialMessagePositionHandled by initialPositionHandledState
     val isNearLatestMessage by remember {
         derivedStateOf {
             val total = messageListState.layoutInfo.totalItemsCount

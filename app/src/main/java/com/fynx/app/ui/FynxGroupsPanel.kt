@@ -451,7 +451,7 @@ private fun FynxPulseStat(label: String, value: String, modifier: Modifier = Mod
 }
 
 @Composable
-fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@preview", onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, externalMessageListState: LazyListState? = null) {
+fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@preview", onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, externalMessageListState: LazyListState? = null, externalInitialPositionHandled: MutableState<Boolean>? = null) {
     val context = LocalContext.current
     val groupAccountKey = FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "signed_out"
     fun isCurrentGroupAccount(expected: String): Boolean {
@@ -1003,7 +1003,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     val messageListState = externalMessageListState ?: rememberLazyListState()
     var observedGroupMessageIds by remember(groupId, groupAccountKey) { mutableStateOf<Set<String>>(emptySet()) }
     var observedGroupMessages by remember(groupId, groupAccountKey) { mutableStateOf<List<ChatMessage>>(emptyList()) }
-    var initialGroupMessagePositionHandled by remember(groupId, groupAccountKey) { mutableStateOf(false) }
+    val initialGroupPositionHandledState = externalInitialPositionHandled ?: remember(groupId, groupAccountKey) { mutableStateOf(false) }
+    var initialGroupMessagePositionHandled by initialGroupPositionHandledState
     var unreadIncomingCount by remember(groupId, groupAccountKey) { mutableIntStateOf(0) }
     val isNearLatestGroupMessage by remember(messageListState) {
         derivedStateOf {
