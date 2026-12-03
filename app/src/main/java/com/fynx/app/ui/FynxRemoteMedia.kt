@@ -180,7 +180,9 @@ fun FynxRemoteMedia(
         currentVideoView?.stopPlayback()
         currentLocalFile?.delete()
         currentBitmap?.takeUnless { it.isRecycled }?.recycle()
-        (currentAnimatedDrawable as? AnimatedImageDrawable)?.stop()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            (currentAnimatedDrawable as? AnimatedImageDrawable)?.stop()
+        }
         bitmap = null
         animatedDrawable = null
         localFile = null
