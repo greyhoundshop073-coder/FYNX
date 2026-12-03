@@ -597,9 +597,9 @@ internal fun FynxMarketplaceCheckoutDialog(
                     subtotal = subtotal,
                     deliveryFee = deliveryFee,
                     marketplaceFee = simulatedFee,
-                    marketplaceFeeBuyer = simulatedFee,
+                    marketplaceFeeBuyer = 0.0,
                     discountAmount = 0.0,
-                    total = kotlin.math.round((subtotal + deliveryFee + simulatedFee) * 100.0) / 100.0,
+                    total = kotlin.math.round((subtotal + deliveryFee) * 100.0) / 100.0,
                     protectionText = "Test-only quote preview. No order or payment is created."
                 )
                 if (quoteRequestGeneration == requestGeneration) {
@@ -665,7 +665,6 @@ internal fun FynxMarketplaceCheckoutDialog(
                     if (q.deliveryRouteText.isNotBlank()) {
                         Text("Delivery route: ${q.deliveryRouteText}", style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("FYNX fee: ${q.currency} ${String.format(Locale.US, "%,.2f", q.marketplaceFeeBuyer)}")
                     Text("Discount: ${q.currency} ${String.format(Locale.US, "%,.2f", q.discountAmount)}")
                     Text("Total: ${q.currency} ${String.format(Locale.US, "%,.2f", q.total)}", style = MaterialTheme.typography.titleLarge)
                     Text("Payment is protected. Seller payout is released only after the buyer confirmation flow.", style = MaterialTheme.typography.bodySmall)
