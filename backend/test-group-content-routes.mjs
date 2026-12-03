@@ -218,6 +218,33 @@ try {
   });
   assert.equal(durationWithoutAudio.statusCode, 400, "voice duration must not be attached to non-audio messages");
 
+  const voiceMedia = await client.query(
+    "INSERT INTO message_media(owner_id,mime_type,data,byte_size) VALUES($1,'audio/mp4',decode('00','hex'),1) RETURNING id",
+    [adminId]
+  );
+  const voiceMessageId = randomUUID();
+  const voiceDurationMs = 15432;
+  const voiceSend = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs
+  });
+  assert.equal(voiceSend.statusCode, 201, "a group member must be able to send an audio attachment with its recorded duration");
+  assert.equal(voiceSend.body?.message?.voiceDurationMs, voiceDurationMs, "the server response must preserve voice-note duration");
+  const voiceHistory = await call("GET", messagePath, params, memberId);
+  assert.equal(voiceHistory.statusCode, 200);
+  assert.equal(voiceHistory.body.messages.find(message => message.id === voiceMessageId)?.voiceDurationMs, voiceDurationMs,
+    "group history must preserve voice-note duration for recipients");
+  const voiceRetry = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs
+  });
+  assert.equal(voiceRetry.statusCode, 201, "a voice-note retry with the same duration must be idempotent");
+  const conflictingVoiceRetry = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs: voiceDurationMs + 1
+  });
+  assert.equal(conflictingVoiceRetry.statusCode, 409, "a retry cannot silently change voice-note duration");
+
   const rootMessageId = randomUUID();
   const rootText = "The order has arrived at the warehouse.";
   const rootSend = await call("POST", messagePath, params, adminId, { id: rootMessageId, text: rootText });
