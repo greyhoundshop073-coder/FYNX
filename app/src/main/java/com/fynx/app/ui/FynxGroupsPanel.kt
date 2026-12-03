@@ -2085,6 +2085,7 @@ private fun FynxGroupMembersDialog(
     val memberAccountKey = FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()
     val memberRequestToken = FynxBackendClient.accessToken(context)
     LaunchedEffect(group.id, hasServerAccess, memberAccountKey, memberRequestToken) {
+        current = group
         memberUserIds = emptyMap()
         blockedMemberIds = emptySet()
         val expectedAccountKey = memberAccountKey
@@ -2198,7 +2199,7 @@ private fun FynxGroupMembersDialog(
                     val blocked = targetUserId.isNotBlank() && targetUserId in blockedMemberIds
                     val isOwnerMember = normalizedUsername.equals(current.ownerUsername.removePrefix("@").trim(), true)
                     val isSelfMember = normalizedUsername.equals(currentUsername.removePrefix("@").trim(), true)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         FynxRemoteProfileAvatar(
                             mediaId = memberPhotoIds[member.username.removePrefix("@").trim()],
                             contentDescription = member.username,
@@ -2206,82 +2207,99 @@ private fun FynxGroupMembersDialog(
                             ownerUsername = member.username
                         )
                         Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) { Text(member.username, style = MaterialTheme.typography.titleSmall); Text(if (blocked) "Blocked" else member.role.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (!isSelfMember) {
-                            TextButton(enabled = !reportBusy, onClick = {
-                                reportMemberUsername = member.username
-                                reportReason = ""
-                                reportMessage = null
-                            }) { Text("Report") }
-                        }
-                        if (canManage && !isOwnerMember && !isSelfMember) {
-                            if (isAdmin) {
-                                TextButton(enabled = busyMemberAction == null && hasServerAccess, onClick = {
-                                    val demoting = member.role == FynxGroupRole.MODERATOR
-                                    busyMemberAction = normalizedUsername
-                                    scope.launch {
-                                        val result = if (demoting) {
-                                            FynxGroupRemoteClient.demoteMember(context, current.id, normalizedUsername)
-                                        } else {
-                                            FynxGroupRemoteClient.promoteMember(context, current.id, normalizedUsername)
-                                        }
-                                        result.onSuccess {
-                                            val role = if (demoting) FynxGroupRole.MEMBER else FynxGroupRole.MODERATOR
-                                            val updated = current.copy(members = current.members.map {
-                                                if (it.username.equals(member.username, true)) it.copy(role = role) else it
-                                            })
-                                            current = updated
-                                            onGroupChanged(updated)
-                                            message = if (demoting) "Moderator role removed." else "Moderator role saved."
-                                        }.onFailure {
-                                            message = "Member role could not be updated. Please try again."
-                                        }
-                                        busyMemberAction = null
-                                    }
-                                }) {
-                                    Text(if (busyMemberAction == normalizedUsername) "Saving…" else if (member.role == FynxGroupRole.MODERATOR) "Demote" else "Mod")
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(member.username, style = MaterialTheme.typography.titleSmall)
+                            Text(if (blocked) "Blocked for you" else member.role.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (!isSelfMember) {
+                                    TextButton(enabled = !reportBusy, onClick = {
+                                        reportMemberUsername = member.username
+                                        reportReason = ""
+                                        reportMessage = null
+                                    }) { Text("Report") }
                                 }
-                            }
-                            val canRemove = hasServerAccess && (isAdmin || member.role == FynxGroupRole.MEMBER)
-                            if (canRemove) TextButton(enabled = busyMemberAction == null, onClick = { confirmRemoveMember = normalizedUsername }) { Text("Remove") }
-                        }
-                        if (!isSelfMember) {
-                            val unblock = blocked
-                            TextButton(
-                                enabled = busyMemberAction == null && hasServerAccess && targetUserId.isNotBlank(),
-                                onClick = {
-                                    val expectedAccountKey = FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()
-                                    val expectedToken = FynxBackendClient.accessToken(context)
-                                    busyMemberAction = normalizedUsername
-                                    scope.launch {
-                                        try {
-                                            val result = if (unblock) {
-                                                FynxGroupRemoteClient.unblockMember(context, current.id, targetUserId)
+                                if (canManage && !isOwnerMember && !isSelfMember && isAdmin) {
+                                    TextButton(enabled = busyMemberAction == null && hasServerAccess, onClick = {
+                                        val demoting = member.role == FynxGroupRole.MODERATOR
+                                        busyMemberAction = normalizedUsername
+                                        scope.launch {
+                                            val result = if (demoting) {
+                                                FynxGroupRemoteClient.demoteMember(context, current.id, normalizedUsername)
                                             } else {
-                                                FynxGroupRemoteClient.blockMember(context, current.id, targetUserId)
+                                                FynxGroupRemoteClient.promoteMember(context, current.id, normalizedUsername)
                                             }
-                                            val sessionCurrent = FynxBackendClient.isRequestSessionCurrent(
-                                                expectedAccountKey,
-                                                FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase(),
-                                                expectedToken,
-                                                FynxBackendClient.accessToken(context)
-                                            )
-                                            if (!sessionCurrent) {
-                                                message = "Your account changed. Reopen the group before changing block settings."
-                                            } else {
-                                                result.onSuccess {
-                                                    blockedMemberIds = if (unblock) blockedMemberIds - targetUserId else blockedMemberIds + targetUserId
-                                                    message = if (unblock) "Member unblocked for your account." else "Member blocked for your account."
-                                                }.onFailure {
-                                                    message = if (unblock) "Member could not be unblocked. Please try again." else "Member could not be blocked. Please try again."
-                                                }
+                                            result.onSuccess {
+                                                val role = if (demoting) FynxGroupRole.MEMBER else FynxGroupRole.MODERATOR
+                                                val updated = current.copy(members = current.members.map {
+                                                    if (it.username.equals(member.username, true)) it.copy(role = role) else it
+                                                })
+                                                current = updated
+                                                onGroupChanged(updated)
+                                                message = if (demoting) "Moderator role removed." else "Moderator role saved."
+                                            }.onFailure {
+                                                message = "Member role could not be updated. Please try again."
                                             }
-                                        } finally {
                                             busyMemberAction = null
                                         }
+                                    }) {
+                                        Text(if (busyMemberAction == normalizedUsername) "Saving…" else if (member.role == FynxGroupRole.MODERATOR) "Demote" else "Mod")
                                     }
                                 }
-                            ) { Text(if (blocked) "Unblock for me" else "Block for me") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (canManage && !isOwnerMember && !isSelfMember) {
+                                    val canRemove = hasServerAccess && (isAdmin || member.role == FynxGroupRole.MEMBER)
+                                    if (canRemove) TextButton(enabled = busyMemberAction == null, onClick = { confirmRemoveMember = normalizedUsername }) { Text("Remove") }
+                                }
+                                if (!isSelfMember) {
+                                    val unblock = blocked
+                                    TextButton(
+                                        enabled = busyMemberAction == null && hasServerAccess && targetUserId.isNotBlank(),
+                                        onClick = {
+                                            val expectedAccountKey = FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()
+                                            val expectedToken = FynxBackendClient.accessToken(context)
+                                            busyMemberAction = normalizedUsername
+                                            scope.launch {
+                                                try {
+                                                    val sessionBeforeRequest = FynxBackendClient.isRequestSessionCurrent(
+                                                        expectedAccountKey,
+                                                        FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase(),
+                                                        expectedToken,
+                                                        FynxBackendClient.accessToken(context)
+                                                    )
+                                                    if (!sessionBeforeRequest) {
+                                                        message = "Your account changed. Reopen the group before changing block settings."
+                                                        return@launch
+                                                    }
+                                                    val result = if (unblock) {
+                                                        FynxGroupRemoteClient.unblockMember(context, current.id, targetUserId)
+                                                    } else {
+                                                        FynxGroupRemoteClient.blockMember(context, current.id, targetUserId)
+                                                    }
+                                                    val sessionCurrent = FynxBackendClient.isRequestSessionCurrent(
+                                                        expectedAccountKey,
+                                                        FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase(),
+                                                        expectedToken,
+                                                        FynxBackendClient.accessToken(context)
+                                                    )
+                                                    if (!sessionCurrent) {
+                                                        message = "Your account changed. Reopen the group before changing block settings."
+                                                    } else {
+                                                        result.onSuccess {
+                                                            blockedMemberIds = if (unblock) blockedMemberIds - targetUserId else blockedMemberIds + targetUserId
+                                                            message = if (unblock) "Member unblocked for your account." else "Member blocked for your account."
+                                                        }.onFailure {
+                                                            message = if (unblock) "Member could not be unblocked. Please try again." else "Member could not be blocked. Please try again."
+                                                        }
+                                                    }
+                                                } finally {
+                                                    busyMemberAction = null
+                                                }
+                                            }
+                                        }
+                                    ) { Text(if (blocked) "Unblock for me" else "Block for me") }
+                                }
+                            }
                         }
                     }
                     if (confirmRemoveMember == normalizedUsername && canManage && !isOwnerMember && !isSelfMember) {
