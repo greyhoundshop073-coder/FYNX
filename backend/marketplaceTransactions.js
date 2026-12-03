@@ -51,18 +51,16 @@ export function registerMarketplaceTransactionRoutes({ app, pool, auth }) {
   const publicOrder = (row) => ({id:String(row.id),buyerId:String(row.buyer_id),sellerId:String(row.seller_id),listingId:String(row.listing_id),quantity:Number(row.quantity),unitPrice:Number(row.unit_price),deliveryFee:Number(row.delivery_fee),productSubtotal:Number(row.product_subtotal ?? (Number(row.unit_price)*Number(row.quantity))),marketplaceFee:Number(row.marketplace_fee ?? 0),marketplaceFeeBuyer:Number(row.marketplace_fee_buyer ?? 0),marketplaceFeeSeller:Number(row.marketplace_fee_seller ?? 0),paymentProviderFee:Number(row.payment_provider_fee ?? 0),discountAmount:Number(row.discount_amount ?? 0),buyerTotal:Number(row.buyer_total ?? row.total_amount),sellerNetAmount:Number(row.seller_net_amount ?? row.total_amount),totalAmount:Number(row.total_amount),currency:row.currency,feePolicy:row.fee_policy || 'ZERO',feePolicyVersion:row.fee_policy_version || 'legacy',providerFeePayer:row.provider_fee_payer || 'FYNX',product:row.product_snapshot,status:row.status,paymentReference:row.payment_reference||null,trackingReference:row.tracking_reference||null,shippedAt:row.shipped_at,deliveredAt:row.delivered_at,inspectionDeadline:row.inspection_deadline,completedAt:row.completed_at,cancelledAt:row.cancelled_at,createdAt:row.created_at,updatedAt:row.updated_at});
 
   const feeConfig = () => {
-    const configuredMode = String(process.env.FYNX_MARKETPLACE_FEE_MODE || 'SELLER').trim().toUpperCase();
-    if (!['ZERO','BUYER','SELLER','SPLIT'].includes(configuredMode)) throw new Error('unsupported marketplace fee mode');
-    const mode = configuredMode;
+    // Marketplace commission is always paid by the seller; deployment settings cannot shift it to buyers.
+    const mode = 'SELLER';
     const bps = Math.min(10000, Math.max(0, Number.parseInt(process.env.FYNX_MARKETPLACE_FEE_BPS || '500', 10) || 0));
     const fixed = Math.max(0, Number(process.env.FYNX_MARKETPLACE_FEE_FIXED || '0') || 0);
-    const buyerShare = Math.min(10000, Math.max(0, Number.parseInt(process.env.FYNX_MARKETPLACE_FEE_BUYER_SHARE_BPS || '5000', 10) || 0));
     const version = String(process.env.FYNX_MARKETPLACE_FEE_POLICY_VERSION || '1').trim().slice(0, 64) || '1';
     // Paystack provider fees are recorded after settlement, but this order model does not yet have a deterministic provider-fee quote. Until that exists, only FYNX may be configured as payer; BUYER/SELLER would otherwise be a false accounting promise.
     const requestedProviderFeePayer = String(process.env.FYNX_MARKETPLACE_PROVIDER_FEE_PAYER || 'FYNX').toUpperCase();
     const providerFeePayer = requestedProviderFeePayer === 'FYNX' ? 'FYNX' : null;
     if (!providerFeePayer) throw new Error('unsupported marketplace provider fee payer; only FYNX is supported until provider-fee pricing is implemented');
-    return { mode, bps, fixed, buyerShare, version, providerFeePayer };
+    return { mode, bps, fixed, version, providerFeePayer };
   };
 
 
@@ -361,7 +359,7 @@ export function registerMarketplaceTransactionRoutes({ app, pool, auth }) {
       const config=feeConfig();
       const rawFee=Math.round((productSubtotal*(config.bps/10000)+config.fixed)*100)/100;
       const totalFee=Math.max(0,rawFee);
-      const buyerShare=config.mode==='BUYER'?1:config.mode==='SELLER'?0:config.mode==='SPLIT'?(config.buyerShare/10000):0;
+      const buyerShare=0;
       const marketplaceFeeBuyer=Math.round(totalFee*buyerShare*100)/100;
       const marketplaceFeeSeller=Math.round((totalFee-marketplaceFeeBuyer)*100)/100;
       const buyerTotal=Math.round((productSubtotal+deliveryFee+marketplaceFeeBuyer)*100)/100;
