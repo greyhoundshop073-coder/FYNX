@@ -1164,9 +1164,9 @@ internal fun FynxMarketplaceSellerCenterPanel(
                         border = BorderStroke(1.dp, FynxDesign.AzureBlue.copy(alpha = 0.22f))
                     ) {
                         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("FYNX Marketplace fee · default 5% paid by buyer", color = FynxDesign.AzureBlue, fontWeight = FontWeight.Bold)
+                            Text("FYNX Marketplace commission · default 5%", color = FynxDesign.AzureBlue, fontWeight = FontWeight.Bold)
                             Text(
-                                "The default Marketplace fee is 5% of the product subtotal and is added to the buyer's checkout total. Seller proceeds are calculated separately and do not deduct this fee under the default policy. The exact fee split is calculated by the server and recorded on each order. wallet top-ups and bank withdrawals are not charged this fee. Refunds and reversals follow the order's settlement record.",
+                                "The default seller commission is 5% of the product subtotal on new Marketplace sales. The exact amount is calculated by the server and shown on each order. Seller proceeds already reflect the commission; wallet top-ups and bank withdrawals are not charged this fee. Refunds and reversals follow the order's settlement record.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1208,7 +1208,7 @@ internal fun FynxMarketplaceSellerCenterPanel(
                             Text(currency, fontWeight = FontWeight.Bold)
                             MoneySummaryRow("Gross product sales", grossSales, currency)
                             MoneySummaryRow("Delivery fees", deliveryFees, currency)
-                            MoneySummaryRow("Seller-side FYNX fee", marketplaceFees, currency)
+                            MoneySummaryRow("FYNX commission", marketplaceFees, currency)
                             MoneySummaryRow("Net seller earnings", netEarnings, currency)
                             Text(
                                 "Net seller earnings include delivery fees and deduct the seller-side FYNX commission.",
@@ -1280,7 +1280,7 @@ internal fun FynxMarketplaceSellerCenterPanel(
                                     "COMPLETED · PAYOUT FAILED · RECONCILIATION REQUIRED"
                                 else -> "${record.funds} • payout ${record.payoutStatus}"
                             }
-                            Text("$settlementLabel • Seller-side FYNX fee ${formatSellerMoney(record.marketplaceFee, record.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$settlementLabel • FYNX commission ${formatSellerMoney(record.marketplaceFee, record.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (record.updatedAt.isNotBlank()) Text(record.updatedAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             HorizontalDivider(Modifier.padding(vertical = 5.dp))
                         }
