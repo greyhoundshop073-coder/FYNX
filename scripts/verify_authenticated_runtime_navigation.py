@@ -5842,6 +5842,38 @@ if CHAT_GROUPS_VISUALS_ONLY:
         else:
             FAILURES.append("Chat list and account deep link did not expose the real private ConversationPanel.")
 
+        # Exercise the real private-chat attachment sheet and per-chat settings as a user.
+        # Only open/capture/dismiss these surfaces; do not grant permissions, send media,
+        # change preferences, clear history, or invoke any external share action.
+        if private_xml:
+            chat_attach_xml = tap_control(
+                private_xml, ["Attachments"], "chat-attachment-menu",
+                ["Camera", "Gallery", "Files", "Location", "Contact", "Poll", "Video note"]
+            )
+            if chat_attach_xml:
+                (ROOT/"chat-attachment-menu.xml").write_text(chat_attach_xml+"\\n", encoding="utf-8")
+                report.append("- PASS: private-chat plus menu exposes Camera, Gallery, Files, Location, Contact, Poll and Video note.")
+                run("adb", "shell", "input", "keyevent", "4")
+                time.sleep(0.5)
+                chat_after_attachment = dump_ui("chat-after-attachment-dismiss.xml")
+                chat_more_xml = tap_control(
+                    chat_after_attachment, ["More"], "chat-more-menu", ["Chat settings"]
+                )
+                if chat_more_xml:
+                    chat_settings_xml = tap_control(
+                        chat_more_xml, ["Chat settings"], "chat-settings",
+                        ["Chat Settings", "Notifications"]
+                    )
+                    if chat_settings_xml:
+                        (ROOT/"chat-settings.xml").write_text(chat_settings_xml+"\\n", encoding="utf-8")
+                        report.append("- PASS: opened and captured the actual per-conversation Chat Settings screen.")
+                        run("adb", "shell", "input", "keyevent", "4")
+                        time.sleep(0.5)
+                    else:
+                        FAILURES.append("Private chat More menu exposed Chat settings, but the settings screen did not open.")
+                else:
+                    FAILURES.append("Private chat More menu did not expose Chat settings.")
+
     home_again = restore_home_after_restart("chat-groups-return-home")
     if home_again:
         chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Search chats"])
@@ -5880,6 +5912,37 @@ if CHAT_GROUPS_VISUALS_ONLY:
                         screenshot("group-chat-inside.png")
                         (ROOT/"group-chat-inside.xml").write_text(group_xml+"\n", encoding="utf-8")
                         report.append("- PASS: captured the active FynxGroupConversationPanel for the persisted app-created fixture.")
+
+                        # Open the group composer attachment panel and Group Settings.
+                        # Do not select media, share a location/contact, toggle a setting,
+                        # or make any server mutation from this disposable local fixture.
+                        group_attach_xml = tap_control(
+                            group_xml, ["Add attachment"], "group-attachment-menu",
+                            ["Camera", "Video note", "Gallery", "Files", "Location", "Contact", "Create poll"]
+                        )
+                        if group_attach_xml:
+                            (ROOT/"group-attachment-menu.xml").write_text(group_attach_xml+"\\n", encoding="utf-8")
+                            report.append("- PASS: group plus menu exposes Camera, Video note, Gallery, Files, Location, Contact and Create poll.")
+                            run("adb", "shell", "input", "keyevent", "4")
+                            time.sleep(0.5)
+                            group_after_attachment = dump_ui("group-after-attachment-dismiss.xml")
+                            group_more_xml = tap_control(
+                                group_after_attachment, ["More"], "group-more-menu", ["Group settings"]
+                            )
+                            if group_more_xml:
+                                group_settings_xml = tap_control(
+                                    group_more_xml, ["Group settings"], "group-settings",
+                                    ["Group settings", "Notifications", "Permissions"]
+                                )
+                                if group_settings_xml:
+                                    (ROOT/"group-settings.xml").write_text(group_settings_xml+"\\n", encoding="utf-8")
+                                    report.append("- PASS: opened and captured the actual Group Settings screen.")
+                                    run("adb", "shell", "input", "keyevent", "4")
+                                    time.sleep(0.5)
+                                else:
+                                    FAILURES.append("Group More menu exposed Group settings, but the settings screen did not open.")
+                            else:
+                                FAILURES.append("Group More menu did not expose Group settings.")
                 elif group_name:
                     FAILURES.append("The app-created persisted group did not expose an active FynxGroupConversationPanel.")
             finally:
@@ -5892,6 +5955,10 @@ if CHAT_GROUPS_VISUALS_ONLY:
         "chat-groups-create-dialog.png",
         "chat-groups-created-fixture.png",
         "group-chat-inside.png",
+        "authenticated-chat-attachment-menu.png",
+        "authenticated-chat-settings.png",
+        "authenticated-group-attachment-menu.png",
+        "authenticated-group-settings.png",
     ]
     missing = [name for name in required_images if not (ROOT/name).is_file() or (ROOT/name).stat().st_size < 12000]
     if missing:
