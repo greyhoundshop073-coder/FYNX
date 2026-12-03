@@ -14,10 +14,10 @@ const sellerCenter = fs.readFileSync(new URL('../app/src/main/java/com/fynx/app/
 const checks = [
   ['AI Marketplace search includes NGN and USD listings', ai.includes("UPPER(COALESCE(l.currency,'')) IN ('NGN','USD')")],
   ['legacy Marketplace order route accepts NGN and USD', transactions.includes("!['NGN','USD'].includes(currency)")],
-  ['checkout quote keeps the FYNX 5% seller fee', quote.includes("FYNX_MARKETPLACE_FEE_MODE || 'SELLER'") && quote.includes("FYNX_MARKETPLACE_FEE_BPS || '500'")],
+  ['checkout quote always assigns the FYNX commission to the seller', quote.includes("const mode = 'SELLER'") && quote.includes('const buyerShare = 0;') && !quote.includes('FYNX_MARKETPLACE_FEE_MODE') && quote.includes("FYNX_MARKETPLACE_FEE_BPS || '500'")],
   ['checkout quote accepts NGN and USD', quote.includes("!['NGN', 'USD'].includes(currency)")],
   ['multi-product checkout rejects mixed currencies', quote.includes('a multi-product checkout cannot mix NGN and USD')],
-  ['protected checkout keeps the FYNX 5% seller fee', checkout.includes("FYNX_MARKETPLACE_FEE_MODE || 'SELLER'") && checkout.includes("FYNX_MARKETPLACE_FEE_BPS || '500'")],
+  ['protected checkout rejects any quote that charges Marketplace commission to the buyer', checkout.includes("feeMode !== 'SELLER'") && checkout.includes('marketplaceFeeBuyer > 0.02') && checkout.includes('Math.abs(totalFee - marketplaceFeeSeller) > 0.02')],
   ['new Marketplace listings accept NGN and USD', social.includes('!["NGN","USD"].includes(currency)')],
   ['legacy Marketplace discovery includes NGN and USD', social.includes("UPPER(COALESCE(l.currency,'')) IN ('NGN','USD')")],
   ['smart discovery and exact listing lookup include NGN and USD', discovery.includes("UPPER(COALESCE(l.currency,'')) IN ('NGN','USD')") && discovery.includes("WHERE l.id=$1 AND UPPER(COALESCE(l.currency,'')) IN ('NGN','USD')")],
