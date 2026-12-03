@@ -3588,7 +3588,7 @@ internal fun parseMarketplaceMultiCheckoutQuoteResponse(
         !sumsTo(total, items.sumOf { it.total }) ||
         !sumsTo(total, subtotal + deliveryFee + buyerFee)
     ) {
-        throw IllegalStateException("The checkout total does not reconcile with all products, delivery and FYNX fees.")
+        throw IllegalStateException("The checkout total does not reconcile with the product and delivery amounts.")
     }
     return FynxMarketplaceMultiQuote(
         id = quoteId,
@@ -3825,7 +3825,6 @@ private fun FynxMarketplaceMultiCheckoutDialog(context: android.content.Context,
     }
     Text("Subtotal: "+q.currency+" "+String.format(Locale.US,"%,.2f",q.subtotal))
     Text("Delivery: "+q.currency+" "+String.format(Locale.US,"%,.2f",q.deliveryFee))
-    Text("FYNX fee: "+q.currency+" "+String.format(Locale.US,"%,.2f",q.fee))
     Text("Total: "+q.currency+" "+String.format(Locale.US,"%,.2f",q.total),style=MaterialTheme.typography.titleLarge)
     Text("The amount above is the server-authoritative quote. FYNX will revalidate inventory and totals before creating the protected checkout.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 };message?.let{Text(it,color=MaterialTheme.colorScheme.error)}}},confirmButton={Button(enabled=quote!=null&&!busy,onClick={val q=quote?:return@Button;if(marketplaceQuoteExpired(q.expiresAt)){quote=null;message="This quote has expired. Review the exact total again.";return@Button};busy=true;scope.launch{createMultiOrder(context,lines(),q).onSuccess{created->onPaymentReady(created.checkoutId,created.total,created.currency);busy=false}.onFailure{message=marketplacePaymentFailureMessage(it);busy=false}}}){Text("Place order & pay")}},dismissButton={TextButton(onClick=onClose,enabled=!busy){Text("Cancel")}})
