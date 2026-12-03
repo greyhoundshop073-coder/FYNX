@@ -207,6 +207,17 @@ try {
   assert.equal(expiryReaction.body?.message?.expiresAt, initialExpiry, "reacting to a disappearing message must preserve expiry metadata");
   await client.query("UPDATE fynx_groups SET disappearing_seconds=0 WHERE id=$1", [groupId]);
 
+  const invalidVoiceDuration = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Invalid voice duration must not be accepted",
+    attachmentType: "audio", voiceDurationMs: 120001
+  });
+  assert.equal(invalidVoiceDuration.statusCode, 400, "group voice-note duration must be bounded to two minutes");
+  const durationWithoutAudio = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Duration metadata requires an uploaded audio attachment",
+    attachmentType: "image", voiceDurationMs: 15000
+  });
+  assert.equal(durationWithoutAudio.statusCode, 400, "voice duration must not be attached to non-audio messages");
+
   const rootMessageId = randomUUID();
   const rootText = "The order has arrived at the warehouse.";
   const rootSend = await call("POST", messagePath, params, adminId, { id: rootMessageId, text: rootText });
