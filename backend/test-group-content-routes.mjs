@@ -451,8 +451,8 @@ try {
   // while newly sent messages receive the group-configured expiry and disappear from history.
   await client.query("UPDATE fynx_groups SET disappearing_seconds=60 WHERE id=$1", [groupId]);
   const expiringId = randomUUID();
-  const expiringSend = await call("POST", messagePath, params, adminId, { id: expiringId, text: "server expiry contract marker" });
-  assert.equal(expiringSend.statusCode, 201);
+  const serverExpirySend = await call("POST", messagePath, params, adminId, { id: expiringId, text: "server expiry contract marker" });
+  assert.equal(serverExpirySend.statusCode, 201);
   const expiryRow = (await client.query("SELECT expires_at FROM fynx_group_messages WHERE id=$1", [expiringId])).rows[0];
   assert.ok(expiryRow?.expires_at, "new group messages must receive a server expiry when configured");
   assert.ok(new Date(expiryRow.expires_at).getTime() > Date.now() && new Date(expiryRow.expires_at).getTime() <= Date.now()+61000,
