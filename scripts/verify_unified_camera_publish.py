@@ -9,18 +9,19 @@ home = read("app/src/main/java/com/fynx/app/ui/FynxHomeSocialHubPanel.kt")
 hub = read("app/src/main/java/com/fynx/app/ui/FynxStatusHubPanel.kt")
 app = read("app/src/main/java/com/fynx/app/ui/FynxApp.kt")
 camera = read("app/src/main/java/com/fynx/app/ui/FynxCameraCapturePanel.kt")
-status_client = read("app/src/main/java/com/fynx/app/ui/FynxStatusClient.kt")
+status_composer = read("app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt")
 
 checks = [
     ("new camera media exposes a separate Status — Your Story action", "showYourStoryAction = cameraEditingMediaUri == null" in home and "onShareToStatus = { uri, type ->" in home),
     ("camera Status action closes camera and hands media to the existing Status composer", "onOpenStatusWithMedia(uri, type)" in home and "statusInitialMediaUri = uri" in app and "statusInitialMediaType = if (type == \"video\") FynxStatusType.VIDEO else FynxStatusType.PHOTO" in app),
-    ("Status composer accepts handed-off media without publishing automatically", "Accept media handed off from the Home camera" in hub and "composing = true" in hub and "FynxStatusClient.create" in status_client),
+    ("Status composer accepts handed-off media without publishing automatically", "Accept media handed off from the Home camera" in hub and "selectedInitialMedia = FynxRecentMedia(" in hub and "selectedInitialType = mediaType" in hub and "composing = true" in hub),
+    ("existing Status composer continues to use authenticated upload and create APIs", "FynxStatusClient.uploadMedia" in status_composer and "FynxStatusClient.create" in status_composer),
     ("Status hub Add Status camera opens the shared Home camera", "onCamera = { onOpenUnifiedCamera(CameraMode.PHOTO) }" in hub and "onRecordVideo = { onOpenUnifiedCamera(CameraMode.VIDEO) }" in hub),
     ("Status timeline camera opens the shared Home camera", "onCameraClick = { onOpenUnifiedCamera(CameraMode.PHOTO) }" in hub),
     ("Status hub does not create a second CameraX panel", "FynxCameraCapturePanel(" not in hub),
     ("Home receives the shared camera request and its initial mode", "cameraInitialMode = homeCameraInitialMode" in app and "initialMode = activeCameraInitialMode" in home and "activeCameraInitialMode = cameraInitialMode" in home),
     ("Status creator is dismissed before the shared camera dialog opens", "pendingStatusCameraMode = mode" in app and "withFrameNanos { }" in app and "homeCameraRequest += 1" in app),
-    ("the post composer retains the existing Home Feed publishing route", "FynxMultiMediaPostClient.createPost" in home and 'Text("Post")' in home),
+    ("the post composer retains the existing Home Feed publishing route", "FynxMultiMediaPostClient.createPost" in home and 'else -> \"Post\"' in home),
     ("the camera editor retains Next as a separate Home Feed handoff", 'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("gallery selection preserves existing media and enforces four items", "uris.distinct().filterNot { it in capturedUris }" in home and "selected.take(availableSlots)" in home and "val nextUris = (capturedUris + accepted).take(4)" in home),
     ("camera editor tools and effect tiles expose merged accessible labels", "contentDescription = label" in camera and 'CameraEditorRailAction("Text"' in camera and "CameraEffectTile(" in camera),

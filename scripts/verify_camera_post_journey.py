@@ -558,3 +558,16 @@ if failed:
     (report_dir / "camera-to-post-source-gate.txt").write_text(chr(10).join(report) + chr(10), encoding="utf-8")
     raise SystemExit("Camera -> Post journey verification failed: " + ", ".join(failed))
 print(f"Camera -> Post journey verification GREEN ({len(checks)} checks)")
+
+
+checks.extend([
+    ("video Text tool and effect tiles expose accessible tappable labels",
+     'modifier = Modifier.width(58.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
+     and 'modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
+     and 'CameraEditorRailAction("Text"' in camera),
+    ("camera permissions are contextual and microphone permission is deferred until video recording",
+     "FynxCameraPermissionPolicy.entryPermissions()" in camera
+     and "FynxCameraPermissionPolicy.shouldRequestMicrophoneForVideo(hasAudio)" in camera
+     and "openingCameraRequestsOnlyCameraPermission" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")
+     and "microphoneIsRequestedOnlyWhenVideoRecordingNeedsIt" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")),
+])
