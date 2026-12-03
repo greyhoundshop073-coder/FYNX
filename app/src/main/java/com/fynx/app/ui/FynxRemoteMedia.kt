@@ -498,7 +498,7 @@ fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
                 try {
                     val safeAccount = accountKey.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(80)
                     val directory = File(context.cacheDir, "fynx-documents/$safeAccount")
-                    if (!directory.exists() && !directory.mkdirs()) error("File cache is unavailable.")
+                    if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("File cache is unavailable.")
                     val digest = MessageDigest.getInstance("SHA-256")
                         .digest(resolvedUrl.toByteArray(Charsets.UTF_8))
                         .joinToString("") { "%02x".format(it) }
