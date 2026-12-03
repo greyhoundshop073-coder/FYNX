@@ -271,7 +271,7 @@ def main() -> int:
             if photo_camera and find_click_target(photo_camera, "Take photo") and find_click_target(photo_camera, "Switch front/back camera"):
                 photo_ready = wait_for_enabled_control("Take photo", "photo-camera-preview")
                 if photo_ready:
-                    report.append("- PASS Status Take photo opens the shared live CameraX preview in Photo mode after CameraX binding.")
+                    report.append("- PASS Status Take photo opens the shared live CameraX preview in Photo mode.")
                     screenshot("authenticated-status-photo-camera-mode.png")
                 else:
                     FAILURES.append("Status Photo camera controls appeared, but the live CameraX preview never became ready.")
@@ -293,7 +293,7 @@ def main() -> int:
             if video_camera and find_click_target(video_camera, "Record video") and find_click_target(video_camera, "Switch front/back camera"):
                 video_ready = wait_for_enabled_control("Record video", "video-camera-preview")
                 if video_ready:
-                    report.append("- PASS Status Record video opens the shared live CameraX preview in Video mode after CameraX binding.")
+                    report.append("- PASS Status Record video opens the shared live CameraX preview in Video mode.")
                     screenshot("authenticated-status-video-camera-mode.png")
                 else:
                     FAILURES.append("Status Video camera controls appeared, but the live CameraX preview never became ready.")

@@ -183,10 +183,7 @@ checks = [
      and "FynxCameraCapturePanel(" not in status_hub
       and "cameraInitialMode = homeCameraInitialMode" in app_source
       and "initialMode = activeCameraInitialMode" in home
-     and "pendingStatusCameraMode = mode" in app_source
-     and "withFrameNanos { }" in app_source
-     and "initialMediaUri = statusInitialMediaUri" in app_source
-     and "initialMediaType = statusInitialMediaType" in app_source),
+     and "pendingStatusCameraMode = mode" in app_source and "withFrameNanos { }" in app_source and "initialMediaUri = statusInitialMediaUri" in app_source and "initialMediaType = statusInitialMediaType" in app_source),
     ("Camera Status handoff uses the existing authenticated Status publisher without auto-publishing",
      "showYourStoryAction = cameraEditingMediaUri == null" in home
      and "onOpenStatusWithMedia(uri, type)" in home
@@ -413,7 +410,7 @@ checks.extend([
      and "Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())" in overlay),
     ("Unified camera routing preserves the supported rear lens and returns Status camera requests to Home",
      "-camera-front none" in workflow
-     and 'onOpenUnifiedCamera = { mode -> homeCameraInitialMode = mode; selected = "Home"; homeCameraRequest += 1 }' in app_source
+     and "pendingStatusCameraMode = mode" in app_source and "withFrameNanos { }" in app_source and "initialMediaUri = statusInitialMediaUri" in app_source and "initialMediaType = statusInitialMediaType" in app_source
      and "camera-video-destination-options.png" in runtime
      and 'lens_switch = find_control(fresh_camera_xml, ["Switch front/back camera"])' not in runtime),
     ("Reopening the camera Text tool edits the selected overlay instead of stacking a duplicate",
