@@ -1257,10 +1257,6 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                     } else {
                         statusShareChecking = false
                         recordingNotice = null
-                        // The Status composer now owns this URI. Keep an imported Gallery
-                        // working copy alive after the camera dialog leaves composition.
-                        releaseUnneededInitialMediaCopies(setOf(finalUri))
-                        initialMediaHandedOff = true
                         onShareToStatus(finalUri, if (mediaType == "video_note") "video" else mediaType)
                     }
                 } else {

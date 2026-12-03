@@ -148,6 +148,14 @@ fun FynxApp(deepLinkDestination: FynxDeepLinkDestination? = null, deepLinkReques
         pendingStatusCameraMode = null
     }
 
+    // The Home camera must leave composition before the Status composer dialog
+    // is created; otherwise two full-screen Compose Dialog windows can overlap.
+    LaunchedEffect(statusInitialMediaUri, statusInitialMediaType) {
+        if (statusInitialMediaUri == null || statusInitialMediaType == null) return@LaunchedEffect
+        withFrameNanos { }
+        statusCreatorRequested = true
+    }
+
     // Clear transient UI state owned by the previous signed-in identity.
     // Durable chat/outbox data remains partitioned by FynxAuthStore's account key.
     fun clearSessionScopedState() {
@@ -181,6 +189,8 @@ fun FynxApp(deepLinkDestination: FynxDeepLinkDestination? = null, deepLinkReques
         backNavigationRequested = false
         homeCameraRequest = 0
         pendingStatusCameraMode = null
+        statusInitialMediaUri = null
+        statusInitialMediaType = null
     }
 
     var navigationDirection by remember { mutableIntStateOf(1) }
@@ -844,7 +854,7 @@ fun FynxApp(deepLinkDestination: FynxDeepLinkDestination? = null, deepLinkReques
                     label = "FYNX page swipe"
                 ) { page ->
                     when (page) {
-            "Home" -> FynxHomeSocialHubPanel(currentUsername = authSession.username ?: "preview", networkReady = appConnectionState == FynxAppConnectionManager.State.CONNECTED, initialCaption = aiCaptionDraft, onCaptionConsumed = { aiCaptionDraft = null }, cameraRequest = homeCameraRequest, cameraInitialMode = homeCameraInitialMode, onCameraRequestConsumed = { homeCameraRequest = 0 }, onOpenChats = { selected = "Chats" }, onOpenStories = { statusCreatorRequested = false; statusOpenOwner = null; statusOpenId = null; selected = "Stories" }, onOpenStatusOwner = { statusCreatorRequested = false; statusOpenOwner = it; statusOpenId = null; selected = "Stories" }, onCreateStatus = { statusCreatorRequested = true; statusOpenOwner = null; statusOpenId = null }, onOpenStatusWithMedia = { uri, type -> statusInitialMediaUri = uri; statusInitialMediaType = if (type == "video") FynxStatusType.VIDEO else FynxStatusType.PHOTO; statusCreatorRequested = true; statusOpenOwner = null; statusOpenId = null }, onOpenProfile = { selected = "Profile" }, onOpenMarketplace = { selected = "Marketplace" }, onOpenNotifications = { selected = "Notifications" }, onOpenFindPeople = { selected = "Friends" }, onOpenAi = { selected = "AI" }, onOpenAuthorProfile = { profileUser = it }, initialPostId = postOpenId, initialCommentId = postOpenCommentId, onInitialPostConsumed = { postOpenId = null; postOpenCommentId = null })
+            "Home" -> FynxHomeSocialHubPanel(currentUsername = authSession.username ?: "preview", networkReady = appConnectionState == FynxAppConnectionManager.State.CONNECTED, initialCaption = aiCaptionDraft, onCaptionConsumed = { aiCaptionDraft = null }, cameraRequest = homeCameraRequest, cameraInitialMode = homeCameraInitialMode, onCameraRequestConsumed = { homeCameraRequest = 0 }, onOpenChats = { selected = "Chats" }, onOpenStories = { statusCreatorRequested = false; statusOpenOwner = null; statusOpenId = null; selected = "Stories" }, onOpenStatusOwner = { statusCreatorRequested = false; statusOpenOwner = it; statusOpenId = null; selected = "Stories" }, onCreateStatus = { statusCreatorRequested = true; statusOpenOwner = null; statusOpenId = null }, onOpenStatusWithMedia = { uri, type -> statusInitialMediaUri = uri; statusInitialMediaType = if (type == "video") FynxStatusType.VIDEO else FynxStatusType.PHOTO; statusOpenOwner = null; statusOpenId = null }, onOpenProfile = { selected = "Profile" }, onOpenMarketplace = { selected = "Marketplace" }, onOpenNotifications = { selected = "Notifications" }, onOpenFindPeople = { selected = "Friends" }, onOpenAi = { selected = "AI" }, onOpenAuthorProfile = { profileUser = it }, initialPostId = postOpenId, initialCommentId = postOpenCommentId, onInitialPostConsumed = { postOpenId = null; postOpenCommentId = null })
             "Search" -> FynxUniversalSearchPanel(
                 onOpenProfile = { username -> profileUser = username; selected = "Home" },
                 onOpenMarketplaceListing = { listingId -> marketplaceListingId = listingId; selected = "Marketplace" }
