@@ -260,7 +260,7 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText(
             "Enter a delivery city and select a Nigerian state to calculate delivery."
-        ).assertIsDisplayed()
+        ).performScrollTo().assertIsDisplayed()
         assertTrue(
             "An incomplete Nigerian destination must not produce a checkout quote",
             compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isEmpty()
