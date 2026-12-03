@@ -5851,7 +5851,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
                 ["Camera", "Gallery", "Files", "Location", "Contact", "Poll", "Video note"]
             )
             if chat_attach_xml:
-                (ROOT/"chat-attachment-menu.xml").write_text(chat_attach_xml+"\\n", encoding="utf-8")
+                (ROOT/"chat-attachment-menu.xml").write_text(chat_attach_xml+"\n", encoding="utf-8")
                 report.append("- PASS: private-chat plus menu exposes Camera, Gallery, Files, Location, Contact, Poll and Video note.")
                 run("adb", "shell", "input", "keyevent", "4")
                 time.sleep(0.5)
@@ -5865,7 +5865,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
                         ["Chat Settings", "Notifications"]
                     )
                     if chat_settings_xml:
-                        (ROOT/"chat-settings.xml").write_text(chat_settings_xml+"\\n", encoding="utf-8")
+                        (ROOT/"chat-settings.xml").write_text(chat_settings_xml+"\n", encoding="utf-8")
                         report.append("- PASS: opened and captured the actual per-conversation Chat Settings screen.")
                         run("adb", "shell", "input", "keyevent", "4")
                         time.sleep(0.5)
@@ -5921,7 +5921,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
                             ["Camera", "Video note", "Gallery", "Files", "Location", "Contact", "Create poll"]
                         )
                         if group_attach_xml:
-                            (ROOT/"group-attachment-menu.xml").write_text(group_attach_xml+"\\n", encoding="utf-8")
+                            (ROOT/"group-attachment-menu.xml").write_text(group_attach_xml+"\n", encoding="utf-8")
                             report.append("- PASS: group plus menu exposes Camera, Video note, Gallery, Files, Location, Contact and Create poll.")
                             run("adb", "shell", "input", "keyevent", "4")
                             time.sleep(0.5)
@@ -5935,7 +5935,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
                                     ["Group settings", "Notifications", "Permissions"]
                                 )
                                 if group_settings_xml:
-                                    (ROOT/"group-settings.xml").write_text(group_settings_xml+"\\n", encoding="utf-8")
+                                    (ROOT/"group-settings.xml").write_text(group_settings_xml+"\n", encoding="utf-8")
                                     report.append("- PASS: opened and captured the actual Group Settings screen.")
                                     run("adb", "shell", "input", "keyevent", "4")
                                     time.sleep(0.5)
