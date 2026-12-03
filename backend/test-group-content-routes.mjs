@@ -434,6 +434,10 @@ try {
   assert.equal(blockedHistory.statusCode, 200);
   assert.ok(blockedHistory.body.messages.every(message => message.senderUsername !== adminUsername),
     "a blocker must not receive the blocked sender's messages in server history");
+  const blockedReply = await call("POST", messagePath, params, memberId, {
+    id: randomUUID(), text: "Reply to a sender I blocked", replyToId: paginationIds[0]
+  });
+  assert.equal(blockedReply.statusCode, 400, "a viewer cannot reply to a message hidden by their group member block");
   const unaffectedHistory = await call("GET", messagePath, params, adminId, {}, { q: "pagination marker" });
   assert.ok(unaffectedHistory.body.messages.some(message => message.senderUsername === adminUsername),
     "blocking must not change another member's view");

@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 object FynxGroupRemoteClient {
     data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null)
     data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN",val supportsReadReceipts:Boolean=false)
-    data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?)
+    data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?,val expiresAt:Long?=null)
     data class RemoteSharedPage(val items:List<RemoteSharedItem>,val hasMore:Boolean,val page:Int,val category:String,val historyScope:String)
     private val sendMutex = Mutex()
     private val rsvpMutex = Mutex()
@@ -193,7 +193,8 @@ object FynxGroupRemoteClient {
                     item.optString("attachmentMediaId").takeIf { it.isNotBlank()&&it!="null" },
                     item.optString("attachmentType").takeIf { it.isNotBlank()&&it!="null" },
                     item.optString("attachmentUrl").takeIf { it.isNotBlank()&&it!="null" },
-                    item.optString("linkUrl").takeIf { it.isNotBlank()&&it!="null" }))
+                    item.optString("linkUrl").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optLong("expiresAt").takeIf { item.has("expiresAt") && !item.isNull("expiresAt") && it > 0L }))
             }
         }
         RemoteSharedPage(items,root.optBoolean("hasMore"),root.optInt("page",safePage),root.optString("category",category),root.optString("historyScope","UNKNOWN"))

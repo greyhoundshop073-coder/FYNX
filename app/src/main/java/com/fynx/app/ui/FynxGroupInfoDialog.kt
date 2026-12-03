@@ -204,7 +204,8 @@ fun FynxGroupInfoDialog(
                                         type=if(item.attachmentType=="video"||item.attachmentType=="video_note")"video" else "image",
                                         modifier=Modifier.fillMaxWidth().heightIn(max=190.dp),
                                         autoPlay=false,
-                                        allowImagePreview=true
+                                        allowImagePreview=true,
+                                        expiresAt=item.expiresAt
                                     )
                                     if(category=="files")Text("Open the original message to preview or download this attachment.",color=Color(0xFF9EABB8),style=MaterialTheme.typography.bodySmall)
                                 }

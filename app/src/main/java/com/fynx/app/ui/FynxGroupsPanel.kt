@@ -1086,8 +1086,17 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                 currentUsername,
                                 FynxBackendClient.baseUrl(context)
                             )
-                            val isNewIncoming = !incoming.fromMe && latestMessages.none { it.id == incoming.id }
-                            val merged = (latestMessages.filterNot { it.id == incoming.id } + incoming)
+                            val now = System.currentTimeMillis()
+                            val unexpiredCurrent = latestMessages.filter { it.expiresAt == null || it.expiresAt > now }
+                            if (incoming.expiresAt != null && incoming.expiresAt <= now) {
+                                messages = unexpiredCurrent
+                                withContext(Dispatchers.IO) {
+                                    if (isCurrentGroupAccount(groupAccountKey)) FynxChatStore.save(context, "group_$groupId", unexpiredCurrent)
+                                }
+                                return@launch
+                            }
+                            val isNewIncoming = !incoming.fromMe && unexpiredCurrent.none { it.id == incoming.id }
+                            val merged = (unexpiredCurrent.filterNot { it.id == incoming.id } + incoming)
                                 .distinctBy { it.id }
                                 .sortedBy { it.timestamp }
                             if (!isCurrentGroupAccount(groupAccountKey)) return@launch
@@ -1591,10 +1600,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                     if (message.attachmentType == "audio") FynxRemoteAudio(message.attachmentUri, Modifier.fillMaxWidth())
                                     else if (message.attachmentType == "video_note") {
                                         Box(Modifier.size(170.dp).clip(CircleShape)) {
-                                            FynxRemoteMedia(message.attachmentUri, "video", Modifier.fillMaxSize(), rounded = false, loopVideo = true, autoPlay = false, allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe)
+                                            FynxRemoteMedia(message.attachmentUri, "video", Modifier.fillMaxSize(), rounded = false, loopVideo = true, autoPlay = false, allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe, expiresAt = message.expiresAt)
                                             Surface(color = Color.Black.copy(alpha = 0.46f), shape = CircleShape, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) { Text("Video note", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
                                         }
-                                    } else FynxRemoteMedia(message.attachmentUri, message.attachmentType ?: "image", Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe)
+                                    } else FynxRemoteMedia(message.attachmentUri, message.attachmentType ?: "image", Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe, expiresAt = message.expiresAt)
                                 }
                                 if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp)
                                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

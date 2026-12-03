@@ -152,7 +152,8 @@ fun FynxRemoteMedia(
     playbackActive: Boolean = true,
     allowImagePreview: Boolean = true,
     allowVideoPreview: Boolean = false,
-    autoSaveToGallery: Boolean = false
+    autoSaveToGallery: Boolean = false,
+    expiresAt: Long? = null
 ) {
     val context = LocalContext.current
     val resolvedUrl = remember(mediaUrl) { resolveFynxMediaUrl(context, mediaUrl) }
@@ -164,7 +165,28 @@ fun FynxRemoteMedia(
     var videoView by remember(resolvedUrl, type) { mutableStateOf<android.widget.VideoView?>(null) }
     var preparedPlayer by remember(resolvedUrl, type) { mutableStateOf<android.media.MediaPlayer?>(null) }
     var videoPlaying by remember(resolvedUrl, type) { mutableStateOf(false) }
-    LaunchedEffect(resolvedUrl, type, reloadNonce, autoSaveToGallery) {
+    val currentBitmap by rememberUpdatedState(bitmap)
+    val currentAnimatedDrawable by rememberUpdatedState(animatedDrawable)
+    val currentLocalFile by rememberUpdatedState(localFile)
+    val currentVideoView by rememberUpdatedState(videoView)
+    LaunchedEffect(resolvedUrl, expiresAt) {
+        val expiry = expiresAt ?: return@LaunchedEffect
+        val remaining = expiry - System.currentTimeMillis()
+        if (remaining > 0L) delay(remaining)
+        withContext(Dispatchers.IO) {
+            remoteMediaCacheFile(context, resolvedUrl, ".media")?.delete()
+            remoteMediaCacheFile(context, resolvedUrl, ".image")?.delete()
+        }
+        currentVideoView?.stopPlayback()
+        currentLocalFile?.delete()
+        currentBitmap?.takeUnless { it.isRecycled }?.recycle()
+        (currentAnimatedDrawable as? AnimatedImageDrawable)?.stop()
+        bitmap = null
+        animatedDrawable = null
+        localFile = null
+        kind = "error"
+    }
+    LaunchedEffect(resolvedUrl, type, reloadNonce, autoSaveToGallery, expiresAt) {
         kind = "loading"; bitmap = null; animatedDrawable = null; localFile = null; videoView = null; videoPlaying = false
         try {
             val loaded = withContext(Dispatchers.IO) {
@@ -172,6 +194,11 @@ fun FynxRemoteMedia(
                 val extension = if (isKnownVideo) ".media" else ".image"
                 val cacheTarget = remoteMediaCacheFile(context, resolvedUrl, extension)
                 val target = cacheTarget ?: File.createTempFile("fynx_media_", ".media", context.cacheDir)
+                if (expiresAt != null && expiresAt <= System.currentTimeMillis()) {
+                    cacheTarget?.delete()
+                    target.delete()
+                    throw IllegalStateException("This group media has expired")
+                }
                 val result = if (cacheTarget?.exists() == true && cacheTarget.length() in 1..MAX_REMOTE_MEDIA_BYTES) {
                     cacheTarget.setLastModified(System.currentTimeMillis())
                     Result.success(FynxBackendClient.DownloadedMedia(null, cacheTarget.length()))
@@ -184,6 +211,11 @@ fun FynxRemoteMedia(
                     }
                 }
                 result.getOrThrow().let { downloaded ->
+                    if (expiresAt != null && expiresAt <= System.currentTimeMillis()) {
+                        cacheTarget?.delete()
+                        target.delete()
+                        throw IllegalStateException("This group media has expired")
+                    }
                     val contentType = downloaded.contentType.orEmpty()
                     if (autoSaveToGallery) runCatching { saveRemoteMediaToGallery(context, target, contentType, type, resolvedUrl) }
                     val isVideo = isKnownVideo || (type.equals("auto", true) && contentType.startsWith("video/"))
@@ -220,8 +252,6 @@ fun FynxRemoteMedia(
         if (playbackActive && autoPlay) { if (!view.isPlaying) runCatching { view.start(); videoPlaying = true } }
         else if (!playbackActive) { if (view.isPlaying) runCatching { view.pause() }; videoPlaying = false }
     }
-    val currentBitmap by rememberUpdatedState(bitmap)
-    val currentAnimatedDrawable by rememberUpdatedState(animatedDrawable)
     DisposableEffect(resolvedUrl, type) {
         onDispose {
             videoView?.stopPlayback()

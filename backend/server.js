@@ -312,6 +312,7 @@ async function broadcastGroupMessage(groupId, message) {
        JOIN fynx_group_messages source
          ON source.group_id = gm.group_id AND source.id = $2
        WHERE gm.group_id = $1
+         AND (source.expires_at IS NULL OR source.expires_at > NOW())
          AND (
            gm.user_id = source.sender_id
            OR NOT EXISTS (
@@ -903,11 +904,22 @@ app.get("/api/media/:id", auth, async (req, res) => {
     let groupMessageMediaFlag = "FALSE AS group_message_media";
     let ownerMediaAuthorization = "mm.owner_id = $2";
     const groupMediaSchema = await pool.query(
-      "SELECT to_regclass('public.fynx_group_messages') AS messages, to_regclass('public.fynx_group_members') AS members, to_regclass('public.fynx_groups') AS groups, EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='fynx_groups' AND column_name='show_history_to_new_members') AS has_history_visibility"
+      "SELECT to_regclass('public.fynx_group_messages') AS messages, to_regclass('public.fynx_group_members') AS members, to_regclass('public.fynx_groups') AS groups, to_regclass('public.fynx_group_member_blocks') AS member_blocks, EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='fynx_groups' AND column_name='show_history_to_new_members') AS has_history_visibility, EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='fynx_group_messages' AND column_name='expires_at') AS has_message_expiry"
     );
     if (groupMediaSchema.rows[0]?.messages && groupMediaSchema.rows[0]?.members) {
       const groupHistoryVisibility = groupMediaSchema.rows[0]?.has_history_visibility
         ? 'AND (group_settings.show_history_to_new_members IS DISTINCT FROM FALSE OR gm.created_at >= gmem.created_at)'
+        : '';
+      const groupExpiryVisibility = groupMediaSchema.rows[0]?.has_message_expiry
+        ? 'AND (gm.expires_at IS NULL OR gm.expires_at > NOW())'
+        : '';
+      const groupMemberBlockVisibility = groupMediaSchema.rows[0]?.member_blocks
+        ? `AND NOT EXISTS (
+            SELECT 1 FROM fynx_group_member_blocks block
+            WHERE block.group_id = gm.group_id
+              AND block.blocker_user_id = $2
+              AND block.blocked_user_id = gm.sender_id
+          )`
         : '';
       const groupMessageAccess = `EXISTS (
         SELECT 1
@@ -918,6 +930,8 @@ app.get("/api/media/:id", auth, async (req, res) => {
           AND gm.deleted_at IS NULL
           AND gmem.user_id = $2
           ${groupHistoryVisibility}
+          ${groupExpiryVisibility}
+          ${groupMemberBlockVisibility}
       )`;
       groupMessageAuthorization = `OR ${groupMessageAccess}`;
       groupMessageMediaFlag = `${groupMessageAccess} AS group_message_media`;

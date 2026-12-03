@@ -44,6 +44,13 @@ const groupMessageAccess = `EXISTS (
   WHERE gm.attachment_media_id = mm.id
     AND gm.deleted_at IS NULL
     AND gmem.user_id = $2
+    AND (gm.expires_at IS NULL OR gm.expires_at > NOW())
+    AND NOT EXISTS (
+      SELECT 1 FROM fynx_group_member_blocks block
+      WHERE block.group_id = gm.group_id
+        AND block.blocker_user_id = $2
+        AND block.blocked_user_id = gm.sender_id
+    )
 )`;
 const groupMessageAuthorization = `OR ${groupMessageAccess}`;
 const groupMessageMediaFlag = `${groupMessageAccess} AS group_message_media`;
@@ -71,12 +78,13 @@ try {
     "CREATE TEMP TABLE privacy_settings (user_id BIGINT, profile_visibility TEXT)",
     "CREATE TEMP TABLE friendships (user_id BIGINT, friend_id BIGINT, status TEXT)",
     "CREATE TEMP TABLE statuses (media_id BIGINT, expires_at TIMESTAMPTZ, owner_id BIGINT, audience TEXT)",
-    "CREATE TEMP TABLE fynx_group_messages (group_id TEXT, attachment_media_id BIGINT, deleted_at TIMESTAMPTZ)",
+    "CREATE TEMP TABLE fynx_group_messages (group_id TEXT, attachment_media_id BIGINT, deleted_at TIMESTAMPTZ, sender_id BIGINT, expires_at TIMESTAMPTZ)",
     "CREATE TEMP TABLE fynx_group_members (group_id TEXT, user_id BIGINT)",
+    "CREATE TEMP TABLE fynx_group_member_blocks (group_id TEXT, blocker_user_id BIGINT, blocked_user_id BIGINT)",
     "CREATE TEMP TABLE fynx_announcements (media_id BIGINT, published BOOLEAN, scheduled_at TIMESTAMPTZ)",
     "CREATE TEMP TABLE marketplace_seasonal_promotions (artwork_media_id BIGINT, active BOOLEAN, starts_at TIMESTAMPTZ, ends_at TIMESTAMPTZ)"
   ].join(";"));
-  for (const row of [[100,1],[101,4],[106,1],[107,3],[108,2],[109,1],[110,1],[111,4],[112,5],[113,5],[114,99],[115,1],[116,1],[117,60],[118,61],[119,62],[120,63],[121,10],[122,10],[123,10],[124,70]]) {
+  for (const row of [[100,1],[101,4],[106,1],[107,3],[108,2],[109,1],[110,1],[111,4],[112,5],[113,5],[114,99],[115,1],[116,1],[117,60],[118,61],[119,62],[120,63],[121,10],[122,10],[123,10],[124,70],[125,71],[126,70]]) {
     await db.query("INSERT INTO message_media(id,owner_id,mime_type) VALUES($1,$2,'image/jpeg')", row);
   }
   await db.query("INSERT INTO marketplace_listings(id,seller_id,active,quantity,currency,media_ids) VALUES (1,1,TRUE,3,'NGN','[\"100\",\"101\"]'), (2,1,FALSE,3,'NGN','[\"106\"]'), (3,3,TRUE,3,'USD','[\"107\"]'), (4,1,TRUE,0,'NGN','[\"115\"]'), (5,1,TRUE,2,'EUR','[\"116\"]')");
@@ -87,8 +95,9 @@ try {
   await db.query("INSERT INTO statuses VALUES(112,NOW()+INTERVAL '1 hour',5,'EVERYONE'),(113,NOW()+INTERVAL '1 hour',5,'FRIENDS')");
   await db.query("INSERT INTO marketplace_seasonal_promotions VALUES (117,TRUE,NOW()-INTERVAL '1 hour',NOW()+INTERVAL '1 hour'), (118,FALSE,NOW()-INTERVAL '1 hour',NOW()+INTERVAL '1 hour'), (119,TRUE,NOW()-INTERVAL '2 hours',NOW()-INTERVAL '1 hour'), (120,TRUE,NOW()+INTERVAL '1 hour',NOW()+INTERVAL '2 hours')");
   await db.query("INSERT INTO fynx_announcements VALUES (121,TRUE,NOW()-INTERVAL '1 hour'),(122,TRUE,NOW()+INTERVAL '1 hour'),(123,FALSE,NULL)");
-  await db.query("INSERT INTO fynx_group_messages(group_id,attachment_media_id,deleted_at) VALUES ('group-1',124,NULL)");
+  await db.query("INSERT INTO fynx_group_messages(group_id,attachment_media_id,deleted_at,sender_id,expires_at) VALUES ('group-1',124,NULL,70,NULL),('group-1',125,NULL,71,NULL),('group-1',126,NULL,70,NOW()-INTERVAL '1 second')");
   await db.query("INSERT INTO fynx_group_members(group_id,user_id) VALUES ('group-1',2)");
+  await db.query("INSERT INTO fynx_group_member_blocks(group_id,blocker_user_id,blocked_user_id) VALUES ('group-1',2,71)");
   const allowed = async (id, viewer) => (await db.query(sql,[id,viewer])).rows.length > 0;
   const groupMemberMedia = (await db.query(sql,[124,2])).rows[0];
   assert.equal(groupMemberMedia?.group_message_media,true,"current group membership must mark attachment as private group media");
@@ -114,7 +123,9 @@ try {
     [121,2,true,"published announcement image"],
     [122,2,false,"future scheduled announcement image"],
     [123,2,false,"unpublished announcement image"],
-    [124,2,true,"current group member can retrieve group attachment"],
+    [124,2,true,"current group member can retrieve active group attachment"],
+    [125,2,false,"a viewer-specific group block denies the blocked sender's attachment"],
+    [126,2,false,"expired group message attachment is denied even to a current member"],
     [124,70,false,"former uploader cannot bypass group membership for active group attachment"],
     [124,3,false,"non-member cannot retrieve group attachment"]
   ];
