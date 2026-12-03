@@ -394,7 +394,7 @@ class FynxOfflineOutboxInstrumentationTest {
             assertEquals(1, FynxOfflineSync.drain(context))
             assertTrue(FynxOfflineOutbox.load(context).isEmpty())
             assertTrue(FynxChatStore.load(context, chatKey).single().delivered)
-            assertFalse(FynxChatStore.load(context, chatKey).single().messagePayload.containsKey("deliveryState"))
+            assertFalse("Server receipt flags must replace local-only outbox delivery state", FynxChatStore.load(context, chatKey).single().messagePayload.containsKey("deliveryState"))
         } finally {
             FynxBackendClient.requestExecutorForTests = null
             FynxOfflineOutbox.load(context).forEach { FynxOfflineOutbox.remove(context, it.id, testUsername) }

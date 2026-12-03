@@ -573,13 +573,15 @@ object FynxProductionMessaging {
         // A response from the server confirms acceptance even when the recipient
         // has not acknowledged delivery. Keep that distinct from local outbox state.
         val fromMe = message.id.startsWith("offline-") || message.senderId == currentUserId
-        val deliveryState = if (!fromMe) null else when {
-            message.read -> "read"
-            message.delivered -> "delivered"
-            message.id.startsWith("offline-") -> "pending"
-            else -> "sent"
+        // Receipt booleans are authoritative once the server accepts a message.
+        // Keep deliveryState in the payload only for local outbox/sent states; do not
+        // persist a redundant "delivered"/"read" marker that survives reconciliation.
+        val payload = when {
+            !fromMe -> message.messagePayload - "deliveryState"
+            message.id.startsWith("offline-") -> message.messagePayload + ("deliveryState" to "pending")
+            message.read || message.delivered -> message.messagePayload - "deliveryState"
+            else -> message.messagePayload + ("deliveryState" to "sent")
         }
-        val payload = deliveryState?.let { message.messagePayload + ("deliveryState" to it) } ?: message.messagePayload
         return ChatMessage(
             text = if (message.deleted) "Message deleted" else message.text,
             // Offline IDs are created locally; do not rely on a live /api/me lookup to render them as outgoing.

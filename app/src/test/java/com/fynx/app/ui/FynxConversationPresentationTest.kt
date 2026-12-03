@@ -73,6 +73,42 @@ class FynxConversationPresentationTest {
     }
 
     @Test
+    fun serverAcknowledgementUsesReceiptFlagsAndClearsLocalOutboxState() {
+        val remote = FynxProductionMessaging.RemoteMessage(
+            id = "server-delivered-1",
+            senderId = "local-user",
+            senderUsername = "owner",
+            recipientId = "peer-id",
+            recipientUsername = "peer",
+            text = "",
+            timestamp = 1L,
+            delivered = true,
+            read = false,
+            edited = false,
+            deleted = false,
+            replyToId = null,
+            messageType = "location",
+            messagePayload = mapOf("latitude" to "6.5244", "longitude" to "3.3792", "deliveryState" to "pending")
+        )
+        val delivered = FynxProductionMessaging.toChatMessage(remote, "local-user")
+        assertTrue(delivered.delivered)
+        assertFalse(delivered.messagePayload.containsKey("deliveryState"))
+        assertEquals(FynxMessageDeliveryState.DELIVERED, delivered.fynxDeliveryState())
+
+        val sent = FynxProductionMessaging.toChatMessage(remote.copy(
+            id = "server-sent-1",
+            delivered = false,
+            messagePayload = mapOf("latitude" to "6.5244", "longitude" to "3.3792")
+        ), "local-user")
+        assertEquals("sent", sent.messagePayload["deliveryState"])
+        assertEquals(FynxMessageDeliveryState.SENT, sent.fynxDeliveryState())
+
+        val read = FynxProductionMessaging.toChatMessage(remote.copy(read = true), "local-user")
+        assertFalse(read.messagePayload.containsKey("deliveryState"))
+        assertEquals(FynxMessageDeliveryState.READ, read.fynxDeliveryState())
+    }
+
+    @Test
     fun serverEchoReconcilesOneMatchingPendingMessage() {
         val pending = message(timestamp = 10_000L, fromMe = true, username = null).copy(id = "local-1", delivered = false)
         val echo = pending.copy(id = "server-1", timestamp = 10_800L, delivered = true)
