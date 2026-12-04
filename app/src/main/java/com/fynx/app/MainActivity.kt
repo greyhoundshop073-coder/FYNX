@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.fynx.app.ui.AuthState
 import com.fynx.app.ui.FynxApp
 import com.fynx.app.ui.FynxAuthStore
@@ -45,6 +46,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The launch surface is deliberately black and appears before FynxTheme.
+        // Pin light system icons for this short splash interval; FynxTheme takes
+        // ownership of both bar appearances as soon as the app UI is composed.
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         updateDeepLink(intent?.data?.toString())
         FynxNotificationFoundation.createChannels(this)
         registerNotificationTokenIfSignedIn()

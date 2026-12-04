@@ -24,7 +24,7 @@ These tones support the three official FYNX brand colors; they are not additiona
 
 - Soft Cloud White (`#F5F7FA`): the light-mode page background. Keep surfaces clean and content contrast high.
 - Midnight Slate (`#1C2434`): raised dark-mode surfaces and panels, used over the deeper navy background.
-- Slate Grey (`#64748B`): secondary text and quiet icons in light mode; never use it for essential text on a dark surface.
+- Slate Grey (`#5F6B7A`): contrast-safe secondary text and quiet icons in light mode; meets WCAG AA contrast against Soft Cloud White and must not be used for essential text on a dark surface.
 - Pale Cobalt (`#E8EEFA`): gentle light-mode selection/focus containers. Use it for selected/highlighted cards; keep ordinary content cards neutral and primary actions solid Azure Blue.
 - Premium Gold (`#D4AF37`): reserved for premium/verified/reward details only. Do not use it for success/error states, large backgrounds, or small text on its own; pair it with a readable dark foreground.
 

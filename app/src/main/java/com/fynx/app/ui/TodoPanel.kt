@@ -68,8 +68,6 @@ fun TodoPanel() {
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Daily Planning ✅", style = MaterialTheme.typography.headlineSmall)
-        Text("Organize today, stay on top of deadlines and get reminders.", color = FynxDesign.TextSecondary, style = MaterialTheme.typography.bodyMedium)
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PlannerStat("Active", activeCount.toString(), Modifier.weight(1f))
@@ -98,8 +96,8 @@ fun TodoPanel() {
 
         Card(
             modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape,
-            colors = CardDefaults.cardColors(containerColor = FynxDesign.Surface),
-            border = BorderStroke(1.dp, FynxDesign.Outline)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Add a task", style = MaterialTheme.typography.titleMedium)
@@ -143,8 +141,8 @@ fun TodoPanel() {
         }
 
         if (visibleTodos.isEmpty()) {
-            Card(Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, border = BorderStroke(1.dp, FynxDesign.Outline)) {
-                Text(if (search.isBlank()) "No tasks in this view. Add one above. 🎯" else "No matching tasks.", Modifier.padding(16.dp), color = FynxDesign.TextSecondary)
+            Card(Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Text(if (search.isBlank()) "No tasks in this view. Add one above. 🎯" else "No matching tasks.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -168,9 +166,9 @@ fun TodoPanel() {
 
 @Composable
 private fun PlannerStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = FynxDesign.CardShape, border = BorderStroke(1.dp, FynxDesign.Outline)) {
+    Card(modifier, shape = FynxDesign.CardShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(10.dp)) {
-            Text(label, color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             Text(value, style = MaterialTheme.typography.titleLarge)
         }
     }
@@ -205,15 +203,15 @@ private fun EditTodoPanel(todo: FynxTodo, onCancel: () -> Unit, onSave: (FynxTod
 
 @Composable
 private fun TodoRow(todo: FynxTodo, onToggle: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(containerColor = FynxDesign.Surface), border = BorderStroke(1.dp, FynxDesign.Outline)) {
+    Card(Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(todo.completed, { onToggle() })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(todo.title, style = MaterialTheme.typography.bodyLarge)
                 if (todo.priority == TodoPriority.HIGH) Text("High priority", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                if (todo.dueDate != null) Text("Due: ${todo.dueDate}", color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                if (todo.reminder != null) Text("Reminder: ${todo.reminder}", color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                if (todo.completed) Text("Completed", color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                if (todo.dueDate != null) Text("Due: ${todo.dueDate}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                if (todo.reminder != null) Text("Reminder: ${todo.reminder}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                if (todo.completed) Text("Completed", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
             TextButton(onClick = onEdit, shape = FynxDesign.ControlShape) { Text("Edit") }
             TextButton(onClick = onDelete, shape = FynxDesign.ControlShape) { Text("Delete") }

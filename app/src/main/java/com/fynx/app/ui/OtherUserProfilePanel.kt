@@ -1,5 +1,7 @@
 package com.fynx.app.ui
 
+import androidx.activity.compose.BackHandler
+
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.*
@@ -108,7 +109,7 @@ fun OtherUserProfilePanel(
         when {
             loading && profile == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             profile == null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(error ?: "User not found", color = FynxDesign.TextSecondary, textAlign = TextAlign.Center)
+                Text(error ?: "User not found", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(onClick = { scope.launch { loadProfile() } }) { Text("Retry") }
             }
@@ -292,7 +293,7 @@ fun OtherUserProfilePanel(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(reportReason, { reportReason = it }, label = { Text("Reason") }, singleLine = true)
                     OutlinedTextField(reportDetails, { reportDetails = it }, label = { Text("Details (optional)") }, minLines = 3)
-                    reportMessage?.let { Text(it, color = FynxDesign.TextSecondary) }
+                    reportMessage?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             },
             confirmButton = {
@@ -374,7 +375,7 @@ private fun ProfilePhotoViewerDialog(mediaId: String, name: String, onDismiss: (
 private fun ProfileCount(label: String, value: Int) {
     Column(Modifier.widthIn(min = 72.dp, max = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value.toString(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(label, color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -501,6 +502,7 @@ private fun ProfilePostSwipeViewer(
     initialIndex: Int,
     onClose: () -> Unit
 ) {
+    BackHandler(onBack = onClose)
     var index by remember(posts, initialIndex) { mutableIntStateOf(initialIndex) }
     var dragDistance by remember { mutableFloatStateOf(0f) }
     val post = posts[index]
@@ -529,10 +531,10 @@ private fun ProfilePostSwipeViewer(
                 Modifier.fillMaxWidth().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Close post") }
+                IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
                 Column(Modifier.weight(1f)) {
                     Text("Post ${index + 1} of ${posts.size}", style = MaterialTheme.typography.titleMedium)
-                    Text("Swipe left or right to browse", color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text("Swipe left or right to browse", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
             Column(
@@ -553,7 +555,7 @@ private fun ProfilePostSwipeViewer(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "${post.likeCount} likes • ${post.commentCount} comments",
-                    color = FynxDesign.TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
             }

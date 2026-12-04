@@ -1,6 +1,8 @@
 package com.fynx.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,29 +13,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-private data class MoneySection(val key: String, val title: String, val description: String, val icon: String)
+private data class MoneySection(val key: String, val title: String, val description: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 @Composable
 fun MoneyCenterPanel() {
     val context = LocalContext.current
     var selectedTool by remember { mutableStateOf<String?>(null) }
     val sections = listOf(
-        MoneySection("Wallet", "FYNX Wallet", "View your wallet balance, payment activity and future withdrawal options", "💳"),
-        MoneySection("Planner", "Money Planner", "Track income and expenses, set budgets, save toward goals and plan recurring costs", "🗓️"),
-        MoneySection("Dashboard", "Money Dashboard", "Balances, income, expenses and your overall money picture", "💰"),
-        MoneySection("Transfer", "Transfer Records", "Record a planned transfer; this does not move real money", "↔️"),
-        MoneySection("Bills", "Bills & Payments", "Bills, payment reminders and due amounts", "🧾"),
-        MoneySection("Transactions", "Transactions", "Your recorded money activity", "📜"),
-        MoneySection("Accounts", "Accounts & Wallets", "Keep your tracked cash, bank and wallet accounts together", "🏦"),
-        MoneySection("Budget", "Budget Planner", "Budgets and spending limits", "🎯"),
-        MoneySection("Savings", "Savings Goals", "Targets and savings progress", "🐷"),
-        MoneySection("Subscriptions", "Subscriptions", "Recurring payments and subscriptions", "🔁"),
-        MoneySection("Receipts", "Receipts & Expenses", "Receipts and expense records", "🧾"),
-        MoneySection("Insights", "Money Insights", "Patterns and useful financial summaries", "📊"),
-        MoneySection("Spending Insights", "Spending Insights", "Where your money is going", "📈"),
-        MoneySection("Alerts", "Money Alerts", "Important money warnings and reminders", "🔔"),
-        MoneySection("Vault", "Local Money Lock (Demo)", "A UI-only lock; it does not secure stored financial data", "🔐"),
-        MoneySection("Currency", "Currency Converter", "Convert between currencies", "💱")
+        MoneySection("Wallet", "FYNX Wallet", "View your wallet balance, payment activity and future withdrawal options", Icons.Default.AccountBalanceWallet),
+        MoneySection("Planner", "Money Planner", "Track income and expenses, set budgets, save toward goals and plan recurring costs", Icons.Default.CalendarMonth),
+        MoneySection("Dashboard", "Money Dashboard", "Balances, income, expenses and your overall money picture", Icons.Default.Dashboard),
+        MoneySection("Transfer", "Transfer Records", "Record a planned transfer; this does not move real money", Icons.Default.SwapHoriz),
+        MoneySection("Bills", "Bills & Payments", "Bills, payment reminders and due amounts", Icons.Default.ReceiptLong),
+        MoneySection("Transactions", "Transactions", "Your recorded money activity", Icons.Default.History),
+        MoneySection("Accounts", "Accounts & Wallets", "Keep your tracked cash, bank and wallet accounts together", Icons.Default.AccountBalance),
+        MoneySection("Budget", "Budget Planner", "Budgets and spending limits", Icons.Default.PieChart),
+        MoneySection("Savings", "Savings Goals", "Targets and savings progress", Icons.Default.Savings),
+        MoneySection("Subscriptions", "Subscriptions", "Recurring payments and subscriptions", Icons.Default.Autorenew),
+        MoneySection("Receipts", "Receipts & Expenses", "Receipts and expense records", Icons.Default.ReceiptLong),
+        MoneySection("Insights", "Money Insights", "Patterns and useful financial summaries", Icons.Default.BarChart),
+        MoneySection("Spending Insights", "Spending Insights", "Where your money is going", Icons.Default.TrendingUp),
+        MoneySection("Alerts", "Money Alerts", "Important money warnings and reminders", Icons.Default.Notifications),
+        MoneySection("Vault", "Local Money Lock (Demo)", "A UI-only lock; it does not secure stored financial data", Icons.Default.Lock),
+        MoneySection("Currency", "Currency Converter", "Convert between currencies", Icons.Default.CurrencyExchange)
     )
 
     BackHandler(enabled = selectedTool != null) { selectedTool = null }
@@ -69,31 +71,47 @@ fun MoneyCenterPanel() {
         return
     }
 
-    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(16.dp)) {
-        item {
-            Text("Money Center 💰", style = MaterialTheme.typography.headlineSmall)
-            Text("Everything related to your money is organized here instead of being scattered across the FYNX menu.", color = FynxDesign.TextSecondary)
-            Spacer(Modifier.height(4.dp))
-        }
-        item {
-            Card(Modifier.fillMaxWidth(), shape = FynxDesign.LargeCardShape, colors = CardDefaults.cardColors(containerColor = FynxDesign.Surface), border = BorderStroke(1.dp, FynxDesign.Outline)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("One place for your money", style = MaterialTheme.typography.titleLarge)
-                    Text("Planner • accounts • transfers • bills • transactions • budgets • savings • subscriptions • insights", color = FynxDesign.TextSecondary)
-                    Text("Money Planner syncs your personal planning records to the authenticated FYNX backend; existing tracking tools remain available.", style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary)
-                }
-            }
-        }
+    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
         items(sections, key = { it.key }) { section ->
-            Card(onClick = { selectedTool = section.key }, modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(containerColor = FynxDesign.Surface), border = BorderStroke(1.dp, FynxDesign.Outline)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text(section.icon, style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(section.title, style = MaterialTheme.typography.titleMedium)
-                        Text(section.description, color = FynxDesign.TextSecondary)
+            Card(
+                onClick = { selectedTool = section.key },
+                modifier = Modifier.fillMaxWidth(),
+                shape = FynxDesign.CardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(44.dp),
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Icon(
+                                section.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
-                    Text("›", style = MaterialTheme.typography.headlineSmall, color = FynxDesign.TextSecondary)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(section.title, style = MaterialTheme.typography.titleMedium)
+                        Text(section.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
