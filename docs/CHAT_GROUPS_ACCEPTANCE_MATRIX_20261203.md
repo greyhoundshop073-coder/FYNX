@@ -129,3 +129,11 @@ Marketplace remains outside this workstream. PR #638 remains unmerged; no releas
 - Closing the full-screen viewer synchronizes the inline player to the full-screen playback position before resuming it, and resumes only when the conversation playback state allows it.
 - Seek targets are clamped to the valid media duration; JVM tests cover negative, in-range, over-duration and zero-duration positions.
 - This is a focused follow-up to the image zoom/video timeline implementation. Exact-head Android build, unit/instrumentation tests and playback interaction certification are required before marking it runtime-verified. Live remote-media access remains a separate live-service check.
+
+
+## Voice recorder lifecycle cleanup — 2026-12-04
+
+- Private and group conversation disposal now reads the latest recorder, file and paused state rather than values captured when the realtime/group effect was first created.
+- When a user leaves a conversation during recording, cleanup resumes a paused recorder when necessary, attempts to stop and release it safely, and deletes the partial cache file. This prevents stale recorder references and orphaned partial recordings.
+- This is lifecycle cleanup, not interruption recovery: an in-progress recording is discarded on leaving the conversation and is not presented as a recoverable draft. A future recovery flow must explicitly preserve, identify and offer the user a choice to resume/send or discard.
+- Exact-head Android/backend CI and emulator tests are required before treating the change as verified. Live two-account media delivery remains separate.
