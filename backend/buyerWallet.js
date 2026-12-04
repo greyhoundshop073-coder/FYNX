@@ -437,7 +437,11 @@ function walletProviderApproved(action) {
   if (process.env.FYNX_WALLET_TEST_MODE_ENABLED === 'true') {
     return action === 'CARD_FUNDING' && walletTestModeEnabled();
   }
-  const common = process.env.FYNX_WALLET_PROVIDER_APPROVED === 'true' &&
+  // A separate launch switch prevents wallet money movement during merchant onboarding.
+  // Provider, custody and compliance approvals alone are not sufficient: Paystack must
+  // explicitly approve FYNX's live-money Wallet operating model before this is enabled.
+  const common = process.env.FYNX_WALLET_LIVE_MONEY_APPROVED === 'true' &&
+    process.env.FYNX_WALLET_PROVIDER_APPROVED === 'true' &&
     process.env.FYNX_WALLET_CUSTODY_APPROVED === 'true' &&
     process.env.FYNX_WALLET_COMPLIANCE_APPROVED === 'true' &&
     Boolean(process.env.PAYSTACK_SECRET_KEY);
