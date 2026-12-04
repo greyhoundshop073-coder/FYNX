@@ -246,6 +246,16 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         }
     }
     LaunchedEffect(chat.username) {
+        val recovered = withContext(Dispatchers.IO) {
+            FynxVoiceDraftStore.load(context, chat.username)
+        }
+        if (recovered != null && pendingVoiceRetry == null) {
+            pendingVoiceRetry = recovered.file to recovered.durationMs
+            networkError = "An interrupted voice recording was recovered. Tap Retry voice message to send it."
+        }
+    }
+
+    LaunchedEffect(chat.username) {
         val normalizedRecipient = chat.username.trim().removePrefix("@").lowercase()
         restorePendingOutboxMessages()
         FynxOfflineOutbox.updates.collect { updatedRecipient ->
@@ -391,7 +401,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         if (!granted) {
             networkError = "Microphone permission is needed to record a voice message. Allow it in app settings and try again."
         } else if (!isRecording) {
-            val file = File(context.cacheDir, "voice_" + System.currentTimeMillis() + ".m4a")
+            val file = File(context.filesDir, "fynx_private_voice_" + System.currentTimeMillis() + ".m4a")
             runCatching {
                 createCompatibleMediaRecorder(context).apply {
                     setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -405,6 +415,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     prepare(); start()
                     recorder = this
                     recordingFile = file
+                    FynxVoiceDraftStore.save(context, chat.username, file, 0L)
                     recordingStartedAt = System.currentTimeMillis()
                     recordingPausedAt = 0L
                     recordingPausedTotalMs = 0L
@@ -605,7 +616,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             val now = System.currentTimeMillis()
             val pausedNow = if (isRecordingPaused && recordingPausedAt > 0L) now - recordingPausedAt else 0L
             recordingElapsed = (now - recordingStartedAt - recordingPausedTotalMs - pausedNow).coerceAtLeast(0L).coerceAtMost(120_000L)
-            delay(200L)
+            FynxVoiceDraftStore.updateDuration(context, chat.username, recordingFile, recordingElapsed)
+            delay(1_000L)
         }
     }
 
@@ -639,6 +651,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     val activePrivateVoiceRecorder by rememberUpdatedState(recorder)
     val activePrivateVoiceFile by rememberUpdatedState(recordingFile)
     val activePrivateVoicePaused by rememberUpdatedState(isRecordingPaused)
+    val activePrivateVoiceElapsed by rememberUpdatedState(recordingElapsed)
+    val activePrivateVoiceStartedAt by rememberUpdatedState(recordingStartedAt)
     DisposableEffect(realtimeClient) {
         onDispose {
             if (typingSent) realtimeClient.sendTyping(recipientUserId ?: "", false)
@@ -648,8 +662,15 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                 runCatching { activeRecorder.stop() }
                 runCatching { activeRecorder.release() }
             }
-            // A conversation exit must not leave an orphaned partial recording in cache.
-            activePrivateVoiceFile?.delete()
+            // Keep a recoverable draft when the user leaves or Android interrupts the screen.
+            activePrivateVoiceFile?.let { file ->
+                if (file.isFile && file.length() >= 1024L) {
+                    FynxVoiceDraftStore.save(context, chat.username, file, activePrivateVoiceElapsed)
+                } else {
+                    file.delete()
+                    FynxVoiceDraftStore.clear(context, chat.username)
+                }
+            }
         }
     }
 
@@ -659,6 +680,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         recorder?.release()
         recorder = null
         recordingFile?.delete()
+        FynxVoiceDraftStore.clear(context, chat.username)
         recordingFile = null
         recordingElapsed = 0L
         recordingStartedAt = 0L
@@ -796,6 +818,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         isNewConversation = false
                         currentUserId?.let { myId -> messages = (messages.filterNot { it.id == remote.id } + FynxProductionMessaging.toChatMessage(remote, myId)).sortedBy { it.timestamp } }
                         pendingFile.delete()
+                        FynxVoiceDraftStore.clear(context, chat.username)
                         pendingVoiceRetry = null
                         uploadedVoiceCache = null
                     }.onFailure {
@@ -842,6 +865,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     voiceDurationMs = duration
                 )
                 if (queued) {
+                    FynxVoiceDraftStore.clear(context, chat.username)
                     pendingVoiceRetry = null
                     uploadedVoiceCache = null
                     file.delete()
@@ -854,7 +878,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                 }
                 sending = false
             }
-        } else file?.delete()
+        } else {
+            file?.delete()
+            FynxVoiceDraftStore.clear(context, chat.username)
+        }
     }
     stopRecordingAction = ::stopRecording
 
