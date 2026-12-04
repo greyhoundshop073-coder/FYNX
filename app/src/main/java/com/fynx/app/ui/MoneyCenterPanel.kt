@@ -30,7 +30,7 @@ fun MoneyCenterPanel() {
         MoneySection("Budget", "Budget Planner", "Budgets and spending limits", Icons.Default.PieChart),
         MoneySection("Savings", "Savings Goals", "Targets and savings progress", Icons.Default.Savings),
         MoneySection("Subscriptions", "Subscriptions", "Recurring payments and subscriptions", Icons.Default.Autorenew),
-        MoneySection("Receipts", "Receipts & Expenses", "Receipts and expense records", "🧾"),
+        MoneySection("Receipts", "Receipts & Expenses", "Receipts and expense records", Icons.Default.ReceiptLong),
         MoneySection("Insights", "Money Insights", "Patterns and useful financial summaries", Icons.Default.BarChart),
         MoneySection("Spending Insights", "Spending Insights", "Where your money is going", Icons.Default.TrendingUp),
         MoneySection("Alerts", "Money Alerts", "Important money warnings and reminders", Icons.Default.Notifications),
