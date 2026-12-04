@@ -252,7 +252,8 @@ object FynxGroupRemoteClient {
         groupId: String,
         message: ChatMessage,
         expectedAccountKey: String? = FynxAuthStore.accountStorageKey(context),
-        requestToken: String? = FynxBackendClient.accessToken(context)
+        requestToken: String? = FynxBackendClient.accessToken(context),
+        onUploadProgress: (Float) -> Unit = {}
     ): Result<RemoteMessage> = sendMutex.withLock {
         runCatching {
             check(FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) {
@@ -266,7 +267,7 @@ object FynxGroupRemoteClient {
                 val uri = Uri.parse(message.attachmentUri!!)
                 val mime=groupAttachmentMimeType(context,uri,mediaType)
                 val uploaded = FynxProductionMessaging.uploadMedia(
-                    context, uri, mime, expectedAccountKey, requestToken
+                    context, uri, mime, expectedAccountKey, requestToken, onUploadProgress
                 ).getOrThrow()
                 mediaId = uploaded.id
                 mediaType = mediaType ?: mime.substringBefore('/')

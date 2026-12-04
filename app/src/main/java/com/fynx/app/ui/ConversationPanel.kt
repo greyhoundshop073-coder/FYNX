@@ -195,6 +195,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var pendingVoiceRetry by remember(chat.username, currentAccountKey) { mutableStateOf<Pair<File, Long>?>(null) }
     var uploadedVoiceCache by remember(chat.username, currentAccountKey) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
     var voiceDraftAccountKey by remember(chat.username) { mutableStateOf(currentAccountKey) }
+    val uploadProgress by FynxOfflineSync.uploadProgress.collectAsState()
     var hasPendingOutbox by remember(chat.username) { mutableStateOf(false) }
     var observedPendingDrafts by remember(chat.username) { mutableStateOf<Map<String, String>>(emptyMap()) }
     suspend fun restorePendingOutboxMessages() {

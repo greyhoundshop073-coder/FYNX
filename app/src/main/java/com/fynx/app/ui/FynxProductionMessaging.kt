@@ -196,7 +196,8 @@ object FynxProductionMessaging {
         uri: Uri,
         mimeTypeOverride: String? = null,
         expectedAccountKey: String? = FynxAuthStore.accountStorageKey(context),
-        requestToken: String? = FynxBackendClient.accessToken(context)
+        requestToken: String? = FynxBackendClient.accessToken(context),
+        onProgress: (Float) -> Unit = {}
     ): Result<RemoteMedia> = withContext(Dispatchers.IO) {
         try {
             val detectedMimeType = mimeTypeOverride?.trim()?.lowercase()
@@ -246,7 +247,7 @@ object FynxProductionMessaging {
             } else {
                 val uploadUrl = intent.getString("uploadUrl")
                 val intentId = intent.getString("intentId")
-                FynxBackendClient.putSignedMedia(context, uploadUrl, effectiveMimeType, bytes).getOrThrow()
+                FynxBackendClient.putSignedMedia(context, uploadUrl, effectiveMimeType, bytes, onProgress).getOrThrow()
                 check(FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) {
                     "Your account changed while the attachment was uploading."
                 }

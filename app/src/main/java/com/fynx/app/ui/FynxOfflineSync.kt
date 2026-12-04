@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Durable outbox synchronizer. It is deliberately isolated from the existing
@@ -15,6 +17,8 @@ import kotlinx.coroutines.withContext
  */
 object FynxOfflineSync {
     private val drainMutex = Mutex()
+    private val mutableUploadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val uploadProgress = mutableUploadProgress.asStateFlow()
 
     private fun conversationStoreKey(context: Context, item: FynxOfflineOutbox.Item): String {
         val recipient = item.recipient.trim().removePrefix("@")
@@ -93,13 +97,22 @@ object FynxOfflineSync {
                 if (!FynxBackendClient.isRequestSessionCurrent(accountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) break
                 val localFile = File(item.localMediaPath)
                 if (!localFile.isFile || localFile.length() !in 1..(12L * 1024L * 1024L)) break
-                val uploaded = FynxProductionMessaging.uploadMedia(
+                val uploadResult = FynxProductionMessaging.uploadMedia(
                     context,
                     Uri.fromFile(localFile),
                     item.localMediaMimeType,
                     expectedAccountKey = accountKey,
-                    requestToken = requestToken
-                ).getOrNull() ?: break
+                    requestToken = requestToken,
+                    onProgress = { progress ->
+                        mutableUploadProgress.value = mutableUploadProgress.value + (item.id to progress.coerceIn(0f, 1f))
+                    }
+                )
+                if (uploadResult.isFailure) {
+                    mutableUploadProgress.value = mutableUploadProgress.value - item.id
+                    break
+                }
+                val uploaded = uploadResult.getOrThrow()
+                mutableUploadProgress.value = mutableUploadProgress.value - item.id
                 if (!FynxBackendClient.isRequestSessionCurrent(accountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) break
                 resolvedMediaId = uploaded.id
                 FynxOfflineOutbox.updateMediaId(context, item.id, uploaded.id, accountKey)

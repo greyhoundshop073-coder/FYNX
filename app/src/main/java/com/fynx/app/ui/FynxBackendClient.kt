@@ -162,7 +162,8 @@ object FynxBackendClient {
         context: Context,
         signedUrl: String,
         mimeType: String,
-        bytes: ByteArray
+        bytes: ByteArray,
+        onProgress: (Float) -> Unit = {}
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             require(bytes.isNotEmpty()) { "The selected media is empty." }
@@ -182,9 +183,9 @@ object FynxBackendClient {
                 try {
                     requestSemaphore.withPermit {
                         if (FynxNetworkQuality.current(context) == FynxNetworkQuality.Level.WEAK) {
-                            weakRequestSemaphore.withPermit { putSignedMediaOnce(context, target, normalizedMime, bytes) }
+                            weakRequestSemaphore.withPermit { putSignedMediaOnce(context, target, normalizedMime, bytes, onProgress) }
                         } else {
-                            putSignedMediaOnce(context, target, normalizedMime, bytes)
+                            putSignedMediaOnce(context, target, normalizedMime, bytes, onProgress)
                         }
                     }
                     completed = Result.success(Unit)
@@ -338,7 +339,7 @@ object FynxBackendClient {
         }
     }
 
-    private suspend fun putSignedMediaOnce(context: Context, target: URL, mimeType: String, bytes: ByteArray) {
+    private suspend fun putSignedMediaOnce(context: Context, target: URL, mimeType: String, bytes: ByteArray, onProgress: (Float) -> Unit) {
         val weakNetwork = FynxNetworkQuality.current(context) == FynxNetworkQuality.Level.WEAK
         val connection = (target.openConnection() as HttpURLConnection).apply {
             requestMethod = "PUT"
@@ -357,7 +358,15 @@ object FynxBackendClient {
         val cancellationHandle = currentCoroutineContext().job.invokeOnCompletion { connection.disconnect() }
         try {
             connection.outputStream.use { output ->
-                output.write(bytes)
+                val chunkSize = 32 * 1024
+                var offset = 0
+                onProgress(0f)
+                while (offset < bytes.size) {
+                    val count = minOf(chunkSize, bytes.size - offset)
+                    output.write(bytes, offset, count)
+                    offset += count
+                    onProgress(offset.toFloat() / bytes.size.toFloat())
+                }
                 output.flush()
             }
             val status = connection.responseCode

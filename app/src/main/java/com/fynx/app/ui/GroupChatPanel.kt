@@ -91,6 +91,7 @@ fun GroupChatPanel(
     var syncing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var sendingGroupMessageIds by remember(group.id) { mutableStateOf(emptySet<String>()) }
+    var attachmentUploadProgress by remember(group.id) { mutableFloatStateOf(0f) }
     var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -304,7 +305,11 @@ fun GroupChatPanel(
         val expectedAccountKey = FynxAuthStore.accountStorageKey(context)
         val requestToken = FynxBackendClient.accessToken(context)
         scope.launch {
-            val result = FynxGroupRemoteClient.sendMessage(context, group.id, message, expectedAccountKey, requestToken)
+            attachmentUploadProgress = 0f
+            val result = FynxGroupRemoteClient.sendMessage(
+                context, group.id, message, expectedAccountKey, requestToken,
+                onUploadProgress = { progress -> attachmentUploadProgress = progress.coerceIn(0f, 1f) }
+            )
             if (FynxAuthStore.accountStorageKey(context) != expectedAccountKey) return@launch
             result.onSuccess { server ->
                 messages = messages.map {
@@ -315,6 +320,7 @@ fun GroupChatPanel(
                 }
                 saveGroupMessages(context, group.id, messages)
                 sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                attachmentUploadProgress = 0f
                 error = null
             }.onFailure { failure ->
                 messages = messages.map {
@@ -323,6 +329,7 @@ fun GroupChatPanel(
                 }
                 saveGroupMessages(context, group.id, messages)
                 sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                attachmentUploadProgress = 0f
                 error = failure.message ?: "Message could not be sent. Your attachment is saved here; tap Retry to send it again."
             }
         }
@@ -602,7 +609,16 @@ fun GroupChatPanel(
                                             }
                                         }
                                     } else if (message.id in sendingGroupMessageIds) {
-                                        Text("Sending…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                if (attachmentUploadProgress > 0f) "Uploading ${(attachmentUploadProgress * 100).toInt()}%" else "Sending…",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (message.attachmentUri != null && attachmentUploadProgress > 0f) {
+                                                LinearProgressIndicator(progress = { attachmentUploadProgress }, modifier = Modifier.fillMaxWidth())
+                                            }
+                                        }
                                     }
                                     if (message.edited) Text("edited", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (message.reaction != null) Text(message.reaction!!, style = MaterialTheme.typography.labelSmall)
