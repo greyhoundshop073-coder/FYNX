@@ -640,7 +640,16 @@ object FynxProductionMessaging {
             reaction = item.optString("reaction").takeIf { it.isNotBlank() },
             replyToId = if (item.isNull("reply_to_id") && item.isNull("replyToId")) null else item.optString("reply_to_id", item.optString("replyToId")).takeIf { it.isNotBlank() },
             messageType = item.optString("message_type", item.optString("messageType", "text")),
-            messagePayload = item.optJSONObject("message_payload")?.let { obj -> buildMap { val keys = obj.keys(); while (keys.hasNext()) { val key = keys.next(); val value = obj.opt(key); if (value != null && value != JSONObject.NULL) put(key, value.toString()) } } } ?: emptyMap(),
+            messagePayload = (item.optJSONObject("message_payload") ?: item.optJSONObject("messagePayload"))?.let { obj ->
+                buildMap {
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val value = obj.opt(key)
+                        if (value != null && value != JSONObject.NULL) put(key, value.toString())
+                    }
+                }
+            } ?: emptyMap(),
             mediaId = parsedMediaId,
             mediaType = parsedMediaType,
             mediaUrl = parsedMediaUrl,
