@@ -310,7 +310,11 @@ fun GroupChatPanel(
                 context, group.id, message, expectedAccountKey, requestToken,
                 onUploadProgress = { progress -> attachmentUploadProgress = progress.coerceIn(0f, 1f) }
             )
-            if (FynxAuthStore.accountStorageKey(context) != expectedAccountKey) return@launch
+            if (FynxAuthStore.accountStorageKey(context) != expectedAccountKey) {
+                sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                attachmentUploadProgress = 0f
+                return@launch
+            }
             result.onSuccess { server ->
                 messages = messages.map {
                     if (it.id == message.id) FynxGroupRemoteClient.toChatMessage(server, currentUsername, FynxBackendClient.baseUrl(context)) else it
