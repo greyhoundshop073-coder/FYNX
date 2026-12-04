@@ -5,8 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -182,16 +180,11 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        // OutlinedTextField labels are separate semantics nodes, not editable text inputs.
-        // Select the actual nodes exposing the set-text action; quantity is index 0.
-        val editableCheckoutFields = compose.onAllNodes(hasSetTextAction())
-        compose.waitUntil(timeoutMillis = 2_000) {
-            editableCheckoutFields.fetchSemanticsNodes().size >= 5
-        }
-        editableCheckoutFields.get(1).performTextInput("FYNX Test Buyer")
-        editableCheckoutFields.get(2).performTextInput("08000000000")
-        editableCheckoutFields.get(3).performTextInput("FYNX Test Delivery Address")
-        editableCheckoutFields.get(4).performTextInput("Port Harcourt")
+        // Stable tags target the actual editable fields, never their visible labels.
+        compose.onNodeWithTag("marketplace-checkout-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        compose.onNodeWithTag("marketplace-checkout-city").performTextInput("Port Harcourt")
         // State is a dropdown picker, so choose a real option instead of typing into its label.
         compose.onNodeWithText("State").performClick()
         compose.onNodeWithText("Rivers").performClick()
