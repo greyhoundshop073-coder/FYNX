@@ -388,7 +388,9 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         if (!granted) networkError = "Location permission is required to share your location." else showLocationDialog = true
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && !isRecording) {
+        if (!granted) {
+            networkError = "Microphone permission is needed to record a voice message. Allow it in app settings and try again."
+        } else if (!isRecording) {
             val file = File(context.cacheDir, "voice_" + System.currentTimeMillis() + ".m4a")
             runCatching {
                 createCompatibleMediaRecorder(context).apply {
