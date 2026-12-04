@@ -133,3 +133,23 @@ PR #628 contains historical `ConversationPanel.kt` changes; those hunks must be 
 **Latest pushed head:** `6c5604d9079e53679fd828e359d9c782c99f7ae6` — PR #638 remains open/draft/unmerged. Exact-head Android Build, Backend CI, Chat Final Closure and Chat/Group Parity checks are running/queued. Update this handoff with their final outcomes and artifact IDs after they complete.
 
 **Remaining live-only acceptance:** two-account private/group send and receive, realtime reconnect, physical-device process-kill recovery, upload/download under account switching, push notifications, and authenticated remote media access. These need approved live test accounts and configured services; do not claim them green from local fixtures. No Marketplace work, merge, release, deployment or APK publication is included.
+
+
+## Final verification update — 2026-12-04
+
+**Verified source head:** `8f19a41811045fb4e1b5d86250e8d5added48f70` on `feat/chat-groups-professional-layout-20261203`, PR #638.
+
+All five checks completed successfully on this source head:
+- Android Build (push) — passed, including Android instrumentation and runtime screenshot capture
+- Android Build (pull request) — passed, including Android instrumentation and runtime screenshot capture
+- Chat Final Closure — passed (Android unit tests, lint and debug APK)
+- Chat/Group Parity + Layout Safety — passed
+- Backend CI — passed, including the group attachment metadata route round-trip/idempotency tests
+
+Additional private-message response regression coverage verifies both API field spellings (`messagePayload` and `message_payload`). The Android runtime capture includes the document preview card showing filename, MIME-derived PDF label, size and Open action; group attachment menu and failed-message retry surfaces were also captured.
+
+**Retry storage policy:** staged group attachments are not silently expired. They are bounded to 20 files / 100 MB per account and group; successful send or explicit local deletion removes the staged copy. A pending upload ID is durably written before message POST so interrupted retries can reuse it.
+
+**Account migration note:** the previous group-local preferences key was derived from a lossy sanitized account string. That legacy namespace is not automatically migrated because ownership cannot be proven safely when different account keys collide. Confirmed group history is reloaded from the server; old local-only failed drafts in that legacy cache may need to be recovered from the original app/account state.
+
+**Live acceptance boundary:** CI and emulator screenshots use disposable local fixtures. They do not certify two-account live delivery, realtime reconnect, FCM/push delivery, authenticated production media access, or physical-device process-kill recovery. Those remain live-service acceptance items, not code/CI failures. No merge, release, deployment or APK publication was performed.

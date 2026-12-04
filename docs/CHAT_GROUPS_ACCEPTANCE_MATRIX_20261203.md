@@ -152,7 +152,7 @@ Marketplace remains outside this workstream. PR #638 remains unmerged; no releas
 |---|---|---|---|
 | Private document metadata | Reads provider display name, MIME type and size; carries metadata in the private message payload through the durable outbox and API; displays filename/type/size hints in the receiver's document card. | JVM tests cover metadata payload serialization; exact-head Android and backend checks pending. | Live two-account document send/open, installed-handler behavior and offline restart remain to be exercised with approved accounts. |
 | Group document metadata | Group message API persists filename, MIME type and byte size; history, read-receipt and action projections return the metadata; client renders the same document card. | PostgreSQL route test covers send/history round-trip and idempotent retry rejecting changed metadata. | Live group attachment upload/download and two-device display remain unverified. |
-| Interrupted group attachments | Picker content is staged in account-and-group-specific app storage before send; retry can recover after app restart. Uploaded media IDs are durably recorded before message POST, so retry reuses the uploaded object rather than creating duplicate uploads. Staging files older than seven days are pruned when new staging occurs. | JVM tests cover retryable recovery when the file exists, unavailable state when it is lost, and unchanged ordinary messages. | Real process-kill/reopen and low-storage scenarios still require Android-device execution. |
+| Interrupted group attachments | Picker content is staged in account-and-group-specific app storage before send; retry can recover after app restart. Uploaded media IDs are durably recorded before message POST, so retry reuses the uploaded object rather than creating duplicate uploads. Staged files are retained for retry instead of silently expiring; staging is capped at 20 files and 100 MB per account/group, and files are removed after successful send or explicit local deletion. | JVM tests cover retryable recovery when the file exists, unavailable state when it is lost, and unchanged ordinary messages. | Real process-kill/reopen and low-storage scenarios still require Android-device execution. |
 | Upload progress | Signed object-storage uploads are written in bounded chunks and report byte progress; private outbox and group send surfaces display percentage/progress. | Exact-head Android build, unit tests and parity/closure gates pending. | Legacy server-side upload fallback does not expose byte progress; it must not be represented as determinate progress. |
 | Account isolation | Group local message preferences now use a SHA-256 account-key namespace; staged files and pending uploaded-media IDs are account/group scoped. | Existing cache-key unit test plus new source-level guards; exact-head tests pending. | Full live account-switch testing while upload/send is in flight remains unverified. |
 
@@ -161,3 +161,23 @@ Marketplace remains outside this workstream. PR #638 remains unmerged; no releas
 The runtime fixture now seeds a private-chat document message with a sample PDF filename, MIME type and size so the emulator capture can show the actual document card. It remains a local, unauthenticated fixture: it proves presentation only, not server upload or remote document authorization.
 
 **Not certified:** live multi-account delivery, realtime reconnect, push notifications, authenticated remote media access, process-kill recovery on a physical device, and production service behavior. These require approved test credentials/services and must remain marked unverified if unavailable.
+
+
+## Final verification update — 2026-12-04
+
+**Verified source head:** `8f19a41811045fb4e1b5d86250e8d5added48f70` on `feat/chat-groups-professional-layout-20261203`, PR #638.
+
+All five checks completed successfully on this source head:
+- Android Build (push) — passed, including Android instrumentation and runtime screenshot capture
+- Android Build (pull request) — passed, including Android instrumentation and runtime screenshot capture
+- Chat Final Closure — passed (Android unit tests, lint and debug APK)
+- Chat/Group Parity + Layout Safety — passed
+- Backend CI — passed, including the group attachment metadata route round-trip/idempotency tests
+
+Additional private-message response regression coverage verifies both API field spellings (`messagePayload` and `message_payload`). The Android runtime capture includes the document preview card showing filename, MIME-derived PDF label, size and Open action; group attachment menu and failed-message retry surfaces were also captured.
+
+**Retry storage policy:** staged group attachments are not silently expired. They are bounded to 20 files / 100 MB per account and group; successful send or explicit local deletion removes the staged copy. A pending upload ID is durably written before message POST so interrupted retries can reuse it.
+
+**Account migration note:** the previous group-local preferences key was derived from a lossy sanitized account string. That legacy namespace is not automatically migrated because ownership cannot be proven safely when different account keys collide. Confirmed group history is reloaded from the server; old local-only failed drafts in that legacy cache may need to be recovered from the original app/account state.
+
+**Live acceptance boundary:** CI and emulator screenshots use disposable local fixtures. They do not certify two-account live delivery, realtime reconnect, FCM/push delivery, authenticated production media access, or physical-device process-kill recovery. Those remain live-service acceptance items, not code/CI failures. No merge, release, deployment or APK publication was performed.
