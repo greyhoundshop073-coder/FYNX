@@ -13,3 +13,15 @@ internal fun groupVoiceRecordingDurationMs(
     return (nowMs - startedAtMs - pausedTotalMs - currentPause)
         .coerceIn(0L, MAX_GROUP_VOICE_DURATION_MS)
 }
+
+internal fun recoverGroupVoiceRetryPayload(
+    payload: Map<String, String>,
+    localFileExists: Boolean
+): Map<String, String> {
+    if (payload["temporaryVoiceFile"] != "true") return payload
+    return if (localFileExists) {
+        payload + ("deliveryState" to "failed")
+    } else {
+        payload + mapOf("deliveryState" to "failed", "localFileMissing" to "true")
+    }
+}

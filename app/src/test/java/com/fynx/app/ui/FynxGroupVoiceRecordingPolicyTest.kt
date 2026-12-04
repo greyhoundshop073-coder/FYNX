@@ -16,4 +16,21 @@ class FynxGroupVoiceRecordingPolicyTest {
         assertEquals(0L, groupVoiceRecordingDurationMs(10_000L, 9_000L, 0L, 0L))
         assertEquals(0L, groupVoiceRecordingDurationMs(0L, 20_000L, 0L, 0L))
     }
+
+    @Test fun restoresInterruptedVoiceAsRetryableWhenItsDurableFileExists() {
+        val restored = recoverGroupVoiceRetryPayload(mapOf("temporaryVoiceFile" to "true"), true)
+        assertEquals("failed", restored["deliveryState"])
+        assertEquals(null, restored["localFileMissing"])
+    }
+
+    @Test fun marksInterruptedVoiceUnavailableWhenItsFileWasLost() {
+        val restored = recoverGroupVoiceRetryPayload(mapOf("temporaryVoiceFile" to "true"), false)
+        assertEquals("failed", restored["deliveryState"])
+        assertEquals("true", restored["localFileMissing"])
+    }
+
+    @Test fun leavesOrdinaryMessagePayloadUntouched() {
+        val payload = mapOf("kind" to "note")
+        assertEquals(payload, recoverGroupVoiceRetryPayload(payload, false))
+    }
 }

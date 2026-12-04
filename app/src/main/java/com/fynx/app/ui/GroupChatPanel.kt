@@ -561,11 +561,15 @@ fun GroupChatPanel(
                                     }
                                     if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
                                     if (message.messagePayload["deliveryState"] == "failed") {
-                                        TextButton(
-                                            enabled = message.id !in sendingGroupMessageIds,
-                                            onClick = { sendMessage(message.copy(messagePayload = message.messagePayload - "deliveryState")) }
-                                        ) {
-                                            Text(if (message.id in sendingGroupMessageIds) "Retrying…" else "Retry sending")
+                                        if (message.messagePayload["localFileMissing"] == "true") {
+                                            Text("The saved voice recording is no longer available on this device.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                        } else {
+                                            TextButton(
+                                                enabled = message.id !in sendingGroupMessageIds,
+                                                onClick = { sendMessage(message.copy(messagePayload = message.messagePayload - "deliveryState" - "localFileMissing")) }
+                                            ) {
+                                                Text(if (message.id in sendingGroupMessageIds) "Retrying…" else "Retry sending")
+                                            }
                                         }
                                     } else if (message.id in sendingGroupMessageIds) {
                                         Text("Sending…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -937,16 +941,21 @@ private fun loadGroupMessages(context: Context, groupId: String): List<ChatMessa
                 senderName = objectValue.optString("senderName").ifBlank { null },
                 senderUsername = objectValue.optString("senderUsername").ifBlank { null },
                 pinned = objectValue.optBoolean("pinned"),
-                messagePayload = objectValue.optJSONObject("messagePayload")?.let { payload ->
-                    buildMap {
-                        val keys = payload.keys()
-                        while (keys.hasNext()) {
-                            val key = keys.next()
-                            val value = payload.opt(key)
-                            if (value != null && value != org.json.JSONObject.NULL) put(key, value.toString())
+                messagePayload = recoverGroupVoiceRetryPayload(
+                    objectValue.optJSONObject("messagePayload")?.let { payload ->
+                        buildMap {
+                            val keys = payload.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                val value = payload.opt(key)
+                                if (value != null && value != org.json.JSONObject.NULL) put(key, value.toString())
+                            }
                         }
-                    }
-                } ?: emptyMap()
+                    } ?: emptyMap(),
+                    objectValue.optString("attachmentUri").takeIf { it.isNotBlank() }?.let { uri ->
+                        runCatching { Uri.parse(uri).path?.let(::File)?.isFile == true }.getOrDefault(false)
+                    } == true
+                )
             )
         }
     }.getOrElse { emptyList() }
