@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -83,7 +84,7 @@ internal fun NigerianStatePicker(
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         FYNX_NIGERIAN_STATES.forEach { state ->
                             DropdownMenuItem(
-                                text = { Text(state) },
+                                text = { Text(state, modifier = Modifier.testTag("marketplace-state-option-$state")) },
                                 onClick = { onValueChange(state); expanded = false }
                             )
                         }
