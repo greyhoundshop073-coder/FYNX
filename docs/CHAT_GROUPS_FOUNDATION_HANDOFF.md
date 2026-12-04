@@ -118,3 +118,18 @@ PR #628 contains historical `ConversationPanel.kt` changes; those hunks must be 
 - Verify live authenticated backend/realtime/media only when the configured services are available; do not fake success or activate paid infrastructure without approval.
 - Reconcile PR #631 against any newer canonical commits before review/merge. PR #588 is stale and must not be merged wholesale. PR #628 remains a separate draft UI change.
 - No canonical merge or official APK certification has occurred.
+
+
+## Attachment reliability closure batch — 2026-12-04
+
+- Private document metadata now travels from provider lookup through the durable outbox and private message API payload to the receiver's document card.
+- Group attachments are staged in account/group-specific app storage before send. Retry after reopening can reuse a durably saved uploaded media ID if the server accepted the upload but the message POST was interrupted.
+- Group message storage now persists attachment filename, MIME type and byte size, returns them from history/read/action responses, and includes them in idempotency checks.
+- Signed object-storage uploads now stream in 32 KiB chunks and report byte progress to private and group chat UI. The legacy upload fallback has no determinate byte progress and is not falsely reported as such.
+- Group-local message preferences use a hashed account namespace; attachment staging and pending upload IDs are account/group scoped.
+- Added JVM and PostgreSQL route tests for metadata serialization, interrupted group retry recovery, history round-trip and metadata-aware idempotency.
+- The local Android runtime fixture seeds a sample PDF message so the screenshot can show the real document filename/type/size card. This is presentation evidence only; no live backend authorization is claimed.
+
+**Latest pushed head:** `6c5604d9079e53679fd828e359d9c782c99f7ae6` — PR #638 remains open/draft/unmerged. Exact-head Android Build, Backend CI, Chat Final Closure and Chat/Group Parity checks are running/queued. Update this handoff with their final outcomes and artifact IDs after they complete.
+
+**Remaining live-only acceptance:** two-account private/group send and receive, realtime reconnect, physical-device process-kill recovery, upload/download under account switching, push notifications, and authenticated remote media access. These need approved live test accounts and configured services; do not claim them green from local fixtures. No Marketplace work, merge, release, deployment or APK publication is included.

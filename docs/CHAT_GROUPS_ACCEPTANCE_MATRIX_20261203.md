@@ -145,3 +145,19 @@ Marketplace remains outside this workstream. PR #638 remains unmerged; no releas
 - Shared media and document cache directories, plus the gallery-save preference key, now use a SHA-256 account-key segment instead of lossy character replacement. This avoids collisions between distinct account keys that normalize to the same folder name.
 - Added a unit test for stable, distinct account cache segments alongside the existing voice duration-format tests.
 - This is local lifecycle/cache-isolation hardening. Device playback, account-switch and offline retry interaction tests still need exact-head CI and approved multi-account runtime verification.
+
+## Attachment reliability closure batch — 2026-12-04
+
+| Area | Implementation now present | Automated evidence added | Remaining qualification |
+|---|---|---|---|
+| Private document metadata | Reads provider display name, MIME type and size; carries metadata in the private message payload through the durable outbox and API; displays filename/type/size hints in the receiver's document card. | JVM tests cover metadata payload serialization; exact-head Android and backend checks pending. | Live two-account document send/open, installed-handler behavior and offline restart remain to be exercised with approved accounts. |
+| Group document metadata | Group message API persists filename, MIME type and byte size; history, read-receipt and action projections return the metadata; client renders the same document card. | PostgreSQL route test covers send/history round-trip and idempotent retry rejecting changed metadata. | Live group attachment upload/download and two-device display remain unverified. |
+| Interrupted group attachments | Picker content is staged in account-and-group-specific app storage before send; retry can recover after app restart. Uploaded media IDs are durably recorded before message POST, so retry reuses the uploaded object rather than creating duplicate uploads. Staging files older than seven days are pruned when new staging occurs. | JVM tests cover retryable recovery when the file exists, unavailable state when it is lost, and unchanged ordinary messages. | Real process-kill/reopen and low-storage scenarios still require Android-device execution. |
+| Upload progress | Signed object-storage uploads are written in bounded chunks and report byte progress; private outbox and group send surfaces display percentage/progress. | Exact-head Android build, unit tests and parity/closure gates pending. | Legacy server-side upload fallback does not expose byte progress; it must not be represented as determinate progress. |
+| Account isolation | Group local message preferences now use a SHA-256 account-key namespace; staged files and pending uploaded-media IDs are account/group scoped. | Existing cache-key unit test plus new source-level guards; exact-head tests pending. | Full live account-switch testing while upload/send is in flight remains unverified. |
+
+**Current code head:** `6c5604d9079e53679fd828e359d9c782c99f7ae6` on `feat/chat-groups-professional-layout-20261203`, PR #638. The exact-head Android, Backend CI, Chat Final Closure and Chat/Group Parity workflows are running/queued; record final outcomes only after all complete.
+
+The runtime fixture now seeds a private-chat document message with a sample PDF filename, MIME type and size so the emulator capture can show the actual document card. It remains a local, unauthenticated fixture: it proves presentation only, not server upload or remote document authorization.
+
+**Not certified:** live multi-account delivery, realtime reconnect, push notifications, authenticated remote media access, process-kill recovery on a physical device, and production service behavior. These require approved test credentials/services and must remain marked unverified if unavailable.
