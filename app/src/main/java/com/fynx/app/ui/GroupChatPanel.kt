@@ -908,6 +908,7 @@ private fun saveGroupMessages(context: Context, groupId: String, messages: List<
             put("voiceDurationMs", message.voiceDurationMs)
             put("senderName", message.senderName ?: "")
             put("senderUsername", message.senderUsername ?: "")
+            put("messagePayload", org.json.JSONObject(message.messagePayload))
         })
     }
     groupMessagesPrefs(context).edit().putString(groupId, array.toString()).apply()
@@ -935,7 +936,17 @@ private fun loadGroupMessages(context: Context, groupId: String): List<ChatMessa
                 voiceDurationMs = objectValue.optLong("voiceDurationMs"),
                 senderName = objectValue.optString("senderName").ifBlank { null },
                 senderUsername = objectValue.optString("senderUsername").ifBlank { null },
-                pinned = objectValue.optBoolean("pinned")
+                pinned = objectValue.optBoolean("pinned"),
+                messagePayload = objectValue.optJSONObject("messagePayload")?.let { payload ->
+                    buildMap {
+                        val keys = payload.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val value = payload.opt(key)
+                            if (value != null && value != org.json.JSONObject.NULL) put(key, value.toString())
+                        }
+                    }
+                } ?: emptyMap()
             )
         }
     }.getOrElse { emptyList() }
