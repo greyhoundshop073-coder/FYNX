@@ -957,9 +957,15 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     }
     val activeVoiceRecorder by rememberUpdatedState(voiceRecorder)
     val activeVoiceFile by rememberUpdatedState(voiceFile)
+    val activeVoicePaused by rememberUpdatedState(voiceRecordingPaused)
     DisposableEffect(groupId) {
         onDispose {
-            activeVoiceRecorder?.let { runCatching { if (voiceRecordingPaused) it.resume() }; runCatching { it.stop() }; runCatching { it.release() } }
+            activeVoiceRecorder?.let { recorder ->
+                // A paused MediaRecorder must be resumed before stop on supported Android versions.
+                if (activeVoicePaused) runCatching { recorder.resume() }
+                runCatching { recorder.stop() }
+                runCatching { recorder.release() }
+            }
             activeVoiceFile?.delete()
         }
     }

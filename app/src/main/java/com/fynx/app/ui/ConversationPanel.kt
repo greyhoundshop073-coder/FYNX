@@ -634,12 +634,20 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         }
     }
 
+    val activePrivateVoiceRecorder by rememberUpdatedState(recorder)
+    val activePrivateVoiceFile by rememberUpdatedState(recordingFile)
+    val activePrivateVoicePaused by rememberUpdatedState(isRecordingPaused)
     DisposableEffect(realtimeClient) {
         onDispose {
             if (typingSent) realtimeClient.sendTyping(recipientUserId ?: "", false)
             realtimeClient.close()
-            runCatching { recorder?.stop() }
-            recorder?.release()
+            activePrivateVoiceRecorder?.let { activeRecorder ->
+                if (activePrivateVoicePaused) runCatching { activeRecorder.resume() }
+                runCatching { activeRecorder.stop() }
+                runCatching { activeRecorder.release() }
+            }
+            // A conversation exit must not leave an orphaned partial recording in cache.
+            activePrivateVoiceFile?.delete()
         }
     }
 
