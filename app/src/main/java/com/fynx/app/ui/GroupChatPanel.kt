@@ -153,7 +153,7 @@ fun GroupChatPanel(
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val file = File(context.cacheDir, "fynx_group_voice_${System.currentTimeMillis()}.m4a")
+            val file = File(context.filesDir, "fynx_group_voice_${System.currentTimeMillis()}.m4a")
             runCatching {
                 createCompatibleMediaRecorder(context).apply {
                     setAudioSource(MediaRecorder.AudioSource.MIC)
