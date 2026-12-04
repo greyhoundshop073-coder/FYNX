@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { buildBuyerWalletStatementCsv } from './buyerWallet.js';
 import './verify-wallet-hosted-funding.mjs';
+import { marketplacePayoutsEnabled } from './marketplacePayoutEligibility.js';
 
 const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 const checkout = read('./marketplaceTransactions.js');
@@ -31,6 +32,23 @@ const checks = [
   ['Pending commission is labelled an estimate and not revenue', settlement.includes('pending_commission_estimate') && settlement.includes('not platform cash revenue')],
   ['Only unsettled active orders contribute to pending commission', settlement.includes("o.status IN ('PAID','SHIPPED','DELIVERED','INSPECTION','COMPLETED','DISPUTED')")],
   ['Wallet deposit, spending and withdrawal capabilities require their explicit provider approvals', wallet.includes("walletProviderApproved('DEPOSIT')") && wallet.includes("walletProviderApproved('SPENDING')") && wallet.includes("walletProviderApproved('WITHDRAWAL')")],
+  ['Real-money Wallet actions require a separate explicit live-money approval in addition to provider, custody and compliance checks',
+    wallet.includes("FYNX_WALLET_LIVE_MONEY_APPROVED === 'true'") &&
+    wallet.includes("FYNX_WALLET_PROVIDER_APPROVED === 'true'") &&
+    wallet.includes("FYNX_WALLET_CUSTODY_APPROVED === 'true'") &&
+    wallet.includes("FYNX_WALLET_COMPLIANCE_APPROVED === 'true'")],
+  ['Marketplace seller payouts remain disabled until Paystack settlement-model approval is explicitly recorded',
+    !marketplacePayoutsEnabled({
+      FYNX_PAYSTACK_REGISTERED_BUSINESS_APPROVED: 'true',
+      FYNX_MARKETPLACE_PAYOUTS_APPROVED: 'true',
+      PAYSTACK_SECRET_KEY: 'sk_live_test'
+    }) &&
+    marketplacePayoutsEnabled({
+      FYNX_PAYSTACK_REGISTERED_BUSINESS_APPROVED: 'true',
+      FYNX_MARKETPLACE_SETTLEMENT_MODEL_APPROVED: 'true',
+      FYNX_MARKETPLACE_PAYOUTS_APPROVED: 'true',
+      PAYSTACK_SECRET_KEY: 'sk_live_test'
+    })],
   ['Wallet ledger is immutable and double-entry balanced', wallet.includes('buyer wallet ledger entries are immutable') && wallet.includes('buyer wallet transaction is not double-entry balanced')],
   ['Dedicated funding account creation is gated by provider, custody, compliance and deposit approval', wallet.includes('FYNX_WALLET_PROVIDER_APPROVED') && wallet.includes('FYNX_WALLET_CUSTODY_APPROVED') && wallet.includes('FYNX_WALLET_COMPLIANCE_APPROVED') && wallet.includes('FYNX_WALLET_DEPOSITS_ENABLED')],
   ['Funding account numbers are encrypted with AES-256-GCM before storage', wallet.includes("createCipheriv('aes-256-gcm'") && wallet.includes('funding_account_ciphertext') && wallet.includes('funding_account_tag')],
