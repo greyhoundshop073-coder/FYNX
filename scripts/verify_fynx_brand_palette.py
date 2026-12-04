@@ -77,8 +77,10 @@ checks = [
      "val SoftCloudWhite = Color(0xFFF5F7FA)" in design and "val LightBackground = SoftCloudWhite" in design and "background = FynxDesign.LightBackground" in design),
     ("Midnight Slate token is exact and wired to raised surfaces",
      "val MidnightSlate = Color(0xFF1C2434)" in design and "val SurfaceRaised = MidnightSlate" in design),
-    ("Slate Grey token is exact and wired to secondary light-theme text",
-     "val SlateGrey = Color(0xFF64748B)" in design and "val LightTextSecondary = SlateGrey" in design and "onSurfaceVariant = FynxDesign.LightTextSecondary" in design),
+    ("Slate Grey token uses a WCAG AA-safe light-theme secondary text value",
+     "val SlateGrey = Color(0xFF5F6B7A)" in design and "val LightTextSecondary = SlateGrey" in design and "onSurfaceVariant = FynxDesign.LightTextSecondary" in design),
+    ("light-theme secondary text meets WCAG AA contrast on Soft Cloud White",
+     contrast_ratio("#5F6B7A", "#F5F7FA") >= 4.5),
     ("Premium Gold is a named, exact semantic token",
      "val PremiumGold = Color(0xFFD4AF37)" in design),
     ("Pale Cobalt is wired into the actual light-mode selection container",
@@ -88,7 +90,7 @@ checks = [
     ("light theme uses shared neutral tokens rather than duplicate hard-coded colors",
      "background = FynxDesign.LightBackground" in design and "surface = FynxDesign.LightSurface" in design and "onSurface = FynxDesign.LightTextPrimary" in design),
     ("supporting palette usage rules are documented",
-     all(token in guidelines for token in ("#F5F7FA", "#1C2434", "#64748B", "#D4AF37", "#E8EEFA"))),
+     all(token in guidelines for token in ("#F5F7FA", "#1C2434", "#5F6B7A", "#D4AF37", "#E8EEFA"))),
 ]
 bar_fill = glass_bar[glass_bar.index("val barFill ="):glass_bar.index("val barRim =")]
 checks.append((
