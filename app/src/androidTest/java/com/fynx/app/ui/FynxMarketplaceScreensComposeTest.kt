@@ -180,11 +180,13 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        compose.onNodeWithText("Full name").performTextInput("FYNX Test Buyer")
-        compose.onNodeWithText("Phone").performTextInput("08000000000")
-        compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
-        compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        compose.onNodeWithText("State").performTextInput("Rivers")
+        compose.onNodeWithTag("marketplace-checkout-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        compose.onNodeWithTag("marketplace-checkout-city").performTextInput("Port Harcourt")
+        // State is a read-only picker; choose the requested state from its dropdown.
+        compose.onNodeWithText("▼").performClick()
+        compose.onNodeWithText("Rivers").performClick()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
@@ -397,7 +399,8 @@ class FynxMarketplaceScreensComposeTest {
             }
         }
 
-        compose.onNodeWithText("FYNX Wallet").assertIsDisplayed()
+        // The app shell owns the single "Wallet" page title; keep the in-card brand label.
+        compose.onNodeWithText("FYNX WALLET").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 3_000) {
             compose.onAllNodesWithText("TEST MODE — simulated balance; cannot spend or withdraw")
                 .fetchSemanticsNodes().isNotEmpty()
