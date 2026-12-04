@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -603,12 +604,12 @@ internal fun FynxMarketplaceCheckoutDialog(
                     if (listing.pickupAvailable) FilterChip(selected = fulfillment == "PICKUP", onClick = { fulfillment = "PICKUP"; invalidateQuote() }, label = { Text("Pickup") }, enabled = !busy, colors = fynxMarketplaceSelectedChipColors())
                 }
                 if (fulfillment == "DELIVERY") {
-                    OutlinedTextField(name, { name = it; invalidateQuote() }, label = { Text("Full name") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(phone, { phone = it; invalidateQuote() }, label = { Text("Phone") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(address, { address = it; invalidateQuote() }, label = { Text("Delivery address") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it; invalidateQuote() }, label = { Text("Full name") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("marketplace-checkout-name"))
+                    OutlinedTextField(phone, { phone = it; invalidateQuote() }, label = { Text("Phone") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("marketplace-checkout-phone"))
+                    OutlinedTextField(address, { address = it; invalidateQuote() }, label = { Text("Delivery address") }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("marketplace-checkout-address"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(city, { city = it; invalidateQuote() }, label = { Text("City") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
-                        OutlinedTextField(state, { state = it; invalidateQuote() }, label = { Text("State") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
+                        OutlinedTextField(city, { city = it; invalidateQuote() }, label = { Text("City") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f).testTag("marketplace-checkout-city"))
+                        OutlinedTextField(state, { state = it; invalidateQuote() }, label = { Text("State") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f).testTag("marketplace-checkout-state"))
                     }
                 }
                 Button(onClick = { refreshQuote() }, enabled = !busy && quantityError == null, modifier = Modifier.fillMaxWidth()) {
