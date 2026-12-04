@@ -66,7 +66,10 @@ suspend fun stageFynxGroupAttachment(
         if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Attachment storage is unavailable.")
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(metadata.mimeType)
             ?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,10}")) } ?: "bin"
-        val targetFile = java.io.File(directory, "\${java.util.UUID.randomUUID()}.$extension")
+        directory.listFiles()?.filter { it.isFile }?.forEach { oldFile ->
+            if (System.currentTimeMillis() - oldFile.lastModified() > 7L * 24L * 60L * 60L * 1000L) oldFile.delete()
+        }
+        val targetFile = java.io.File(directory, java.util.UUID.randomUUID().toString() + "." + extension)
         staged = targetFile
         val input = if (sourceUri.scheme.equals("file", true)) {
             sourceUri.path?.let { java.io.File(it).inputStream() }

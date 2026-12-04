@@ -1637,12 +1637,18 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text(
-                                                (message.messagePayload["pendingLabel"] ?: "Attachment") + " · waiting to send",
-                                                modifier = Modifier.padding(12.dp),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    message.messagePayload["attachmentFileName"] ?: (message.messagePayload["pendingLabel"] ?: "Attachment") + " · waiting to send",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                                uploadProgress[message.id]?.let { progress ->
+                                                    Text("Uploading " + (progress * 100).toInt() + "%", style = MaterialTheme.typography.labelSmall)
+                                                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                                                }
+                                            }
                                         }
                                     } else if (message.mediaId != null && message.attachmentUri == null) {
                                         Surface(

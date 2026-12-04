@@ -33,4 +33,25 @@ class FynxGroupVoiceRecordingPolicyTest {
         val payload = mapOf("kind" to "note")
         assertEquals(payload, recoverGroupVoiceRetryPayload(payload, false))
     }
+
+    @Test fun restoresStagedGroupAttachmentAsRetryableWhenFileExists() {
+        val restored = recoverGroupAttachmentRetryPayload(
+            mapOf("stagedAttachmentFile" to "true", "attachmentFileName" to "plan.pdf"),
+            true
+        )
+        assertEquals("failed", restored["deliveryState"])
+        assertEquals(null, restored["localFileMissing"])
+        assertEquals("plan.pdf", restored["attachmentFileName"])
+    }
+
+    @Test fun marksStagedGroupAttachmentUnavailableWhenFileWasLost() {
+        val restored = recoverGroupAttachmentRetryPayload(mapOf("stagedAttachmentFile" to "true"), false)
+        assertEquals("failed", restored["deliveryState"])
+        assertEquals("true", restored["localFileMissing"])
+    }
+
+    @Test fun doesNotChangeNonStagedGroupAttachmentPayload() {
+        val payload = mapOf("attachmentFileName" to "plan.pdf")
+        assertEquals(payload, recoverGroupAttachmentRetryPayload(payload, false))
+    }
 }

@@ -580,12 +580,26 @@ fun GroupChatPanel(
                                                 Text("Video note", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                             }
                                         }
-                                    } else if (message.attachmentUri != null && message.attachmentType == "document") {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Description, null, Modifier.size(28.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("Document", maxLines = 2)
+                                    } else if (message.messagePayload["stagedAttachmentFile"] == "true") {
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.AttachFile, null, Modifier.size(26.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(message.messagePayload["attachmentFileName"] ?: "Attachment", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                                    val size = message.messagePayload["attachmentByteSize"]?.toLongOrNull()
+                                                    Text(size?.let { android.text.format.Formatter.formatShortFileSize(context, it) } ?: "Saved on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
                                         }
+                                    } else if (message.attachmentUri != null && message.attachmentType == "document") {
+                                        FynxRemoteDocument(
+                                            message.attachmentUri,
+                                            Modifier.fillMaxWidth(),
+                                            displayName = message.messagePayload["attachmentFileName"],
+                                            mimeTypeHint = message.messagePayload["attachmentMimeType"],
+                                            byteSizeHint = message.messagePayload["attachmentByteSize"]?.toLongOrNull()
+                                        )
                                     } else if (message.attachmentUri != null && message.attachmentType != "audio") {
                                         FynxRemoteMedia(
                                             message.attachmentUri,
