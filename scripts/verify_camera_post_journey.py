@@ -542,6 +542,10 @@ checks.extend([
      'contentDescription = "More options"' in home
      and "camera_scroll_until_control" in runtime
      and "camera-post-more-options-row" in runtime),
+    ("More options runtime scrolls its bounded action list to verify the lower voice-post action",
+     'required_visible_more = ["Add music", "Tag people", "Feeling / Activity", "Add photo or video", "Take photo or video", "Done"]' in runtime
+     and 'more_options_xml, ["Record voice post"], f"{prefix}-camera-post-more-options-voice"' in runtime
+     and 'voice_options_xml, ["Done"]' in runtime),
 ])
 
 
