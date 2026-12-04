@@ -85,8 +85,25 @@ class FynxRuntimeChatFixtureSeedTest {
             senderName = "FYNX Runtime Owner",
             senderUsername = username
         )
+        val documentPreview = ChatMessage(
+            text = "Shared a document",
+            fromMe = false,
+            id = "runtime-peer-document-3",
+            timestamp = now - 30_000L,
+            delivered = true,
+            read = true,
+            attachmentUri = "/api/media/1",
+            attachmentType = "document",
+            senderName = "FYNX Runtime Peer",
+            senderUsername = peerUsername,
+            messagePayload = mapOf(
+                "attachmentFileName" to "FYNX_Project_Brief.pdf",
+                "attachmentMimeType" to "application/pdf",
+                "attachmentByteSize" to "153600"
+            )
+        )
 
-        FynxChatStore.save(context, peerUsername, listOf(peerMessage, ownerReply))
+        FynxChatStore.save(context, peerUsername, listOf(peerMessage, ownerReply, documentPreview))
         FynxChatStore.savePreview(
             context,
             ChatPreview(
@@ -99,7 +116,7 @@ class FynxRuntimeChatFixtureSeedTest {
             )
         )
 
-        assertEquals(listOf(peerMessage, ownerReply), FynxChatStore.load(context, peerUsername))
+        assertEquals(listOf(peerMessage, ownerReply, documentPreview), FynxChatStore.load(context, peerUsername))
         assertEquals(peerUsername, FynxChatStore.loadPreviews(context).firstOrNull()?.username)
 
         // save()/savePreview() intentionally use apply() for normal UI writes.
@@ -142,9 +159,10 @@ class FynxRuntimeChatFixtureSeedTest {
         val diskSnapshot = chatStoreFile.readText()
         assertTrue("The persisted XML must contain the peer message", diskSnapshot.contains(peerMessage.text))
         assertTrue("The persisted XML must contain the owner reply", diskSnapshot.contains(ownerReply.text))
+        assertTrue("The persisted XML must contain the document filename metadata", diskSnapshot.contains("FYNX_Project_Brief.pdf"))
         assertTrue("The persisted XML must contain the account-scoped preview", diskSnapshot.contains("chat_previews_" + normalizedUsername))
 
-        assertEquals(2, FynxChatStore.load(context, peerUsername).size)
+        assertEquals(3, FynxChatStore.load(context, peerUsername).size)
         assertNull("Tokenless local entry must remain independent of a backend credential", FynxBackendClient.accessToken(context))
 
         // Exercise the exact local sign-in transition used by FynxApp's auth gate.
@@ -153,7 +171,7 @@ class FynxRuntimeChatFixtureSeedTest {
         FynxAuthStore.save(context, username)
         assertEquals(username.trim().lowercase(), FynxAuthStore.accountStorageKey(context))
         assertEquals(peerUsername, FynxChatStore.loadPreviews(context).firstOrNull()?.username)
-        assertEquals(2, FynxChatStore.load(context, peerUsername).size)
+        assertEquals(3, FynxChatStore.load(context, peerUsername).size)
         assertNull(FynxBackendClient.accessToken(context))
         assertTrue("Restore the signed-out gate for the following UI login", auth.edit().putBoolean("signed_in", false).commit())
     }
