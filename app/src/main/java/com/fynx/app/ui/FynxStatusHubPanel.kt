@@ -266,6 +266,7 @@ fun FynxStatusHubPanel(openOwnerUsername: String? = null, openStatusId: String? 
 
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FynxAddStatusPanel(
     onClose: () -> Unit,
