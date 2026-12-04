@@ -12,6 +12,14 @@ status_gate = (ROOT / "scripts/verify_r5b_status.py").read_text(encoding="utf-8"
 
 checks = [
     (
+        "voice recordings can be played and paused in the editor and final preview",
+        "private fun StatusVoicePlayback" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "StatusVoicePlayback(mediaUri!!" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "StatusVoicePlayback(it, Modifier.fillMaxWidth(), durationMs)" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "activePlayer.prepareAsync()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "activePlayer.release()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8"),
+    ),
+    (
         "runtime check uses the live app session and does not force-stop or cold-start FYNX",
         'pidof' in runtime and 'refusing to cold-start' in runtime
         and 'force-stop' not in runtime and 'am start' not in runtime,

@@ -3,6 +3,7 @@ package com.fynx.app.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.widget.ImageView
@@ -241,6 +242,9 @@ fun FynxStatusComposerPanel(onClose: () -> Unit = {}) {
                             },
                             ::finishVoiceRecording
                         )
+                        if (mediaUri != null) {
+                            StatusVoicePlayback(mediaUri!!, Modifier.fillMaxWidth(), elapsed)
+                        }
                         StatusSectionCard("Voice style", "Choose a calm background for the voice card") {
                             ColorChoices(STATUS_BACKGROUNDS, background) { background = it }
                         }
@@ -266,9 +270,91 @@ fun FynxStatusComposerPanel(onClose: () -> Unit = {}) {
 
 @Composable private fun VoiceRecorderCard(recording: Boolean, elapsed: Long, hasVoice: Boolean, onRecord: () -> Unit, onStop: () -> Unit) { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) { Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.size(92.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) { Text(if (recording) "●" else "MIC", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) }; Text(if (recording) "Recording voice Status" else "Voice Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(if (recording) formatStatusTime(elapsed) else if (hasVoice) "Voice ready" else "Up to 30 seconds", style = MaterialTheme.typography.bodyMedium); if (recording) LinearProgressIndicator(progress = { (elapsed.toFloat() / FYNX_STATUS_MAX_VOICE_DURATION_MS).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()); Button(onClick = if (recording) onStop else onRecord, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(15.dp)) { Text(if (recording) "Stop recording" else if (hasVoice) "Record again" else "Record voice") } } } }
 
+@Composable
+private fun StatusVoicePlayback(uri: Uri, modifier: Modifier = Modifier, durationMs: Long? = null) {
+    val context = LocalContext.current
+    var player by remember(uri) { mutableStateOf<MediaPlayer?>(null) }
+    var ready by remember(uri) { mutableStateOf(false) }
+    var playing by remember(uri) { mutableStateOf(false) }
+    var playbackError by remember(uri) { mutableStateOf(false) }
+
+    DisposableEffect(uri) {
+        val activePlayer = MediaPlayer()
+        player = activePlayer
+        activePlayer.setOnPreparedListener { ready = true }
+        activePlayer.setOnCompletionListener {
+            playing = false
+            runCatching { it.seekTo(0) }
+        }
+        activePlayer.setOnErrorListener { _, _, _ ->
+            playing = false
+            playbackError = true
+            true
+        }
+        try {
+            activePlayer.setDataSource(context, uri)
+            activePlayer.prepareAsync()
+        } catch (_: Exception) {
+            playbackError = true
+        }
+        onDispose {
+            runCatching { activePlayer.stop() }
+            runCatching { activePlayer.reset() }
+            activePlayer.release()
+            if (player === activePlayer) player = null
+        }
+    }
+
+    Card(modifier, shape = RoundedCornerShape(20.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Text("♫", modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Listen to your voice Status", fontWeight = FontWeight.SemiBold)
+                Text(
+                    when {
+                        playbackError -> "Audio preview is unavailable. You can record again."
+                        !ready -> "Preparing audio preview…"
+                        playing -> "Playing your recording"
+                        else -> "Your recording is ready to review"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                durationMs?.takeIf { it > 0L }?.let {
+                    Text(formatStatusTime(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Button(
+                onClick = {
+                    val active = player ?: return@Button
+                    runCatching {
+                        if (playing) {
+                            active.pause()
+                            playing = false
+                        } else {
+                            if (active.currentPosition > 0 && !active.isPlaying) active.seekTo(0)
+                            active.start()
+                            playing = true
+                        }
+                    }.onFailure { playbackError = true; playing = false }
+                },
+                enabled = ready && !playbackError
+            ) {
+                Text(if (playing) "Pause" else "Play")
+            }
+        }
+    }
+}
+
 @Composable private fun LocalStatusMediaPreview(uri: Uri, kind: String, modifier: Modifier) { if (kind == "video") AndroidView(modifier = modifier, factory = { context -> VideoView(context).apply { setVideoURI(uri); setMediaController(android.widget.MediaController(context)); setOnPreparedListener { it.isLooping = true; start() } } }, update = { it.setVideoURI(uri) }) else AndroidView(modifier = modifier, factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageURI(uri) } }, update = { it.setImageURI(uri) }) }
 
-@Composable private fun FynxStatusPreview(type: FynxStatusType, uri: Uri?, text: String, background: Long, foreground: Long, font: FynxStatusTextFont, alignment: Int, durationMs: Long, audience: FynxStatusAudience, onBack: () -> Unit, onPublish: () -> Unit) { Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeContent).imePadding()) { Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text("Preview Status", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(if (audience == FynxStatusAudience.EVERYONE) "Everyone can see this" else "Friends can see this", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; TextButton(onClick = onBack) { Text("Edit") } }; Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) { when (type) { FynxStatusType.TEXT -> StatusTextCanvas(text, background, foreground, font, alignment, Modifier.fillMaxSize()); FynxStatusType.PHOTO -> uri?.let { LocalStatusMediaPreview(it, "image", Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 620.dp)) }; FynxStatusType.VIDEO -> uri?.let { LocalStatusMediaPreview(it, "video", Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 620.dp)) }; FynxStatusType.MUSIC -> Surface(Modifier.fillMaxWidth().height(240.dp), shape = RoundedCornerShape(24.dp), color = Color(background)) { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Text("Music Status", color = Color(foreground), fontWeight = FontWeight.Bold); Text("Choose a published track from FYNX Music.", color = Color(foreground).copy(alpha = 0.78f)) } }; FynxStatusType.VOICE -> Surface(Modifier.fillMaxWidth().height(240.dp), shape = RoundedCornerShape(24.dp), color = Color(background)) { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Box(Modifier.size(76.dp).background(Color(foreground).copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) { Text("MIC", color = Color(foreground), fontWeight = FontWeight.Bold) }; Spacer(Modifier.height(12.dp)); Text("Voice Status", color = Color(foreground), fontWeight = FontWeight.Bold); Text(formatStatusTime(durationMs), color = Color(foreground).copy(alpha = 0.78f)) } } } }; Surface(Modifier.fillMaxWidth(), tonalElevation = 6.dp, shadowElevation = 6.dp) { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text("Ready to post", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold); Text("You can edit before sharing", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Button(onClick = onPublish, shape = RoundedCornerShape(15.dp), contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp)) { Text("Share Status") } } } } }
+@Composable private fun FynxStatusPreview(type: FynxStatusType, uri: Uri?, text: String, background: Long, foreground: Long, font: FynxStatusTextFont, alignment: Int, durationMs: Long, audience: FynxStatusAudience, onBack: () -> Unit, onPublish: () -> Unit) { Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeContent).imePadding()) { Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text("Preview Status", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(if (audience == FynxStatusAudience.EVERYONE) "Everyone can see this" else "Friends can see this", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; TextButton(onClick = onBack) { Text("Edit") } }; Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) { when (type) { FynxStatusType.TEXT -> StatusTextCanvas(text, background, foreground, font, alignment, Modifier.fillMaxSize()); FynxStatusType.PHOTO -> uri?.let { LocalStatusMediaPreview(it, "image", Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 620.dp)) }; FynxStatusType.VIDEO -> uri?.let { LocalStatusMediaPreview(it, "video", Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 620.dp)) }; FynxStatusType.MUSIC -> Surface(Modifier.fillMaxWidth().height(240.dp), shape = RoundedCornerShape(24.dp), color = Color(background)) { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Text("Music Status", color = Color(foreground), fontWeight = FontWeight.Bold); Text("Choose a published track from FYNX Music.", color = Color(foreground).copy(alpha = 0.78f)) } }; FynxStatusType.VOICE -> uri?.let { StatusVoicePlayback(it, Modifier.fillMaxWidth(), durationMs) } } }; Surface(Modifier.fillMaxWidth(), tonalElevation = 6.dp, shadowElevation = 6.dp) { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text("Ready to post", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold); Text("You can edit before sharing", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Button(onClick = onPublish, shape = RoundedCornerShape(15.dp), contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp)) { Text("Share Status") } } } } }
 
 @Composable private fun StatusTextCanvas(text: String, background: Long, foreground: Long, font: FynxStatusTextFont, alignment: Int, modifier: Modifier) { val family = when (font) { FynxStatusTextFont.SERIF -> FontFamily.Serif; FynxStatusTextFont.TYPEWRITER -> FontFamily.Monospace; else -> FontFamily.SansSerif }; val weight = if (font == FynxStatusTextFont.BOLD) FontWeight.Bold else FontWeight.Normal; val textAlign = when (alignment) { 0 -> TextAlign.Start; 2 -> TextAlign.End; else -> TextAlign.Center }; Box(modifier.background(Color(background), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) { Text(text.ifBlank { "Your Status" }, color = Color(foreground), fontFamily = family, fontWeight = weight, textAlign = textAlign, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.fillMaxWidth().padding(30.dp)) } }
 
