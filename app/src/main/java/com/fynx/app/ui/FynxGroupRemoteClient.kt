@@ -320,6 +320,11 @@ object FynxGroupRemoteClient {
             ?.toLongOrNull()?.let { it > 0L } == true
     }
 
+    fun clearPendingAttachmentMedia(context: Context, groupId: String, messageId: String) {
+        if (messageId.isBlank()) return
+        contentPreferences(context, groupId)?.edit()?.remove("pending_attachment_media_" + messageId)?.commit()
+    }
+
     private fun contentPreferences(context:Context,groupId:String):android.content.SharedPreferences? {
         val account=FynxAuthStore.accountStorageKey(context)?.takeIf{it.isNotBlank()}?:return null
         val encoded=Base64.encodeToString(account.toByteArray(Charsets.UTF_8),Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)

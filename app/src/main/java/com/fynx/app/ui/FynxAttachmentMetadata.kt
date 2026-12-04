@@ -66,8 +66,10 @@ suspend fun stageFynxGroupAttachment(
         if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Attachment storage is unavailable.")
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(metadata.mimeType)
             ?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,10}")) } ?: "bin"
-        directory.listFiles()?.filter { it.isFile }?.forEach { oldFile ->
-            if (System.currentTimeMillis() - oldFile.lastModified() > 7L * 24L * 60L * 60L * 1000L) oldFile.delete()
+        val pendingFiles = directory.listFiles()?.filter { it.isFile }.orEmpty()
+        val pendingBytes = pendingFiles.sumOf { it.length() }
+        if (pendingFiles.size >= 20 || pendingBytes >= 100L * 1024L * 1024L) {
+            throw IllegalStateException("This group already has many attachments waiting to send. Retry or remove an older failed attachment first.")
         }
         val targetFile = java.io.File(directory, java.util.UUID.randomUUID().toString() + "." + extension)
         staged = targetFile
@@ -78,12 +80,15 @@ suspend fun stageFynxGroupAttachment(
         input.use { source ->
             targetFile.outputStream().use { destination ->
                 val buffer = ByteArray(16 * 1024)
-                var total = 0L
+                var total = pendingBytes
+                var copied = 0L
                 while (true) {
                     val count = source.read(buffer)
                     if (count < 0) break
                     total += count
-                    if (total > 12L * 1024L * 1024L) throw IllegalArgumentException("Attachment exceeds the 12 MB limit.")
+                    copied += count
+                    if (total > 100L * 1024L * 1024L) throw IllegalStateException("Pending group attachments have reached the 100 MB storage limit.")
+                    if (copied > 12L * 1024L * 1024L) throw IllegalArgumentException("Attachment exceeds the 12 MB limit.")
                     destination.write(buffer, 0, count)
                 }
             }

@@ -843,11 +843,21 @@ fun GroupChatPanel(
                     if (message.fromMe || isAdmin) {
                         TextButton(
                             onClick = {
-                                scope.launch {
-                                    FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
-                                        .onSuccess { applyServer(it) }
-                                        .onFailure { error = it.message ?: "Delete failed." }
+                                if (message.messagePayload["stagedAttachmentFile"] == "true" &&
+                                    message.messagePayload["deliveryState"] == "failed"
+                                ) {
+                                    runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
+                                    FynxGroupRemoteClient.clearPendingAttachmentMedia(context, group.id, message.id)
+                                    messages = messages.filterNot { it.id == message.id }
+                                    saveGroupMessages(context, group.id, messages)
                                     actionMessage = null
+                                } else {
+                                    scope.launch {
+                                        FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
+                                            .onSuccess { applyServer(it) }
+                                            .onFailure { error = it.message ?: "Delete failed." }
+                                        actionMessage = null
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
