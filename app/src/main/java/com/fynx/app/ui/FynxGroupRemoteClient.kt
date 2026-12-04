@@ -261,7 +261,9 @@ object FynxGroupRemoteClient {
             }
             val chatKey = "group_$groupId"
             val persisted = FynxChatStore.load(context, chatKey).firstOrNull { it.id == message.id }
-            var mediaId:String?=message.mediaId?:persisted?.mediaId?:message.attachmentUri?.substringAfterLast('/')?.takeIf{it?.all(Char::isDigit)==true}
+            val pendingMediaKey = "pending_attachment_media_" + message.id
+            val groupPrefs = contentPreferences(context, groupId)
+            var mediaId:String?=message.mediaId?:persisted?.mediaId?:groupPrefs?.getString(pendingMediaKey, null)?:message.attachmentUri?.substringAfterLast('/')?.takeIf{it?.all(Char::isDigit)==true}
             var mediaType = message.attachmentType ?: persisted?.attachmentType
             if (mediaId == null && message.attachmentUri != null) {
                 val uri = Uri.parse(message.attachmentUri!!)
@@ -270,6 +272,9 @@ object FynxGroupRemoteClient {
                     context, uri, mime, expectedAccountKey, requestToken, onUploadProgress
                 ).getOrThrow()
                 mediaId = uploaded.id
+                // Persist before the message POST so a process restart reuses the
+                // uploaded object instead of creating a duplicate media upload.
+                groupPrefs?.edit()?.putString(pendingMediaKey, uploaded.id)?.commit()
                 mediaType = mediaType ?: mime.substringBefore('/')
                 val saved = FynxChatStore.load(context, chatKey)
                 if (saved.any { it.id == message.id }) FynxChatStore.save(context, chatKey, saved.map{if(it.id==message.id)it.copy(mediaId=mediaId,attachmentType=mediaType)else it})
@@ -293,12 +298,14 @@ object FynxGroupRemoteClient {
                 ).getOrThrow()
                 toRemoteMessage(JSONObject(raw).getJSONObject("message"))
             }
-            result.getOrElse { error ->
+            val accepted = result.getOrElse { error ->
                 if (FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) {
                     loadMessages(context, groupId).getOrNull()?.firstOrNull { it.id == message.id }?.let { return@getOrElse it }
                 }
                 throw error
             }
+            groupPrefs?.edit()?.remove(pendingMediaKey)?.commit()
+            accepted
         }
     }
     suspend fun editMessage(context:Context,groupId:String,messageId:String,text:String):Result<RemoteMessage> = messageAction(context,groupId,messageId,JSONObject().apply{put("action","edit");put("text",text)})
@@ -306,6 +313,12 @@ object FynxGroupRemoteClient {
     suspend fun setPinned(context:Context,groupId:String,messageId:String,pinned:Boolean):Result<RemoteMessage> = messageAction(context,groupId,messageId,JSONObject().apply{put("action","pin");put("pinned",pinned)})
     suspend fun deleteMessage(context:Context,groupId:String,messageId:String):Result<RemoteMessage> = messageAction(context,groupId,messageId,JSONObject().apply{put("action","delete")})
     private suspend fun messageAction(context:Context,groupId:String,messageId:String,body:JSONObject):Result<RemoteMessage> = runCatching{toRemoteMessage(JSONObject(FynxBackendClient.patchJson(context,"/api/groups/$groupId/messages/${Uri.encode(messageId)}",body.toString()).getOrThrow()).getJSONObject("message"))}
+
+    fun hasPendingAttachmentMedia(context: Context, groupId: String, messageId: String): Boolean {
+        if (messageId.isBlank()) return false
+        return contentPreferences(context, groupId)?.getString("pending_attachment_media_" + messageId, null)
+            ?.toLongOrNull()?.let { it > 0L } == true
+    }
 
     private fun contentPreferences(context:Context,groupId:String):android.content.SharedPreferences? {
         val account=FynxAuthStore.accountStorageKey(context)?.takeIf{it.isNotBlank()}?:return null

@@ -1017,9 +1017,11 @@ private fun loadGroupMessages(context: Context, groupId: String): List<ChatMessa
                             runCatching { Uri.parse(uri).path?.let(::File)?.isFile == true }.getOrDefault(false)
                         } == true
                     ),
-                    objectValue.optString("attachmentUri").takeIf { it.isNotBlank() }?.let { uri ->
+                    (objectValue.optString("attachmentUri").takeIf { it.isNotBlank() }?.let { uri ->
                         runCatching { Uri.parse(uri).path?.let(::File)?.isFile == true }.getOrDefault(false)
-                    } == true
+                    } == true) || FynxGroupRemoteClient.hasPendingAttachmentMedia(
+                        context, groupId, objectValue.optString("id")
+                    )
                 )
             )
         }
