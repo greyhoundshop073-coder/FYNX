@@ -23,7 +23,7 @@ remote_checks = {
     "audio rendering": "FynxRemoteAudio" in remote and "MediaPlayer" in remote,
     "retry state": "TextButton(onClick = { reloadNonce++ })" in remote,
     "video cleanup": "stopPlayback()" in remote,
-    "audio cleanup": "player?.release()" in remote,
+    "audio cleanup": all(check in remote for check in ("activePlayer?.let { current ->", "current.release()", "setOnPreparedListener(null)", "setOnCompletionListener(null)", "setOnErrorListener(null)", "activeTemporaryAudioFile?.delete()", "playbackSession.set(false)")),
 }
 camera_checks = {
     "CameraX capture": "ImageCapture" in camera and "VideoCapture<Recorder>" in camera,
