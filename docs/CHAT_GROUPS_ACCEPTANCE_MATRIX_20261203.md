@@ -137,3 +137,11 @@ Marketplace remains outside this workstream. PR #638 remains unmerged; no releas
 - When a user leaves a conversation during recording, cleanup resumes a paused recorder when necessary, attempts to stop and release it safely, and deletes the partial cache file. This prevents stale recorder references and orphaned partial recordings.
 - This is lifecycle cleanup, not interruption recovery: an in-progress recording is discarded on leaving the conversation and is not presented as a recoverable draft. A future recovery flow must explicitly preserve, identify and offer the user a choice to resume/send or discard.
 - Exact-head Android/backend CI and emulator tests are required before treating the change as verified. Live two-account media delivery remains separate.
+
+## Voice playback and account-cache isolation hardening — 2026-12-04
+
+- Voice playback cleanup now follows the latest `MediaPlayer` reference, detaches callbacks and releases the active player when the audio message leaves composition. Temporary fallback downloads are deleted on disposal.
+- Playback download/prepare callbacks are guarded against a disposed playback session and an account change during download or preparation. Cancellation is rethrown rather than converted into a misleading playback error.
+- Shared media and document cache directories, plus the gallery-save preference key, now use a SHA-256 account-key segment instead of lossy character replacement. This avoids collisions between distinct account keys that normalize to the same folder name.
+- Added a unit test for stable, distinct account cache segments alongside the existing voice duration-format tests.
+- This is local lifecycle/cache-isolation hardening. Device playback, account-switch and offline retry interaction tests still need exact-head CI and approved multi-account runtime verification.

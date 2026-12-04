@@ -689,6 +689,7 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
     var temporaryAudioFile by remember(resolvedUrl) { mutableStateOf<File?>(null) }
     val playbackSession = remember(resolvedUrl) { java.util.concurrent.atomic.AtomicBoolean(true) }
     val activePlayer by rememberUpdatedState(player)
+    val activeTemporaryAudioFile by rememberUpdatedState(temporaryAudioFile)
 
     DisposableEffect(resolvedUrl) {
         onDispose {
@@ -696,7 +697,7 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
             activePlayer?.let { current ->
                 runCatching { current.setOnPreparedListener(null); current.setOnCompletionListener(null); current.setOnErrorListener(null); current.release() }
             }
-            temporaryAudioFile?.delete()
+            activeTemporaryAudioFile?.delete()
         }
     }
     LaunchedEffect(playing, player) {
