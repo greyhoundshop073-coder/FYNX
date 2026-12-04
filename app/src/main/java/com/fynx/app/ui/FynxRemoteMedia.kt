@@ -597,7 +597,13 @@ private sealed interface MediaLoadResult { data class Image(val bitmap: android.
 
 
 @Composable
-fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
+fun FynxRemoteDocument(
+    mediaUrl: String,
+    modifier: Modifier = Modifier,
+    displayName: String? = null,
+    mimeTypeHint: String? = null,
+    byteSizeHint: Long? = null
+) {
     val context = LocalContext.current
     val resolvedUrl = remember(mediaUrl) { resolveFynxMediaUrl(context, mediaUrl) }
     val scope = rememberCoroutineScope()
@@ -634,7 +640,9 @@ fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
                         check(FynxAuthStore.accountStorageKey(context)?.trim() == accountKey) {
                             "Your account changed while the file was downloading."
                         }
-                        mime = downloaded.contentType?.takeIf { it.contains("/") } ?: "application/octet-stream"
+                        mime = downloaded.contentType?.takeIf { it.contains("/") }
+                            ?: mimeTypeHint?.takeIf { it.contains("/") }
+                            ?: "application/octet-stream"
                         mimeFile.writeText(mime)
                         trimRemoteDocumentCache(directory, target)
                     }
@@ -650,7 +658,8 @@ fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
                     } else target
                     val typeLabel = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
                         ?.substringAfter("/")?.uppercase()?.replace("-", " ") ?: extension.uppercase()
-                    sizeLabel = "$typeLabel · ${android.text.format.Formatter.formatShortFileSize(context, openedFile.length())}"
+                    val actualSize = openedFile.length().takeIf { it > 0L } ?: byteSizeHint
+                    sizeLabel = actualSize?.let { "$typeLabel · ${android.text.format.Formatter.formatShortFileSize(context, it)}" } ?: typeLabel
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", openedFile)
                     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentType)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -675,7 +684,7 @@ fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
                 Icon( Icons.Default.AttachFile, contentDescription = "File attachment", modifier = Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("File attachment", style = MaterialTheme.typography.titleSmall)
+                Text(displayName?.takeIf { it.isNotBlank() } ?: "File attachment", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(
                     error ?: sizeLabel?.let { "Tap to open · $it" } ?: "Tap to download and open",
                     style = MaterialTheme.typography.bodySmall,

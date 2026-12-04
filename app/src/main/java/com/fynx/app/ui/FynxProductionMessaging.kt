@@ -344,7 +344,8 @@ object FynxProductionMessaging {
         requestId: String = UUID.randomUUID().toString(),
         expectedAccountKey: String? = FynxAuthStore.accountStorageKey(context),
         requestToken: String? = FynxBackendClient.accessToken(context),
-        marketplaceListingId: String? = null
+        marketplaceListingId: String? = null,
+        messagePayload: Map<String, String> = emptyMap()
     ): Result<RemoteMessage> {
         val normalizedRecipient = recipientUsername.trim().removePrefix("@").lowercase()
         val currentUsername = (FynxAuthStore.load(context).username ?: "").trim().removePrefix("@").lowercase()
@@ -356,7 +357,16 @@ object FynxProductionMessaging {
         if (mediaType != null && mediaType !in VALID_MEDIA_TYPES) return Result.failure(IllegalArgumentException("Unsupported message media type."))
         if (mediaId == null && mediaType != null) return Result.failure(IllegalArgumentException("Message media is incomplete."))
         if (voiceDurationMs !in 0L..MAX_VOICE_DURATION_MS) return Result.failure(IllegalArgumentException("Voice message duration is invalid."))
-        val body = JSONObject().apply { put("clientMessageId", requestId); put("recipientUsername", normalizedRecipient); put("text", cleanText); put("replyToId", replyToId?.toLongOrNull() ?: JSONObject.NULL); put("mediaId", mediaId?.toLongOrNull() ?: JSONObject.NULL); put("mediaType", mediaType ?: JSONObject.NULL); put("voiceDurationMs", voiceDurationMs) }
+        val body = JSONObject().apply {
+            put("clientMessageId", requestId)
+            put("recipientUsername", normalizedRecipient)
+            put("text", cleanText)
+            put("replyToId", replyToId?.toLongOrNull() ?: JSONObject.NULL)
+            put("mediaId", mediaId?.toLongOrNull() ?: JSONObject.NULL)
+            put("mediaType", mediaType ?: JSONObject.NULL)
+            put("voiceDurationMs", voiceDurationMs)
+            if (messagePayload.isNotEmpty()) put("messagePayload", JSONObject(messagePayload))
+        }
         if (!FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) {
             return Result.failure(IllegalStateException("Your account changed before this message could be sent. Please retry from the active account."))
         }

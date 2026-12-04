@@ -728,6 +728,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     ): Boolean {
         val createdAt = System.currentTimeMillis()
         val localId = "offline-$createdAt-${java.util.UUID.randomUUID()}"
+        val attachmentMetadata = fynxReadAttachmentMetadata(context, sourceUri, mimeType)
+        val metadataPayload = attachmentMetadata.toMessagePayload()
         val item = FynxOfflineOutbox.Item(
             id = localId,
             requestId = java.util.UUID.randomUUID().toString(),
@@ -739,6 +741,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             voiceDurationMs = voiceDurationMs,
             createdAt = createdAt,
             messageType = structuredMessageType ?: "text",
+            messagePayload = metadataPayload,
             marketplaceListingId = marketplaceListingId
         )
         if (FynxOfflineOutbox.enqueueAttachment(context, item, sourceUri, mimeType) == null) return false
@@ -759,7 +762,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             attachmentType = mediaType,
             voiceDurationMs = voiceDurationMs,
             messageType = structuredMessageType ?: "text",
-            messagePayload = mapOf("pendingLocalUpload" to "true", "pendingLabel" to label)
+            messagePayload = metadataPayload + mapOf("pendingLocalUpload" to "true", "pendingLabel" to label)
         )
         val updatedMessages = (messages.filterNot { it.id == localId } + pendingMessage).sortedBy { it.timestamp }
         messages = updatedMessages
@@ -1679,7 +1682,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                         } else if (message.attachmentType == "document") {
                                             FynxRemoteDocument(
                                                 message.attachmentUri,
-                                                Modifier.padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp)
+                                                Modifier.padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp),
+                                                displayName = message.messagePayload["attachmentFileName"],
+                                                mimeTypeHint = message.messagePayload["attachmentMimeType"],
+                                                byteSizeHint = message.messagePayload["attachmentByteSize"]?.toLongOrNull()
                                             )
                                         } else {
                                             FynxRemoteMedia(mediaUrl = message.attachmentUri, type = if (message.messageType == "gif") "gif" else (message.attachmentType ?: "image"), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe)

@@ -118,7 +118,8 @@ object FynxOfflineSync {
                     voiceDurationMs = item.voiceDurationMs,
                     allowOfflineQueue = false,
                     expectedAccountKey = accountKey,
-                    requestToken = requestToken
+                    requestToken = requestToken,
+                    messagePayload = payload
                 )
             } else {
                 FynxProductionMessaging.sendStructuredMessage(
