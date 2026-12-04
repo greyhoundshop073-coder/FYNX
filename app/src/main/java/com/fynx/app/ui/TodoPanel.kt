@@ -142,7 +142,7 @@ fun TodoPanel() {
 
         if (visibleTodos.isEmpty()) {
             Card(Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, border = BorderStroke(1.dp, FynxDesign.Outline)) {
-                Text(if (search.isBlank()) "No tasks in this view. Add one above. 🎯" else "No matching tasks.", Modifier.padding(16.dp), color = FynxDesign.TextSecondary)
+                Text(if (search.isBlank()) "No tasks in this view. Add one above. 🎯" else "No matching tasks.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -168,7 +168,7 @@ fun TodoPanel() {
 private fun PlannerStat(label: String, value: String, modifier: Modifier = Modifier) {
     Card(modifier, shape = FynxDesign.CardShape, border = BorderStroke(1.dp, FynxDesign.Outline)) {
         Column(Modifier.padding(10.dp)) {
-            Text(label, color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             Text(value, style = MaterialTheme.typography.titleLarge)
         }
     }

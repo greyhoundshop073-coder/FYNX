@@ -1,6 +1,9 @@
 package com.fynx.app.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FynxSystemBarAppearanceTest {
@@ -49,5 +52,21 @@ class FynxSystemBarAppearanceTest {
     @Test
     fun darkAppearanceUsesLightSystemBarIcons() {
         assertEquals(FynxSystemBarIconAppearance(false, false), fynxSystemBarIconAppearance(darkMode = true))
+    }
+
+    @Test
+    fun lightThemeSecondaryTextMeetsWcagAaContrastOnPageBackground() {
+        assertTrue(
+            "Light-theme secondary text must meet 4.5:1 contrast on the page background",
+            contrastRatio(FynxDesign.LightTextSecondary, FynxDesign.LightBackground) >= 4.5f
+        )
+    }
+
+    private fun contrastRatio(foreground: Color, background: Color): Float {
+        val foregroundLuminance = foreground.luminance()
+        val backgroundLuminance = background.luminance()
+        val lighter = maxOf(foregroundLuminance, backgroundLuminance)
+        val darker = minOf(foregroundLuminance, backgroundLuminance)
+        return (lighter + 0.05f) / (darker + 0.05f)
     }
 }

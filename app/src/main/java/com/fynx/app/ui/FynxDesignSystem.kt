@@ -68,7 +68,7 @@ object FynxDesign {
     // Supporting palette: neutral surfaces, secondary content and premium-only details.
     val SoftCloudWhite = Color(0xFFF5F7FA)
     val MidnightSlate = Color(0xFF1C2434)
-    val SlateGrey = Color(0xFF64748B)
+    val SlateGrey = Color(0xFF5F6B7A)
     val PremiumGold = Color(0xFFD4AF37)
     val PaleCobalt = Color(0xFFE8EEFA)
 

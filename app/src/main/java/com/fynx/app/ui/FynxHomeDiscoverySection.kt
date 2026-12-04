@@ -149,7 +149,7 @@ fun FynxHomeDiscoverySection(
                 Text(
                     "Real FYNX videos people are engaging with.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FynxDesign.TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (loadingMore) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

@@ -129,7 +129,7 @@ fun CalendarPanel() {
         }
         OutlinedTextField(notes, { notes = it }, label = { Text("Details / notes") }, shape = FynxDesign.ControlShape, modifier = Modifier.fillMaxWidth(), minLines = 2)
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Repeat: $repeat", color = FynxDesign.TextSecondary)
+            Text("Repeat: $repeat", color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { repeat = when (repeat) { "None" -> "Daily"; "Daily" -> "Weekly"; "Weekly" -> "Monthly"; "Monthly" -> "Yearly"; else -> "None" } }, shape = FynxDesign.ControlShape) { Text("Change") }
         }
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,7 +181,7 @@ private fun EventEditor(e: FynxCalendarEvent, onCancel: () -> Unit, onSave: (Fyn
         OutlinedTextField(time, { time = it; validationError = null }, label = { Text("Time (24-hour, optional)") }, shape = FynxDesign.ControlShape, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(notes, { notes = it }, label = { Text("Details / notes") }, shape = FynxDesign.ControlShape, modifier = Modifier.fillMaxWidth(), minLines = 3)
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Repeat: $repeat", color = FynxDesign.TextSecondary)
+            Text("Repeat: $repeat", color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { repeat = when (repeat) { "None" -> "Daily"; "Daily" -> "Weekly"; "Weekly" -> "Monthly"; "Monthly" -> "Yearly"; else -> "None" } }, shape = FynxDesign.ControlShape) { Text("Change") }
         }
     }

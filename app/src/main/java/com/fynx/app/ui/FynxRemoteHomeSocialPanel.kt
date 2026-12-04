@@ -793,7 +793,7 @@ private fun ReactionUsersDialog(context: Context, postId: String, onDismiss: () 
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Reactions", style = MaterialTheme.typography.titleLarge)
-                        Text("People who reacted to this post", style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary)
+                        Text("People who reacted to this post", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Close reactions") }
                 }
@@ -820,7 +820,7 @@ private fun ReactionUsersDialog(context: Context, postId: String, onDismiss: () 
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(user.displayName.ifBlank { user.username }, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                                    Text("@${user.username.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary, maxLines = 1)
+                                    Text("@${user.username.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                                 Text(reactionEmoji(user.reaction), style = MaterialTheme.typography.titleMedium)
                             }
@@ -860,7 +860,7 @@ private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDism
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Back") }
                     Column(Modifier.weight(1f)) {
                         Text("Discover videos", style = MaterialTheme.typography.titleLarge)
-                        Text("Real FYNX videos ranked by the existing discovery service", style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary)
+                        Text("Real FYNX videos ranked by the existing discovery service", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 when {
@@ -912,7 +912,7 @@ private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(video.authorDisplayName.ifBlank { video.authorUsername }, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                    Text("${video.authorUsername.removePrefix("@")} • ${relative(video.timestamp)}", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary, maxLines = 1)
+                    Text("${video.authorUsername.removePrefix("@")} • ${relative(video.timestamp)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 if (isSource) Text("From your feed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
@@ -921,9 +921,9 @@ private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource
                 RemoteSocialMedia(path, video.mediaType, onOpenMarketplace = null, onOpenMedia = { scope.launch { runCatching { FynxDiscoveryClient.recordView(context, video.id) } }; onOpen() })
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("${video.likeCount} likes", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
-                Text("${video.commentCount} comments", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
-                Text("${video.shareCount} shares", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
+                Text("${video.likeCount} likes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${video.commentCount} comments", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${video.shareCount} shares", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -959,18 +959,18 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Icon(Icons.Default.Repeat, contentDescription = "Reposted by $reposterName", modifier = Modifier.size(14.dp), tint = FynxDesign.TextSecondary)
+                Icon(Icons.Default.Repeat, contentDescription = "Reposted by $reposterName", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     if (reposterUsername.equals(currentUsername.removePrefix("@"), true)) "You reposted" else "$reposterName reposted",
                     style = MaterialTheme.typography.labelSmall,
-                    color = FynxDesign.TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = if (hasActiveStatus) onOpenStatus else onOpenProfile, modifier = Modifier.size(50.dp).semantics { contentDescription = if (hasActiveStatus) "Open ${post.authorDisplayName.ifBlank { post.authorUsername }} status" else "Open ${post.authorDisplayName.ifBlank { post.authorUsername }} profile" }) { Box(Modifier.size(50.dp).border(if (hasActiveStatus) 2.dp else 0.dp, if (hasActiveStatus) Color(0xFF22C55E) else Color.Transparent, CircleShape).padding(if (hasActiveStatus) 2.dp else 0.dp)) { FynxRemoteProfileAvatar(profilePhotoMediaId, post.authorDisplayName.ifBlank { post.authorUsername }, Modifier.size(46.dp).clip(CircleShape), ownerUsername = post.authorUsername) } }
-            Spacer(Modifier.width(8.dp)); Column(Modifier.weight(1f)) { Text(post.authorDisplayName.ifBlank { post.authorUsername }, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.clickable { onOpenProfile() }); Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text("@${post.authorUsername.removePrefix("@")} • ${relative(post.timestamp)}", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary, maxLines = 1); val audienceIcon = when (post.visibility.uppercase()) { "PUBLIC" -> Icons.Default.Public; "FRIENDS_ONLY" -> Icons.Default.Group; "SELECTED_PEOPLE" -> Icons.Default.Person; "ONLY_ME" -> Icons.Default.Lock; else -> null }; audienceIcon?.let { icon -> if (post.authorUsername.equals(currentUsername.removePrefix("@"), true)) IconButton(onClick = onOpenAudienceEditor, modifier = Modifier.size(30.dp), enabled = !interactionBusy) { Icon(icon, "Change post audience", modifier = Modifier.size(16.dp), tint = FynxDesign.TextSecondary) } else Icon(icon, contentDescription = when (post.visibility.uppercase()) { "PUBLIC" -> "Public post"; "FRIENDS_ONLY" -> "Friends post"; "SELECTED_PEOPLE" -> "Selected people post"; else -> "Only me post" }, modifier = Modifier.size(14.dp), tint = FynxDesign.TextSecondary) } }; if (!post.location.isNullOrBlank()) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Default.LocationOn, contentDescription = "Post location", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Text(post.location, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) } }; if (!post.feelingActivity.isNullOrBlank()) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Default.SentimentSatisfied, contentDescription = if (post.feelingActivityType == "ACTIVITY") "Post activity" else "Post feeling", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Text(if (post.feelingActivityType == "ACTIVITY") "Activity: ${post.feelingActivity}" else "Feeling: ${post.feelingActivity}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) } } }
+            Spacer(Modifier.width(8.dp)); Column(Modifier.weight(1f)) { Text(post.authorDisplayName.ifBlank { post.authorUsername }, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.clickable { onOpenProfile() }); Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text("@${post.authorUsername.removePrefix("@")} • ${relative(post.timestamp)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1); val audienceIcon = when (post.visibility.uppercase()) { "PUBLIC" -> Icons.Default.Public; "FRIENDS_ONLY" -> Icons.Default.Group; "SELECTED_PEOPLE" -> Icons.Default.Person; "ONLY_ME" -> Icons.Default.Lock; else -> null }; audienceIcon?.let { icon -> if (post.authorUsername.equals(currentUsername.removePrefix("@"), true)) IconButton(onClick = onOpenAudienceEditor, modifier = Modifier.size(30.dp), enabled = !interactionBusy) { Icon(icon, "Change post audience", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) } else Icon(icon, contentDescription = when (post.visibility.uppercase()) { "PUBLIC" -> "Public post"; "FRIENDS_ONLY" -> "Friends post"; "SELECTED_PEOPLE" -> "Selected people post"; else -> "Only me post" }, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) } }; if (!post.location.isNullOrBlank()) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Default.LocationOn, contentDescription = "Post location", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Text(post.location, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) } }; if (!post.feelingActivity.isNullOrBlank()) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Default.SentimentSatisfied, contentDescription = if (post.feelingActivityType == "ACTIVITY") "Post activity" else "Post feeling", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Text(if (post.feelingActivityType == "ACTIVITY") "Activity: ${post.feelingActivity}" else "Feeling: ${post.feelingActivity}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) } } }
             if (mine) {
                 Box {
                     IconButton(onClick = { menuOpen = true }, enabled = !interactionBusy) { Icon(Icons.Default.MoreHoriz, "Post options") }
@@ -1048,7 +1048,7 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
                         Text("Quoted post", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Text(quoted.authorDisplayName.ifBlank { "@${quoted.authorUsername}" }, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                    Text("@${quoted.authorUsername.removePrefix("@")}", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary, maxLines = 1)
+                    Text("@${quoted.authorUsername.removePrefix("@")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     if (quoted.text.isNotBlank()) Text(quoted.text, style = MaterialTheme.typography.bodyMedium, maxLines = 5)
                     quoted.mediaUrl?.let { mediaPath ->
                         RemoteSocialMedia(mediaPath, quoted.mediaType, playbackActive = false)
@@ -1082,7 +1082,7 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
                 )
             }
         }
-        if (reactionState.total > 0) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) { Text(reactionSummary(reactionState), style = MaterialTheme.typography.labelMedium, color = FynxDesign.TextSecondary, modifier = Modifier.combinedClickable(role = Role.Button, onClickLabel = "Open people who reacted", onClick = onOpenReactionUsers)) }
+        if (reactionState.total > 0) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) { Text(reactionSummary(reactionState), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.combinedClickable(role = Role.Button, onClickLabel = "Open people who reacted", onClick = onOpenReactionUsers)) }
     }
 }
 
@@ -1104,7 +1104,7 @@ private fun PostMediaGrid(items: List<FynxHomePostMediaClient.PostMediaItem>, pl
         3 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Cell(visual[1], 1); Cell(visual[2], 2) } }
         else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Box(Modifier.weight(1f)) { Cell(visual[1], 1) } }; Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[2], 2) }; Box(Modifier.weight(1f)) { Cell(visual[3], 3) } } }
     }
-    if (visual.size > 1) Text(visual.size.toString() + " media", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
+    if (visual.size > 1) Text(visual.size.toString() + " media", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -1687,14 +1687,14 @@ private fun MusicPostPlayer(postId: String, mediaId: String, title: String, arti
                 Modifier.weight(1f).padding(horizontal = 10.dp).clickable { songDetailsOpen = true }
             ) {
                 Text(title.ifBlank { "Music" }, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                Text(artist.ifBlank { "Unknown artist" }, style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary, maxLines = 1)
+                Text(artist.ifBlank { "Unknown artist" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 Text("View song details", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                if (loadingAudio) Text("Loading preview…", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
-                if (isPreparing) Text("Preparing audio…", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
+                if (loadingAudio) Text("Loading preview…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (isPreparing) Text("Preparing audio…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (audioLoadFailed) Text("Preview unavailable — tap play to retry", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 if (isCurrentTrack && playback.error != null) Text("Could not play this track", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
-            Text(formatMusicDuration(durationMs), style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
+            Text(formatMusicDuration(durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(
                 enabled = playbackActive && !loadingAudio && !isPreparing,
                 onClick = { playOrPause() }
@@ -1891,7 +1891,7 @@ private fun FynxHomeMarketplaceCarousel(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Marketplace", style = MaterialTheme.typography.titleMedium)
-                    Text("Products real FYNX sellers have posted.", style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary)
+                    Text("Products real FYNX sellers have posted.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = onOpenMarketplace, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("See all", style = MaterialTheme.typography.labelMedium) }
             }
@@ -1911,7 +1911,7 @@ private fun FynxHomeMarketplaceCarousel(
                             Column(Modifier.padding(horizontal = 9.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(listing.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                                 Text(listing.currency.uppercase() + " " + String.format(Locale.US, "%,.2f", listing.price), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                                Text(listing.sellerDisplayName.ifBlank { "@" + listing.sellerUsername.removePrefix("@") }, style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary, maxLines = 1)
+                                Text(listing.sellerDisplayName.ifBlank { "@" + listing.sellerUsername.removePrefix("@") }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
                         }
                     }
@@ -1936,7 +1936,7 @@ private fun HomePeopleRecommendationsCard(items: List<HomePeopleRecommendation>,
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("People You May Know", style = MaterialTheme.typography.titleMedium)
-                    Text("People connected to your existing FYNX network.", style = MaterialTheme.typography.bodySmall, color = FynxDesign.TextSecondary)
+                    Text("People connected to your existing FYNX network.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = onSeeAll, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("See all", style = MaterialTheme.typography.labelMedium) }
             }
@@ -1950,8 +1950,8 @@ private fun HomePeopleRecommendationsCard(items: List<HomePeopleRecommendation>,
                     Column(Modifier.width(154.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.size(64.dp).clip(CircleShape).clickable { onOpenProfile(person.username) }) { FynxRemoteProfileAvatar(person.photoId, person.displayName, Modifier.fillMaxSize(), ownerUsername = person.username) }
                         Text(person.displayName, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.clickable { onOpenProfile(person.username) })
-                        Text("@$key", style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary, maxLines = 1)
-                        Text(person.reason.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary, maxLines = 1)
+                        Text("@$key", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(person.reason.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Button(enabled = busyUsername == null && !isFollowing, onClick = { busyUsername = key; actionError = null; scope.launch { FynxRemoteSocialClient.follow(context, person.username, true).onSuccess { followedUsers = followedUsers + key; busyUsername = null }.onFailure { actionError = it.message ?: "Could not follow this account." ; busyUsername = null } } }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp)) { Text(if (isFollowing) "Following" else "Follow", maxLines = 1) }
                             OutlinedButton(enabled = busyUsername == null && !requestSent, onClick = { busyUsername = key; actionError = null; scope.launch { FynxSocialClient.sendRequest(context, person.username).onSuccess { friendRequests = friendRequests + key; busyUsername = null }.onFailure { actionError = it.message ?: "Friend request could not be sent." ; busyUsername = null } } }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp)) { Text(if (requestSent) "Requested" else "Add friend", maxLines = 1) }
