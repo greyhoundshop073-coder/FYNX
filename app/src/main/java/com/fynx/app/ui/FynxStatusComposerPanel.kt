@@ -70,9 +70,60 @@ fun FynxStatusComposerPanel(onClose: () -> Unit = {}) {
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> mediaUri = uri; type = FynxStatusType.PHOTO; preview = false } }
     val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> mediaUri = uri; type = FynxStatusType.VIDEO; preview = false } }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) startStatusRecording(context) { r, f -> recorder = r; recordingFile = f; recordingStarted = System.currentTimeMillis(); elapsed = 0L; recording = true } else error = "Microphone permission is required for a voice Status." }
-    LaunchedEffect(recording, recordingStarted) { while (recording) { elapsed = System.currentTimeMillis() - recordingStarted; if (elapsed >= FYNX_STATUS_MAX_VOICE_DURATION_MS) stopStatusRecording(recorder, recordingFile) { uri -> mediaUri = uri; recorder = null; recordingFile = null; recording = false; type = FynxStatusType.VOICE }; delay(200) } }
-    DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; recorder?.release() } }
+    fun beginVoiceRecording() {
+        startStatusRecording(context)
+            .onSuccess { (activeRecorder, file) ->
+                recorder = activeRecorder
+                recordingFile = file
+                recordingStarted = System.currentTimeMillis()
+                elapsed = 0L
+                mediaUri = null
+                error = null
+                recording = true
+            }
+            .onFailure { failure ->
+                recording = false
+                error = failure.message?.takeIf { it.isNotBlank() }
+                    ?: "FYNX could not start voice recording. Check microphone access and try again."
+            }
+    }
+    fun finishVoiceRecording() {
+        stopStatusRecording(recorder, recordingFile)
+            .onSuccess { uri ->
+                mediaUri = uri
+                error = null
+                type = FynxStatusType.VOICE
+            }
+            .onFailure { failure ->
+                mediaUri = null
+                error = failure.message?.takeIf { it.isNotBlank() }
+                    ?: "The voice recording could not be saved. Please record it again."
+                recordingFile?.delete()
+            }
+        recorder = null
+        recordingFile = null
+        recording = false
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginVoiceRecording()
+        else error = "Microphone permission is required for a voice Status."
+    }
+    LaunchedEffect(recording, recordingStarted) {
+        while (recording) {
+            elapsed = System.currentTimeMillis() - recordingStarted
+            if (elapsed >= FYNX_STATUS_MAX_VOICE_DURATION_MS) finishVoiceRecording()
+            delay(200)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (recording) {
+                runCatching { recorder?.stop() }
+                recordingFile?.delete()
+            }
+            recorder?.release()
+        }
+    }
 
     fun publish() {
         if (publishing) return
@@ -176,7 +227,24 @@ fun FynxStatusComposerPanel(onClose: () -> Unit = {}) {
                     FynxStatusType.PHOTO -> MediaPickerCard("Photo", mediaUri) { pickImage.launch(arrayOf("image/*")) }
                     FynxStatusType.VIDEO -> MediaPickerCard("Video", mediaUri) { pickVideo.launch(arrayOf("video/*")) }
                     FynxStatusType.MUSIC -> Text("Choose a published track from the FYNX Music picker.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FynxStatusType.VOICE -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { VoiceRecorderCard(recording, elapsed, mediaUri != null, { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startStatusRecording(context) { r, f -> recorder = r; recordingFile = f; recordingStarted = System.currentTimeMillis(); elapsed = 0L; recording = true } else micPermission.launch(Manifest.permission.RECORD_AUDIO) }, { stopStatusRecording(recorder, recordingFile) { uri -> mediaUri = uri; recorder = null; recordingFile = null; recording = false; type = FynxStatusType.VOICE } }); StatusSectionCard("Voice style", "Choose a calm background for the voice card") { ColorChoices(STATUS_BACKGROUNDS, background) { background = it } } }
+                    FynxStatusType.VOICE -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        VoiceRecorderCard(
+                            recording,
+                            elapsed,
+                            mediaUri != null,
+                            {
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    beginVoiceRecording()
+                                } else {
+                                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            ::finishVoiceRecording
+                        )
+                        StatusSectionCard("Voice style", "Choose a calm background for the voice card") {
+                            ColorChoices(STATUS_BACKGROUNDS, background) { background = it }
+                        }
+                    }
                 }
             }
             item { StatusSectionCard("Audience", "Choose who can see this Status") { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { AudienceChip("Everyone", FynxStatusAudience.EVERYONE, audience) { audience = it }; AudienceChip("Friends only", FynxStatusAudience.FRIENDS, audience) { audience = it } }; Text("Audience and privacy rules are enforced by FYNX.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
@@ -206,6 +274,49 @@ fun FynxStatusComposerPanel(onClose: () -> Unit = {}) {
 
 @Composable private fun ColorChoices(colors: List<Long>, selected: Long, onSelected: (Long) -> Unit) { LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 3.dp)) { items(colors) { color -> Box(Modifier.size(38.dp).background(Color(color), CircleShape).border(if (selected == color) 3.dp else 1.dp, if (selected == color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape).clickable { onSelected(color) }) } } }
 
-private fun startStatusRecording(context: Context, onStarted: (MediaRecorder, File) -> Unit) { val file = File(context.cacheDir, "fynx_status_voice_${System.currentTimeMillis()}.m4a"); runCatching { val r = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder(); r.apply { setAudioSource(MediaRecorder.AudioSource.MIC); setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); setAudioEncoder(MediaRecorder.AudioEncoder.AAC); setOutputFile(file.absolutePath); prepare(); start() }; onStarted(r, file) } }
-private fun stopStatusRecording(recorder: MediaRecorder?, file: File?, onStopped: (Uri?) -> Unit) { runCatching { recorder?.stop() }; recorder?.release(); onStopped(file?.takeIf { it.exists() && it.length() > 0L }?.let(Uri::fromFile)) }
+private fun startStatusRecording(context: Context): Result<Pair<MediaRecorder, File>> = runCatching {
+    val file = File(context.cacheDir, "fynx_status_voice_${System.currentTimeMillis()}.m4a")
+    val activeRecorder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        MediaRecorder(context)
+    } else {
+        @Suppress("DEPRECATION")
+        MediaRecorder()
+    }
+    try {
+        activeRecorder.apply {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setOutputFile(file.absolutePath)
+            prepare()
+            start()
+        }
+        activeRecorder to file
+    } catch (failure: Throwable) {
+        activeRecorder.release()
+        file.delete()
+        throw failure
+    }
+}.recoverCatching { failure ->
+    throw IllegalStateException(
+        failure.message?.takeIf { it.isNotBlank() }
+            ?: "FYNX could not access the microphone. Check permission and try again.",
+        failure
+    )
+}
+
+private fun stopStatusRecording(recorder: MediaRecorder?, file: File?): Result<Uri> {
+    val result = runCatching {
+        val activeRecorder = requireNotNull(recorder) { "No active voice recording was found." }
+        activeRecorder.stop()
+        val recordedFile = requireNotNull(file) { "The voice recording file is unavailable." }
+        check(recordedFile.exists() && recordedFile.length() > 0L) {
+            "The voice recording is empty. Please record it again."
+        }
+        Uri.fromFile(recordedFile)
+    }
+    recorder?.release()
+    if (result.isFailure) file?.delete()
+    return result
+}
 private fun formatStatusTime(milliseconds: Long): String = "%02d:%02d".format(milliseconds / 60_000L, (milliseconds / 1000L) % 60L)
