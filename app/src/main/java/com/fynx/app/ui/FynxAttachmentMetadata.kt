@@ -42,3 +42,61 @@ fun fynxReadAttachmentMetadata(context: Context, uri: Uri, fallbackMimeType: Str
         ?: "application/octet-stream"
     return FynxAttachmentMetadata(safeName, mime, size)
 }
+
+
+data class FynxStagedGroupAttachment(val file: java.io.File, val metadata: FynxAttachmentMetadata)
+
+suspend fun stageFynxGroupAttachment(
+    context: Context,
+    groupId: String,
+    sourceUri: Uri,
+    fallbackMimeType: String,
+    expectedAccountKey: String?
+): Result<FynxStagedGroupAttachment> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    var staged: java.io.File? = null
+    try {
+        val accountKey = expectedAccountKey?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sign in before sending an attachment.")
+        check(FynxAuthStore.accountStorageKey(context) == accountKey) {
+            "Your account changed. Select the attachment again."
+        }
+        val metadata = fynxReadAttachmentMetadata(context, sourceUri, fallbackMimeType)
+        val accountSegment = fynxAccountCacheSegment("$accountKey:$groupId")
+        val directory = java.io.File(context.filesDir, "fynx_group_outbox_$accountSegment")
+        if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Attachment storage is unavailable.")
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(metadata.mimeType)
+            ?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,10}")) } ?: "bin"
+        val targetFile = java.io.File(directory, "\${java.util.UUID.randomUUID()}.$extension")
+        staged = targetFile
+        val input = if (sourceUri.scheme.equals("file", true)) {
+            sourceUri.path?.let { java.io.File(it).inputStream() }
+        } else context.contentResolver.openInputStream(sourceUri)
+        if (input == null) throw IllegalStateException("The selected attachment could not be read.")
+        input.use { source ->
+            targetFile.outputStream().use { destination ->
+                val buffer = ByteArray(16 * 1024)
+                var total = 0L
+                while (true) {
+                    val count = source.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 12L * 1024L * 1024L) throw IllegalArgumentException("Attachment exceeds the 12 MB limit.")
+                    destination.write(buffer, 0, count)
+                }
+            }
+        }
+        if (targetFile.length() !in 1L..(12L * 1024L * 1024L)) {
+            throw IllegalArgumentException("The selected attachment is empty or too large.")
+        }
+        check(FynxAuthStore.accountStorageKey(context) == accountKey) {
+            "Your account changed while the attachment was being saved. Please select it again."
+        }
+        Result.success(FynxStagedGroupAttachment(targetFile, metadata.copy(byteSize = targetFile.length())))
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        staged?.delete()
+        throw cancelled
+    } catch (failure: Throwable) {
+        staged?.delete()
+        Result.failure(failure)
+    }
+}

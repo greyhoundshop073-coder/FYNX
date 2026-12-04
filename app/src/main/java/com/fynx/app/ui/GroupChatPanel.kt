@@ -38,6 +38,8 @@ import androidx.compose.ui.window.Dialog
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun GroupChatPanel(
@@ -308,7 +310,7 @@ fun GroupChatPanel(
                 messages = messages.map {
                     if (it.id == message.id) FynxGroupRemoteClient.toChatMessage(server, currentUsername, FynxBackendClient.baseUrl(context)) else it
                 }
-                if (message.messagePayload["temporaryVoiceFile"] == "true") {
+                if (message.messagePayload["temporaryVoiceFile"] == "true" || message.messagePayload["stagedAttachmentFile"] == "true") {
                     runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
                 }
                 saveGroupMessages(context, group.id, messages)
@@ -403,21 +405,49 @@ fun GroupChatPanel(
     fun send() {
         if (text.isBlank() && attachment == null) return
         val selected = attachment
-        val message = ChatMessage(
-            text.trim().ifBlank { when (attachmentType) { "video_note" -> "Video note"; "video" -> "Video"; "document" -> "Document"; "audio" -> "Audio"; else -> "Photo" } },
-            true,
-            UUID.randomUUID().toString(),
-            delivered = true,
-            read = true,
-            replyToId = replyTo?.id,
-            attachmentUri = selected?.toString(),
-            attachmentType = if (selected == null) null else attachmentType
-        )
-        text = ""
-        attachment = null
-        replyTo = null
-        composerVideoMode = false
-        sendMessage(message)
+        val messageText = text.trim().ifBlank { when (attachmentType) { "video_note" -> "Video note"; "video" -> "Video"; "document" -> "Document"; "audio" -> "Audio"; else -> "Photo" } }
+        val replyId = replyTo?.id
+        val selectedType = attachmentType
+        val expectedAccountKey = FynxAuthStore.accountStorageKey(context)
+        if (selected == null) {
+            val message = ChatMessage(
+                messageText, true, UUID.randomUUID().toString(), delivered = true, read = true,
+                replyToId = replyId
+            )
+            text = ""
+            replyTo = null
+            composerVideoMode = false
+            sendMessage(message)
+            return
+        }
+        scope.launch {
+            val mime = withContext(Dispatchers.IO) {
+                fynxReadAttachmentMetadata(context, selected, selectedType).mimeType
+            }
+            val staged = stageFynxGroupAttachment(context, group.id, selected, mime, expectedAccountKey)
+            if (FynxAuthStore.accountStorageKey(context) != expectedAccountKey) {
+                error = "Your account changed. Switch back to the original account before retrying this attachment."
+                return@launch
+            }
+            staged.onSuccess { saved ->
+                val payload = saved.metadata.toMessagePayload() + mapOf("stagedAttachmentFile" to "true")
+                val message = ChatMessage(
+                    messageText, true, UUID.randomUUID().toString(), delivered = true, read = true,
+                    replyToId = replyId,
+                    attachmentUri = Uri.fromFile(saved.file).toString(),
+                    attachmentType = selectedType,
+                    messagePayload = payload
+                )
+                text = ""
+                attachment = null
+                attachmentName = null
+                replyTo = null
+                composerVideoMode = false
+                sendMessage(message)
+            }.onFailure { failure ->
+                error = failure.message ?: "Attachment could not be saved on this device. Keep it selected and try again."
+            }
+        }
     }
 
     fun applyServer(updated: FynxGroupRemoteClient.RemoteMessage) {
@@ -562,7 +592,7 @@ fun GroupChatPanel(
                                     if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
                                     if (message.messagePayload["deliveryState"] == "failed") {
                                         if (message.messagePayload["localFileMissing"] == "true") {
-                                            Text("The saved voice recording is no longer available on this device.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                            Text("The saved attachment is no longer available on this device. Select it again to resend.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                         } else {
                                             TextButton(
                                                 enabled = message.id !in sendingGroupMessageIds,
@@ -888,7 +918,7 @@ private fun FynxFirstGroupContactIntro(group: GroupChat) {
 }
 
 private fun groupMessagesPrefs(context: Context) = context.getSharedPreferences(
-    "fynx_group_messages_${FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()?.map { c -> if (c.isLetterOrDigit()) c else '_' }?.joinToString("")?.take(80)?.ifBlank { "account" } ?: "signed_out"}",
+    "fynx_group_messages_${FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() }?.let(::fynxAccountCacheSegment) ?: "signed_out"}",
     Context.MODE_PRIVATE
 )
 
@@ -941,17 +971,22 @@ private fun loadGroupMessages(context: Context, groupId: String): List<ChatMessa
                 senderName = objectValue.optString("senderName").ifBlank { null },
                 senderUsername = objectValue.optString("senderUsername").ifBlank { null },
                 pinned = objectValue.optBoolean("pinned"),
-                messagePayload = recoverGroupVoiceRetryPayload(
-                    objectValue.optJSONObject("messagePayload")?.let { payload ->
-                        buildMap {
-                            val keys = payload.keys()
-                            while (keys.hasNext()) {
-                                val key = keys.next()
-                                val value = payload.opt(key)
-                                if (value != null && value != org.json.JSONObject.NULL) put(key, value.toString())
+                messagePayload = recoverGroupAttachmentRetryPayload(
+                    recoverGroupVoiceRetryPayload(
+                        objectValue.optJSONObject("messagePayload")?.let { payload ->
+                            buildMap {
+                                val keys = payload.keys()
+                                while (keys.hasNext()) {
+                                    val key = keys.next()
+                                    val value = payload.opt(key)
+                                    if (value != null && value != org.json.JSONObject.NULL) put(key, value.toString())
+                                }
                             }
-                        }
-                    } ?: emptyMap(),
+                        } ?: emptyMap(),
+                        objectValue.optString("attachmentUri").takeIf { it.isNotBlank() }?.let { uri ->
+                            runCatching { Uri.parse(uri).path?.let(::File)?.isFile == true }.getOrDefault(false)
+                        } == true
+                    ),
                     objectValue.optString("attachmentUri").takeIf { it.isNotBlank() }?.let { uri ->
                         runCatching { Uri.parse(uri).path?.let(::File)?.isFile == true }.getOrDefault(false)
                     } == true

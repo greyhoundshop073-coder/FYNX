@@ -25,3 +25,13 @@ internal fun recoverGroupVoiceRetryPayload(
         payload + mapOf("deliveryState" to "failed", "localFileMissing" to "true")
     }
 }
+
+
+internal fun recoverGroupAttachmentRetryPayload(payload: Map<String, String>, attachmentFileExists: Boolean): Map<String, String> {
+    if (payload["stagedAttachmentFile"] != "true") return payload
+    return if (attachmentFileExists) {
+        payload + ("deliveryState" to "failed") - "localFileMissing"
+    } else {
+        payload + mapOf("deliveryState" to "failed", "localFileMissing" to "true")
+    }
+}
