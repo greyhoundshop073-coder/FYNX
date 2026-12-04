@@ -85,7 +85,8 @@ internal fun fynxAccountCacheSegment(accountKey: String): String =
         .joinToString("") { "%02x".format(it) }
 
 private fun remoteMediaCacheFile(context: android.content.Context, resolvedUrl: String, extension: String): File? {
-    val accountKey = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() } ?: return null
+    val accountKey = FynxAuthStore.accountStorageKey(context) ?: return null
+    if (accountKey.isBlank()) return null
     val safeAccount = fynxAccountCacheSegment(accountKey)
     val directory = File(context.filesDir, "fynx_media_remote_$safeAccount")
     if (!directory.exists() && !directory.mkdirs()) return null
