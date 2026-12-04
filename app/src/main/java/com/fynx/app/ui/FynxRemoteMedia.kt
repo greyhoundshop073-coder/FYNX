@@ -153,6 +153,9 @@ private fun formatFynxMediaTime(milliseconds: Int): String {
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
+internal fun clampFynxMediaSeekPosition(position: Int, duration: Int): Int =
+    position.coerceIn(0, duration.coerceAtLeast(0))
+
 @Composable
 fun FynxRemoteMedia(
     mediaUrl: String,
@@ -346,15 +349,26 @@ fun FynxRemoteMedia(
             var fullScreenVideoPlaying by remember(file.absolutePath) { mutableStateOf(false) }
             var fullScreenVideoDuration by remember(file.absolutePath) { mutableIntStateOf(0) }
             var fullScreenVideoPosition by remember(file.absolutePath) { mutableIntStateOf(0) }
+            var fullScreenVideoSeeking by remember(file.absolutePath) { mutableStateOf(false) }
+            var fullScreenVideoSeekPreview by remember(file.absolutePath) { mutableFloatStateOf(0f) }
             LaunchedEffect(showFullScreenVideo, fullScreenVideoView) {
                 while (showFullScreenVideo) {
                     fullScreenVideoView?.let { player ->
                         fullScreenVideoDuration = player.duration.coerceAtLeast(0)
-                        fullScreenVideoPosition = player.currentPosition.coerceAtLeast(0)
+                        if (!fullScreenVideoSeeking) fullScreenVideoPosition = player.currentPosition.coerceAtLeast(0)
                         fullScreenVideoPlaying = player.isPlaying
                     }
                     delay(250)
                 }
+            }
+            val closeFullScreenVideo = {
+                val position = clampFynxMediaSeekPosition(
+                    fullScreenVideoView?.currentPosition ?: fullScreenVideoPosition,
+                    fullScreenVideoDuration
+                )
+                showFullScreenVideo = false
+                videoView?.seekTo(position)
+                if (playbackActive) videoView?.start()
             }
             val videoModifier = if (rounded) modifier.clip(RoundedCornerShape(14.dp)) else modifier
             Box(videoModifier) {
@@ -394,7 +408,7 @@ fun FynxRemoteMedia(
                     }
                 }
                 if (showFullScreenVideo && allowVideoPreview) {
-                    Dialog(onDismissRequest = { showFullScreenVideo = false; if (playbackActive) videoView?.start() }) {
+                    Dialog(onDismissRequest = { closeFullScreenVideo() }) {
                         Surface(Modifier.fillMaxSize(), color = Color.Black) {
                             Box(Modifier.fillMaxSize()) {
                                 AndroidView(
@@ -452,10 +466,17 @@ fun FynxRemoteMedia(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(formatFynxMediaTime(fullScreenVideoPosition), color = Color.White, style = MaterialTheme.typography.labelSmall)
                                         Slider(
-                                            value = fullScreenVideoPosition.toFloat().coerceIn(0f, fullScreenVideoDuration.coerceAtLeast(1).toFloat()),
+                                            value = (if (fullScreenVideoSeeking) fullScreenVideoSeekPreview else fullScreenVideoPosition.toFloat())
+                                                .coerceIn(0f, fullScreenVideoDuration.coerceAtLeast(1).toFloat()),
                                             onValueChange = { value ->
-                                                fullScreenVideoPosition = value.toInt()
-                                                fullScreenVideoView?.seekTo(value.toInt())
+                                                fullScreenVideoSeeking = true
+                                                fullScreenVideoSeekPreview = value
+                                            },
+                                            onValueChangeFinished = {
+                                                val target = clampFynxMediaSeekPosition(fullScreenVideoSeekPreview.toInt(), fullScreenVideoDuration)
+                                                fullScreenVideoView?.seekTo(target)
+                                                fullScreenVideoPosition = target
+                                                fullScreenVideoSeeking = false
                                             },
                                             valueRange = 0f..fullScreenVideoDuration.coerceAtLeast(1).toFloat(),
                                             enabled = fullScreenVideoDuration > 0,
@@ -465,7 +486,7 @@ fun FynxRemoteMedia(
                                     }
                                 }
                                 IconButton(
-                                    onClick = { showFullScreenVideo = false; if (playbackActive) videoView?.start() },
+                                    onClick = { closeFullScreenVideo() },
                                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                                         .background(Color.Black.copy(alpha = 0.56f), CircleShape)
                                 ) {

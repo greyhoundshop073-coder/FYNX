@@ -121,3 +121,11 @@ Marketplace remains outside this workstream. PR #638 remains unmerged; no releas
 - Full-screen video preview now displays elapsed and total time, polls playback position while open, and supports seeking through a Material slider as well as play/pause. Closing the viewer resumes the inline player only when the conversation playback state permits it.
 - These are implementation changes, not yet certified runtime outcomes. Exact-head Android build, unit/instrumentation tests, emulator screenshot inspection and playback interaction checks must pass before marking the UX verified.
 - Live two-account delivery, authenticated media access, account-switch isolation and expiry remain unverified until exercised against approved test accounts.
+
+
+## Full-screen video seek and close-position hardening — 2026-12-04
+
+- The video timeline now keeps a local scrub preview while the user drags. Playback-position polling no longer overwrites the thumb during a drag, and the player seeks once when the user releases the slider rather than issuing repeated seeks for every pointer update.
+- Closing the full-screen viewer synchronizes the inline player to the full-screen playback position before resuming it, and resumes only when the conversation playback state allows it.
+- Seek targets are clamped to the valid media duration; JVM tests cover negative, in-range, over-duration and zero-duration positions.
+- This is a focused follow-up to the image zoom/video timeline implementation. Exact-head Android build, unit/instrumentation tests and playback interaction certification are required before marking it runtime-verified. Live remote-media access remains a separate live-service check.
