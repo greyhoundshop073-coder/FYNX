@@ -181,7 +181,7 @@ fun GroupChatPanel(
         }
     }
 
-    LaunchedEffect(isRecording, recordingStarted) {
+    LaunchedEffect(isRecording, recordingStarted, recordingPausedAt, recordingPausedTotalMs, isRecordingPaused) {
         while (isRecording) {
             elapsed = groupVoiceRecordingDurationMs(recordingStarted, System.currentTimeMillis(), recordingPausedTotalMs, recordingPausedAt)
             if (elapsed >= MAX_GROUP_VOICE_DURATION_MS) {

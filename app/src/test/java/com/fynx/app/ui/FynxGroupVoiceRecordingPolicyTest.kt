@@ -5,7 +5,7 @@ import org.junit.Test
 
 class FynxGroupVoiceRecordingPolicyTest {
     @Test fun excludesCompletedAndCurrentPauseFromDuration() {
-        assertEquals(8_000L, groupVoiceRecordingDurationMs(1_000L, 15_000L, 4_000L, 2_000L))
+        assertEquals(8_000L, groupVoiceRecordingDurationMs(1_000L, 15_000L, 2_000L, 11_000L))
     }
 
     @Test fun capsDurationAtTwoMinutes() {
