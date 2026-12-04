@@ -113,3 +113,11 @@ This extension covers the real interaction surface, not just feature presence. I
 - **Verification state:** the corrected batch is awaiting fresh exact-head CI and emulator screenshot certification. No live two-account delivery, FCM or production backend behavior is claimed by the local fixture.
 
 Marketplace remains outside this workstream. PR #638 remains unmerged; no release or APK publication is authorized.
+
+
+## Media viewer UX implementation — 2026-12-04
+
+- Full-screen image preview now supports pinch zoom (1x–6x), drag-to-pan while zoomed, double-tap zoom/reset, and an explicit close control.
+- Full-screen video preview now displays elapsed and total time, polls playback position while open, and supports seeking through a Material slider as well as play/pause. Closing the viewer resumes the inline player only when the conversation playback state permits it.
+- These are implementation changes, not yet certified runtime outcomes. Exact-head Android build, unit/instrumentation tests, emulator screenshot inspection and playback interaction checks must pass before marking the UX verified.
+- Live two-account delivery, authenticated media access, account-switch isolation and expiry remain unverified until exercised against approved test accounts.

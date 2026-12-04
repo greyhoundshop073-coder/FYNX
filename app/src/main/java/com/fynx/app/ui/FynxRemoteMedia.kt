@@ -35,6 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -141,6 +146,11 @@ private fun saveRemoteMediaToGallery(context: android.content.Context, source: F
         runCatching { context.contentResolver.delete(uri, null, null) }
         false
     }
+}
+
+private fun formatFynxMediaTime(milliseconds: Int): String {
+    val totalSeconds = milliseconds.coerceAtLeast(0) / 1000
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
 @Composable
@@ -284,10 +294,47 @@ fun FynxRemoteMedia(
                 .then(if (allowImagePreview) Modifier.clickable { showFullScreen = true } else Modifier)
             Image(it.asImageBitmap(), "Open image", imageModifier, contentScale = contentScale)
             if (showFullScreen) {
+                var imageScale by remember(resolvedUrl) { mutableFloatStateOf(1f) }
+                var imageOffset by remember(resolvedUrl) { mutableStateOf(Offset.Zero) }
                 Dialog(onDismissRequest = { showFullScreen = false }) {
                     Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Image(bitmap = it.asImageBitmap(), contentDescription = "Full-screen image", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            Image(
+                                bitmap = it.asImageBitmap(),
+                                contentDescription = "Full-screen image. Pinch to zoom, drag to move, double tap to zoom or reset.",
+                                modifier = Modifier.fillMaxSize()
+                                    .pointerInput(resolvedUrl) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            val nextScale = (imageScale * zoom).coerceIn(1f, 6f)
+                                            imageScale = nextScale
+                                            imageOffset = if (nextScale <= 1f) Offset.Zero else imageOffset + pan
+                                        }
+                                    }
+                                    .pointerInput(resolvedUrl) {
+                                        detectTapGestures(onDoubleTap = {
+                                            if (imageScale > 1f) {
+                                                imageScale = 1f
+                                                imageOffset = Offset.Zero
+                                            } else {
+                                                imageScale = 2.5f
+                                            }
+                                        })
+                                    }
+                                    .graphicsLayer {
+                                        scaleX = imageScale
+                                        scaleY = imageScale
+                                        translationX = imageOffset.x
+                                        translationY = imageOffset.y
+                                    },
+                                contentScale = ContentScale.Fit
+                            )
+                            IconButton(
+                                onClick = { showFullScreen = false },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                                    .background(Color.Black.copy(alpha = 0.56f), CircleShape)
+                            ) {
+                                Icon(Icons.Default.Close, "Close full-screen image", tint = Color.White)
+                            }
                         }
                     }
                 }
@@ -297,6 +344,18 @@ fun FynxRemoteMedia(
             var showFullScreenVideo by remember(file.absolutePath) { mutableStateOf(false) }
             var fullScreenVideoView by remember(file.absolutePath) { mutableStateOf<android.widget.VideoView?>(null) }
             var fullScreenVideoPlaying by remember(file.absolutePath) { mutableStateOf(false) }
+            var fullScreenVideoDuration by remember(file.absolutePath) { mutableIntStateOf(0) }
+            var fullScreenVideoPosition by remember(file.absolutePath) { mutableIntStateOf(0) }
+            LaunchedEffect(showFullScreenVideo, fullScreenVideoView) {
+                while (showFullScreenVideo) {
+                    fullScreenVideoView?.let { player ->
+                        fullScreenVideoDuration = player.duration.coerceAtLeast(0)
+                        fullScreenVideoPosition = player.currentPosition.coerceAtLeast(0)
+                        fullScreenVideoPlaying = player.isPlaying
+                    }
+                    delay(250)
+                }
+            }
             val videoModifier = if (rounded) modifier.clip(RoundedCornerShape(14.dp)) else modifier
             Box(videoModifier) {
                 AndroidView(
@@ -335,7 +394,7 @@ fun FynxRemoteMedia(
                     }
                 }
                 if (showFullScreenVideo && allowVideoPreview) {
-                    Dialog(onDismissRequest = { showFullScreenVideo = false }) {
+                    Dialog(onDismissRequest = { showFullScreenVideo = false; if (playbackActive) videoView?.start() }) {
                         Surface(Modifier.fillMaxSize(), color = Color.Black) {
                             Box(Modifier.fillMaxSize()) {
                                 AndroidView(
@@ -344,6 +403,8 @@ fun FynxRemoteMedia(
                                             setVideoPath(file.absolutePath)
                                             setOnPreparedListener { player ->
                                                 player.isLooping = loopVideo
+                                                fullScreenVideoDuration = player.duration.coerceAtLeast(0)
+                                                fullScreenVideoPosition = 0
                                                 player.start()
                                                 fullScreenVideoPlaying = true
                                             }
@@ -382,8 +443,29 @@ fun FynxRemoteMedia(
                                         )
                                     }
                                 }
+                                Column(
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(formatFynxMediaTime(fullScreenVideoPosition), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                        Slider(
+                                            value = fullScreenVideoPosition.toFloat().coerceIn(0f, fullScreenVideoDuration.coerceAtLeast(1).toFloat()),
+                                            onValueChange = { value ->
+                                                fullScreenVideoPosition = value.toInt()
+                                                fullScreenVideoView?.seekTo(value.toInt())
+                                            },
+                                            valueRange = 0f..fullScreenVideoDuration.coerceAtLeast(1).toFloat(),
+                                            enabled = fullScreenVideoDuration > 0,
+                                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+                                        )
+                                        Text(formatFynxMediaTime(fullScreenVideoDuration), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                                 IconButton(
-                                    onClick = { showFullScreenVideo = false },
+                                    onClick = { showFullScreenVideo = false; if (playbackActive) videoView?.start() },
                                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                                         .background(Color.Black.copy(alpha = 0.56f), CircleShape)
                                 ) {
