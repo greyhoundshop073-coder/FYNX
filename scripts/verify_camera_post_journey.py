@@ -221,6 +221,11 @@ checks = [
      and "pre-emulator-launch-script: bash scripts/configure_android_emulator_storage.sh" in workflow
      and "disk.dataPartition.size=2G" in storage
      and "hw.ramSize=3072" in storage and "vm.heapSize=512" in storage and "hw.cpu.ncore=4" in storage),
+    ("Home camera runtime handles the in-app and Android permission prompts before requiring live CameraX controls",
+     'camera_xml = tap_control_permission_aware(' in runtime
+     and 'camera_permission = find_control(latest, ["Allow camera"]) if "camera" in name.lower() else None' in runtime
+     and 'find_control(latest, ["While using the app", "While using app", "Only this time"])' in runtime
+     and '["Switch front/back camera"]' in runtime),
     ("Home camera opens the real camera panel", "showCamera = true" in home and "FynxCameraCapturePanel(" in home),
     ("Runtime UI hierarchies preserve XML terminators for live/photo/video editor captures",
      runtime.count("write_text(camera_xml + chr(10)") >= 1

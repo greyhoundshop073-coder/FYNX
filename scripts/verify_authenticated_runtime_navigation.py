@@ -852,7 +852,7 @@ def capture_camera_post_journey(home_xml: str, prefix: str) -> str:
     # "More options" action here: those controls belong to a later destination.
     # Require the real live-camera switch control before proceeding so a wrong
     # screen or a broken route remains a genuine runtime failure.
-    camera_xml = tap_control(
+    camera_xml = tap_control_permission_aware(
         home, ["Open FYNX camera"], f"{prefix}-home-camera-preview",
         ["Switch front/back camera"]
     )
