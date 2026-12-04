@@ -853,9 +853,7 @@ fun GroupChatPanel(
                                             FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
                                                 .onSuccess { applyServer(it) }
                                                 .onFailure { error = it.message ?: "Delete failed." }
-                                        } else if (remoteResult.isFailure &&
-                                            FynxGroupRemoteClient.hasPendingAttachmentMedia(context, group.id, message.id)
-                                        ) {
+                                        } else if (FynxGroupRemoteClient.hasPendingAttachmentMedia(context, group.id, message.id)) {
                                             error = "The uploaded file may already be attached to a server message. Reconnect and retry delete so it is not left behind."
                                         } else {
                                             runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
