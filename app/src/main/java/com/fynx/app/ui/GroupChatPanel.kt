@@ -97,19 +97,21 @@ fun GroupChatPanel(
     var showGroupMenu by remember { mutableStateOf(false) }
 
     val toneGenerator = remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }.getOrNull() }
-    DisposableEffect(Unit) {
+    val latestRecorder by rememberUpdatedState(recording)
+    val latestRecordingFile by rememberUpdatedState(recordingFile)
+    DisposableEffect(group.id) {
         onDispose {
             runCatching { toneGenerator?.release() }
-            val activeRecorder = recording
+            val activeRecorder = latestRecorder
             if (activeRecorder != null) {
                 runCatching { activeRecorder.stop() }
                 runCatching { activeRecorder.release() }
-                recording = null
-                recordingFile?.delete()
-                recordingFile = null
-                isRecordingPaused = false
-                isRecording = false
             }
+            latestRecordingFile?.delete()
+            recording = null
+            recordingFile = null
+            isRecordingPaused = false
+            isRecording = false
         }
     }
     fun feedback() {
