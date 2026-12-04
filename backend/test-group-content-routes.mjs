@@ -194,6 +194,37 @@ try {
   assert.equal((await call("GET", sharedPath, params, memberId, {}, { category: "unsupported" })).statusCode, 400);
 
   const messageActionPath = "/api/groups/:groupId/messages/:messageId";
+  const attachmentMedia = await client.query(
+    "INSERT INTO message_media(owner_id,mime_type,byte_size) VALUES($1,'application/pdf',2048) RETURNING id",
+    [adminId]
+  );
+  const attachmentMessageId = randomUUID();
+  const attachmentMetadata = {
+    attachmentFileName: "board-minutes.pdf",
+    attachmentMimeType: "application/pdf",
+    attachmentByteSize: 2048
+  };
+  const attachmentSend = await call("POST", messagePath, params, adminId, {
+    id: attachmentMessageId, text: "Attached document",
+    attachmentMediaId: attachmentMedia.rows[0].id, attachmentType: "document",
+    attachmentMetadata
+  });
+  assert.equal(attachmentSend.statusCode, 201);
+  assert.deepEqual(attachmentSend.body?.message?.attachmentMetadata, attachmentMetadata);
+  const attachmentHistory = await call("GET", messagePath, params, memberId, {}, { q: "Attached document" });
+  assert.deepEqual(attachmentHistory.body?.messages?.find(item => item.id === attachmentMessageId)?.attachmentMetadata, attachmentMetadata);
+  const attachmentRetry = await call("POST", messagePath, params, adminId, {
+    id: attachmentMessageId, text: "Attached document",
+    attachmentMediaId: attachmentMedia.rows[0].id, attachmentType: "document",
+    attachmentMetadata
+  });
+  assert.equal(attachmentRetry.statusCode, 201);
+  const conflictingMetadataRetry = await call("POST", messagePath, params, adminId, {
+    id: attachmentMessageId, text: "Attached document",
+    attachmentMediaId: attachmentMedia.rows[0].id, attachmentType: "document",
+    attachmentMetadata: { ...attachmentMetadata, attachmentFileName: "different.pdf" }
+  });
+  assert.equal(conflictingMetadataRetry.statusCode, 409, "idempotent retry must reject changed attachment metadata");
   const expiryMessageId = randomUUID();
   await client.query("UPDATE fynx_groups SET disappearing_seconds=3600 WHERE id=$1", [groupId]);
   const expiringSend = await call("POST", messagePath, params, adminId, { id: expiryMessageId, text: "This message expires after one hour." });
