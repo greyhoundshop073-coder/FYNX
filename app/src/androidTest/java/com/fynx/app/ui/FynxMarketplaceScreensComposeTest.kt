@@ -186,7 +186,7 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithTag("marketplace-checkout-city").performTextInput("Port Harcourt")
         // State is a dropdown picker, so choose a real option instead of typing into its label.
-        compose.onNodeWithText("State").performClick()
+        compose.onNodeWithTag("marketplace-state-picker-open").performClick()
         compose.onNodeWithTag("marketplace-state-option-Rivers").performClick()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
