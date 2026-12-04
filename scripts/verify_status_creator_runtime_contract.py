@@ -12,6 +12,26 @@ status_gate = (ROOT / "scripts/verify_r5b_status.py").read_text(encoding="utf-8"
 
 checks = [
     (
+        "published Text Status keeps its full content readable in a scrollable viewer",
+        "verticalScroll(textScroll)" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "softWrap = true" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "FynxStatusType.TEXT -> (7_000L +" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8"),
+    ),
+    (
+        "published Voice Status uses a message-style bubble and a real playback completion event",
+        "FynxStatusVoiceWaveform()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "onPlaybackCompleted = { moveNext() }" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "FynxStatusType.VOICE -> 0L" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "onPlaybackCompleted?.invoke()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxRemoteMedia.kt").read_text(encoding="utf-8"),
+    ),
+    (
+        "local voice preview pauses in place and resumes instead of resetting playback",
+        "current.pause()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMatureStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "current.pause(); current.seekTo(0)" not in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMatureStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "Pause voice preview" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMatureStatusComposerPanel.kt").read_text(encoding="utf-8"),
+    ),
+
+    (
         "voice recordings can be played and paused in the editor and final preview",
         "private fun StatusVoicePlayback" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
         and "StatusVoicePlayback(mediaUri!!" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
