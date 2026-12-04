@@ -382,8 +382,7 @@ fun FynxRemoteMedia(
                             tag = file.absolutePath
                             setVideoPath(file.absolutePath)
                             setOnPreparedListener { player -> preparedPlayer = player; player.isLooping = loopVideo; if (autoPlay && playbackActive) { player.start(); videoPlaying = true } }
-                            setOnCompletionListener {
-                                if (!playbackSession.get()) return@setOnCompletionListener videoPlaying = false; onVideoCompleted?.invoke() }
+                            setOnCompletionListener { videoPlaying = false; onVideoCompleted?.invoke() }
                             setOnErrorListener { _, _, _ -> videoPlaying = false; true }
                             videoView = this
                         }
@@ -694,7 +693,9 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
     DisposableEffect(resolvedUrl) {
         onDispose {
             playbackSession.set(false)
-            activePlayer?.let { runCatching { it.setOnPreparedListener(null); it.setOnCompletionListener(null); it.setOnErrorListener(null); it.release() } }
+            activePlayer?.let { current ->
+                runCatching { current.setOnPreparedListener(null); current.setOnCompletionListener(null); current.setOnErrorListener(null); current.release() }
+            }
             temporaryAudioFile?.delete()
         }
     }
@@ -710,54 +711,71 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
             IconButton(enabled = !loading, onClick = {
                 if (playing) { player?.pause(); playing = false; return@IconButton }
                 if (player != null) {
-                    if ((player?.currentPosition ?: 0) >= (player?.duration ?: Int.MAX_VALUE)) {
-                        player?.seekTo(0)
-                        positionMs = 0L
-                    }
-                    player?.start()
-                    playing = true
-                    return@IconButton
+                    if ((player?.currentPosition ?: 0) >= (player?.duration ?: Int.MAX_VALUE)) { player?.seekTo(0); positionMs = 0L }
+                    player?.start(); playing = true; return@IconButton
                 }
                 loading = true
                 error = null
                 scope.launch {
+                    var createdPlayer: MediaPlayer? = null
+                    var createdTemporaryFile: File? = null
                     try {
                         val accountKey = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() }
-                        val target = cached ?: File.createTempFile("fynx_audio_", ".audio", context.cacheDir)
+                            ?: throw IllegalStateException("Sign in to play this voice message.")
+                        val cached = remoteMediaCacheFile(context, resolvedUrl, ".audio")
+                        if (cached != null && cached.exists() && cached.length() !in 1..MAX_REMOTE_MEDIA_BYTES) cached.delete()
+                        val target = cached ?: File.createTempFile("fynx_audio_", ".audio", context.cacheDir).also { createdTemporaryFile = it }
                         if (cached?.exists() != true) downloadRemoteMedia(context, resolvedUrl, target).getOrThrow()
-                        val next = MediaPlayer().apply {
-                            setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
-                            setDataSource(target.absolutePath)
-                            setOnPreparedListener {
-                                durationMs = it.duration.toLong().coerceAtLeast(0L)
-                                positionMs = 0L
-                                loading = false
-                                player = it
-                                it.start()
-                                playing = true
+                        check(FynxAuthStore.accountStorageKey(context) == accountKey) { "Your account changed while the voice message was downloading." }
+                        if (!playbackSession.get()) { createdTemporaryFile?.delete(); return@launch }
+                        temporaryAudioFile = createdTemporaryFile
+                        val next = MediaPlayer()
+                        createdPlayer = next
+                        player = next
+                        next.setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
+                        next.setDataSource(target.absolutePath)
+                        next.setOnPreparedListener { prepared ->
+                            if (!playbackSession.get() || FynxAuthStore.accountStorageKey(context) != accountKey) {
+                                runCatching { prepared.release() }
+                                createdTemporaryFile?.delete()
+                                return@setOnPreparedListener
                             }
-                            setOnCompletionListener {
-                                playing = false
-                                positionMs = durationMs
-                                runCatching { it.seekTo(0) }
-                            }
-                            setOnErrorListener { failedPlayer, _, _ ->
-                                runCatching { failedPlayer.release() }
+                            durationMs = prepared.duration.toLong().coerceAtLeast(0L)
+                            positionMs = 0L
+                            loading = false
+                            prepared.start()
+                            playing = true
+                        }
+                        next.setOnCompletionListener { completed ->
+                            if (!playbackSession.get()) return@setOnCompletionListener
+                            playing = false
+                            positionMs = durationMs
+                            runCatching { completed.seekTo(0) }
+                        }
+                        next.setOnErrorListener { failedPlayer, _, _ ->
+                            runCatching { failedPlayer.release() }
+                            if (playbackSession.get()) {
                                 if (player === failedPlayer) player = null
                                 loading = false
                                 playing = false
                                 error = "Audio unavailable. Tap to retry."
-                                true
                             }
-                            prepareAsync()
+                            true
                         }
-                        player = next
-                    } catch (t: kotlinx.coroutines.CancellationException) {
-                        player?.let { runCatching { it.release() } }
-                        player = null
-                        loading = false
-                        playing = false
-                        error = "Audio unavailable. Tap to retry."
+                        next.prepareAsync()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        createdPlayer?.let { runCatching { it.release() } }
+                        createdTemporaryFile?.delete()
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        createdPlayer?.let { runCatching { it.release() } }
+                        createdTemporaryFile?.delete()
+                        if (playbackSession.get()) {
+                            player = null
+                            loading = false
+                            playing = false
+                            error = failure.message?.takeIf { it.isNotBlank() } ?: "Audio unavailable. Tap to retry."
+                        }
                     }
                 }
             }) {
@@ -774,14 +792,8 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
             }
             Slider(
                 value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
-                onValueChange = { fraction ->
-                    isSeeking = true
-                    if (durationMs > 0L) positionMs = (fraction * durationMs).toLong().coerceIn(0L, durationMs)
-                },
-                onValueChangeFinished = {
-                    player?.seekTo(positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-                    isSeeking = false
-                },
+                onValueChange = { fraction -> isSeeking = true; if (durationMs > 0L) positionMs = (fraction * durationMs).toLong().coerceIn(0L, durationMs) },
+                onValueChangeFinished = { player?.seekTo(positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()); isSeeking = false },
                 enabled = player != null && durationMs > 0L && !loading,
                 modifier = Modifier.fillMaxWidth().height(20.dp)
             )
