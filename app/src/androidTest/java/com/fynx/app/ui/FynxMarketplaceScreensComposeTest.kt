@@ -3,9 +3,11 @@ package com.fynx.app.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -126,14 +128,14 @@ class FynxMarketplaceScreensComposeTest {
         }
 
         scrollMarketplaceToRecommendedProducts()
-        compose.waitUntil(timeoutMillis = 10_000) {
+        compose.waitUntil(timeoutMillis = 20_000) {
             compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Product details").assertIsDisplayed()
         compose.onNodeWithText("Product reviews").performScrollTo().assertIsDisplayed()
-        compose.waitUntil(timeoutMillis = 2_000) {
+        compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Sample review content — not a customer review.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
@@ -147,12 +149,19 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Checkout").assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
-        compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Total: NGN 57,500.00").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Marketplace commission is seller-paid; the buyer checkout must not show or add it.
+        assertTrue(
+            "Buyer checkout must not display a FYNX marketplace commission",
+            compose.onAllNodesWithText("FYNX fee: NGN 2,875.00").fetchSemanticsNodes().isEmpty()
+        )
         compose.onNodeWithText("Delivery: NGN 0.00").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Total: NGN 60,375.00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Total: NGN 57,500.00").performScrollTo().assertIsDisplayed()
         saveScreenshot("marketplace-checkout-pickup-quote.png")
         compose.onNodeWithText("Confirm test preview").performClick()
-        compose.waitUntil(timeoutMillis = 3_000) {
+        compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
@@ -173,30 +182,99 @@ class FynxMarketplaceScreensComposeTest {
             }
         }
         scrollMarketplaceToRecommendedProducts()
-        compose.waitUntil(timeoutMillis = 10_000) {
+        compose.waitUntil(timeoutMillis = 20_000) {
             compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        compose.onNodeWithText("Full name").performTextInput("FYNX Test Buyer")
-        compose.onNodeWithText("Phone").performTextInput("08000000000")
-        compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
-        compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        compose.onNodeWithText("State").performTextInput("Rivers")
+        compose.onNodeWithTag("fynx-marketplace-checkout-full-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
+        // Dismiss the IME after the final text entry so the dialog's reduced
+        // viewport cannot cover the city/state row while the buyer chooses a destination.
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply {
+            pressBack()
+            waitForIdle()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("fynx-marketplace-checkout-city").assertIsDisplayed()
+        compose.onNodeWithTag("fynx-nigerian-state-picker-value")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("fynx-nigerian-state-picker-open").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag("fynx-nigerian-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Rivers is near the bottom of the 37-state menu. Its semantics node can
+        // exist before it is inside the menu's clipped viewport, so scroll the real
+        // menu item into view before tapping it.
+        val riversOption = compose.onNodeWithTag("fynx-nigerian-state-option-Rivers")
+        riversOption.performScrollTo().assertIsDisplayed().performClick()
+        // Wait for the callback to update the controlled field before requesting a quote.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("State: Rivers")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("State: Rivers")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Review exact total").performClick()
+        // Test-only quote creation runs in a coroutine; wait for the quote UI before
+        // asserting its amounts so emulator scheduling cannot race the assertion.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Seller-paid Marketplace commission must not appear as a buyer checkout fee",
+            compose.onAllNodesWithText("FYNX fee: NGN 2,875.00").fetchSemanticsNodes().isEmpty()
+        )
+        compose.onNodeWithText("Total: NGN 59,000.00").performScrollTo().assertIsDisplayed()
         saveScreenshot("marketplace-checkout-delivery-quote.png")
         compose.onNodeWithText("Confirm test preview").performClick()
-        compose.waitUntil(timeoutMillis = 3_000) {
+        compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
             .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun actualMarketplaceCheckoutDeliveryRequiresCityAndStateBeforeQuote() {
+        compose.setContent {
+            MaterialTheme {
+                FynxMarketplacePanel(
+                    currentUsername = FynxMarketplaceIsolatedTestFixtures.buyer.username,
+                    testOnlyListings = listOf(marketplaceListings.first())
+                )
+            }
+        }
+        scrollMarketplaceToRecommendedProducts()
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
+        compose.onNodeWithText("Buy now").performScrollTo().performClick()
+        compose.onNodeWithText("Delivery").performClick()
+        compose.onNodeWithTag("fynx-marketplace-checkout-full-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply {
+            pressBack()
+            waitForIdle()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Review exact total").performClick()
+        compose.onNodeWithText(
+            "Enter a delivery city and select a Nigerian state to calculate delivery."
+        ).performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "An incomplete Nigerian destination must not produce a checkout quote",
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isEmpty()
+        )
     }
 
     @Test

@@ -23,16 +23,6 @@ export function registerMarketplaceCheckoutOrderRoutes({ app, pool, auth }) {
   const clean = (value, max = 200) => typeof value === 'string' ? value.trim().slice(0, max) : '';
   const normalizeCurrency = (value) => { const currency = clean(value, 3).toUpperCase(); return /^[A-Z]{3}$/.test(currency) ? currency : null; };
   const paystackConfigured = () => typeof process.env.PAYSTACK_SECRET_KEY === 'string' && process.env.PAYSTACK_SECRET_KEY.trim().length > 0;
-  const feeConfig = () => {
-    const modeValue = String(process.env.FYNX_MARKETPLACE_FEE_MODE || 'SELLER').toUpperCase();
-    const mode = ['ZERO', 'BUYER', 'SELLER', 'SPLIT'].includes(modeValue) ? modeValue : 'SELLER';
-    const bps = Math.min(10000, Math.max(0, Number.parseInt(process.env.FYNX_MARKETPLACE_FEE_BPS || '500', 10) || 0));
-    const fixed = Math.max(0, Number(process.env.FYNX_MARKETPLACE_FEE_FIXED || '0') || 0);
-    const buyerShare = Math.min(10000, Math.max(0, Number.parseInt(process.env.FYNX_MARKETPLACE_FEE_BUYER_SHARE_BPS || '5000', 10) || 0));
-    const version = String(process.env.FYNX_MARKETPLACE_FEE_POLICY_VERSION || '1').trim().slice(0, 64) || '1';
-    return { mode, bps, fixed, buyerShare, version };
-  };
-
   const publicCheckoutOrder = (row) => ({
     id: String(row.id),
     buyerId: String(row.buyer_id),
@@ -153,6 +143,9 @@ export function registerMarketplaceCheckoutOrderRoutes({ app, pool, auth }) {
       if (![unitPrice, productSubtotal, deliveryFee, totalFee, marketplaceFeeBuyer, marketplaceFeeSeller, buyerTotal, sellerNetAmount, discountAmount].every(Number.isFinite) ||
           unitPrice <= 0 || productSubtotal <= 0 || deliveryFee < 0 || totalFee < 0 || marketplaceFeeBuyer < 0 ||
           marketplaceFeeSeller < 0 || buyerTotal <= 0 || sellerNetAmount < 0 ||
+          feeMode !== 'SELLER' || marketplaceFeeBuyer > 0.02 || Math.abs(totalFee - marketplaceFeeSeller) > 0.02 ||
+          Math.abs(totalFee - marketplaceFeeBuyer - marketplaceFeeSeller) > 0.02 ||
+          Math.abs(sellerNetAmount - (productSubtotal + deliveryFee - marketplaceFeeSeller)) > 0.02 ||
           Math.abs(expectedSubtotal - productSubtotal) > 0.02 ||
           Math.abs(buyerTotal - (productSubtotal + deliveryFee + marketplaceFeeBuyer - discountAmount)) > 0.02) {
         await client.query('ROLLBACK');
@@ -285,6 +278,9 @@ export function registerMarketplaceCheckoutOrderRoutes({ app, pool, auth }) {
         const feeVersion = String(acceptedQuote.feePolicyVersion || '1');
         if (![unitPrice, productSubtotal, shipping.fee, totalFee, marketplaceFeeBuyer, marketplaceFeeSeller, buyerTotal, sellerNetAmount].every(Number.isFinite) ||
             unitPrice <= 0 || productSubtotal <= 0 || shipping.fee < 0 || totalFee < 0 || marketplaceFeeBuyer < 0 || marketplaceFeeSeller < 0 || buyerTotal <= 0 || sellerNetAmount < 0 ||
+            feeMode !== 'SELLER' || marketplaceFeeBuyer > 0.02 || Math.abs(totalFee - marketplaceFeeSeller) > 0.02 ||
+            Math.abs(totalFee - marketplaceFeeBuyer - marketplaceFeeSeller) > 0.02 ||
+            Math.abs(sellerNetAmount - (productSubtotal + shipping.fee - marketplaceFeeSeller)) > 0.02 ||
             Math.abs(productSubtotal - Math.round(unitPrice * item.quantity * 100) / 100) > 0.02 ||
             Math.abs(buyerTotal - (productSubtotal + shipping.fee + marketplaceFeeBuyer)) > 0.02) {
           await client.query('ROLLBACK');

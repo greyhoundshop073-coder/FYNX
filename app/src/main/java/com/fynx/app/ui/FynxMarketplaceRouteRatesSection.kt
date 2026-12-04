@@ -35,6 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -66,7 +69,10 @@ internal fun NigerianStatePicker(
     onValueChange: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
+    // Apply the caller's layout modifier to the direct parent of this picker.
+    // In checkout this Box is the Row child that receives weight(1f); applying weight
+    // only to the nested TextField does not participate in the Row's measurement.
+    Box(modifier = modifier) {
         OutlinedTextField(
             value = value,
             onValueChange = {},
@@ -74,15 +80,22 @@ internal fun NigerianStatePicker(
             enabled = enabled,
             label = { Text(label) },
             singleLine = true,
-            modifier = modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth()
+                .testTag("fynx-nigerian-state-picker-value")
+                .semantics { contentDescription = "$label: $value" },
             trailingIcon = {
                 Box {
-                    TextButton(onClick = { expanded = true }, enabled = enabled) {
+                    TextButton(
+                        onClick = { expanded = true },
+                        enabled = enabled,
+                        modifier = Modifier.testTag("fynx-nigerian-state-picker-open")
+                    ) {
                         Text("▼", style = MaterialTheme.typography.labelMedium)
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         FYNX_NIGERIAN_STATES.forEach { state ->
                             DropdownMenuItem(
+                                modifier = Modifier.testTag("fynx-nigerian-state-option-$state"),
                                 text = { Text(state) },
                                 onClick = { onValueChange(state); expanded = false }
                             )
