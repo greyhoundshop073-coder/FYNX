@@ -736,9 +736,19 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
                         next.setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
                         next.setDataSource(target.absolutePath)
                         next.setOnPreparedListener { prepared ->
-                            if (!playbackSession.get() || FynxAuthStore.accountStorageKey(context) != accountKey) {
+                            if (!playbackSession.get()) {
                                 runCatching { prepared.release() }
                                 createdTemporaryFile?.delete()
+                                return@setOnPreparedListener
+                            }
+                            if (FynxAuthStore.accountStorageKey(context) != accountKey) {
+                                runCatching { prepared.release() }
+                                createdTemporaryFile?.delete()
+                                temporaryAudioFile = null
+                                player = null
+                                loading = false
+                                playing = false
+                                error = "Your account changed. Reopen this conversation to play the voice message."
                                 return@setOnPreparedListener
                             }
                             durationMs = prepared.duration.toLong().coerceAtLeast(0L)
@@ -755,6 +765,8 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
                         }
                         next.setOnErrorListener { failedPlayer, _, _ ->
                             runCatching { failedPlayer.release() }
+                            createdTemporaryFile?.delete()
+                            temporaryAudioFile = null
                             if (playbackSession.get()) {
                                 if (player === failedPlayer) player = null
                                 loading = false
