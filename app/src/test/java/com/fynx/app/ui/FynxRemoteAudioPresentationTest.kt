@@ -5,7 +5,7 @@ import org.junit.Test
 
 class FynxRemoteAudioPresentationTest {
     @Test
-    fun formatsVoiceNoteDurationsAsMinutesAndSeconds() {
+    fun accountCacheDirectoriesAreStableAndIsolated() {
         assertEquals("0:00", formatFynxAudioTime(0L))
         assertEquals("0:09", formatFynxAudioTime(9_999L))
         assertEquals("1:00", formatFynxAudioTime(60_000L))

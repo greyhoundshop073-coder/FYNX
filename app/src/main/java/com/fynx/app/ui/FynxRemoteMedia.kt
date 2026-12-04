@@ -80,9 +80,13 @@ private fun resolveFynxMediaUrl(context: android.content.Context, mediaUrl: Stri
     return if (value.startsWith("/")) FynxBackendClient.baseUrl(context) + value else FynxBackendClient.baseUrl(context) + "/" + value
 }
 
+internal fun fynxAccountCacheSegment(accountKey: String): String =
+    MessageDigest.getInstance("SHA-256").digest(accountKey.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
 private fun remoteMediaCacheFile(context: android.content.Context, resolvedUrl: String, extension: String): File? {
-    val accountKey = FynxAuthStore.accountStorageKey(context) ?: return null
-    val safeAccount = accountKey.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(80).ifBlank { return null }
+    val accountKey = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() } ?: return null
+    val safeAccount = fynxAccountCacheSegment(accountKey)
     val directory = File(context.filesDir, "fynx_media_remote_$safeAccount")
     if (!directory.exists() && !directory.mkdirs()) return null
     val digest = MessageDigest.getInstance("SHA-256").digest(resolvedUrl.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -96,7 +100,7 @@ private fun saveRemoteMediaToGallery(context: android.content.Context, source: F
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !source.isFile || source.length() <= 0L) return false
     val accountKey = FynxAuthStore.accountStorageKey(context) ?: return false
     val digest = MessageDigest.getInstance("SHA-256").digest(resolvedUrl.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    val account = accountKey.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(80).ifBlank { "account" }
+    val account = fynxAccountCacheSegment(accountKey)
     val savedKey = "${account}_${digest.take(32)}"
     val prefs = context.getSharedPreferences("fynx_auto_saved_media", android.content.Context.MODE_PRIVATE)
     if (prefs.getBoolean(savedKey, false)) return true
@@ -378,7 +382,8 @@ fun FynxRemoteMedia(
                             tag = file.absolutePath
                             setVideoPath(file.absolutePath)
                             setOnPreparedListener { player -> preparedPlayer = player; player.isLooping = loopVideo; if (autoPlay && playbackActive) { player.start(); videoPlaying = true } }
-                            setOnCompletionListener { videoPlaying = false; onVideoCompleted?.invoke() }
+                            setOnCompletionListener {
+                                if (!playbackSession.get()) return@setOnCompletionListener videoPlaying = false; onVideoCompleted?.invoke() }
                             setOnErrorListener { _, _, _ -> videoPlaying = false; true }
                             videoView = this
                         }
@@ -599,7 +604,7 @@ fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
             error = null
             scope.launch {
                 try {
-                    val safeAccount = accountKey.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(80)
+                    val safeAccount = fynxAccountCacheSegment(accountKey)
                     val directory = File(context.cacheDir, "fynx-documents/$safeAccount")
                     if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("File cache is unavailable.")
                     val digest = MessageDigest.getInstance("SHA-256")
@@ -682,8 +687,17 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
     var positionMs by remember(resolvedUrl) { mutableLongStateOf(0L) }
     var durationMs by remember(resolvedUrl) { mutableLongStateOf(maxDurationMs?.coerceAtLeast(0L) ?: 0L) }
     var isSeeking by remember(resolvedUrl) { mutableStateOf(false) }
+    var temporaryAudioFile by remember(resolvedUrl) { mutableStateOf<File?>(null) }
+    val playbackSession = remember(resolvedUrl) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    val activePlayer by rememberUpdatedState(player)
 
-    DisposableEffect(resolvedUrl) { onDispose { player?.release(); player = null } }
+    DisposableEffect(resolvedUrl) {
+        onDispose {
+            playbackSession.set(false)
+            activePlayer?.let { runCatching { it.setOnPreparedListener(null); it.setOnCompletionListener(null); it.setOnErrorListener(null); it.release() } }
+            temporaryAudioFile?.delete()
+        }
+    }
     LaunchedEffect(playing, player) {
         while (playing) {
             if (!isSeeking) positionMs = player?.currentPosition?.toLong() ?: positionMs
@@ -708,7 +722,7 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
                 error = null
                 scope.launch {
                     try {
-                        val cached = remoteMediaCacheFile(context, resolvedUrl, ".audio")
+                        val accountKey = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() }
                         val target = cached ?: File.createTempFile("fynx_audio_", ".audio", context.cacheDir)
                         if (cached?.exists() != true) downloadRemoteMedia(context, resolvedUrl, target).getOrThrow()
                         val next = MediaPlayer().apply {
@@ -738,7 +752,7 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
                             prepareAsync()
                         }
                         player = next
-                    } catch (t: Throwable) {
+                    } catch (t: kotlinx.coroutines.CancellationException) {
                         player?.let { runCatching { it.release() } }
                         player = null
                         loading = false
