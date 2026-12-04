@@ -45,8 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.ui.window.Dialog
@@ -418,10 +416,10 @@ private fun FynxAddStatusPanel(
                     Text("Gallery", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().fynxScrollRowWithFade(),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FynxStatusToolPill(
                     icon = Icons.Default.Notes,
