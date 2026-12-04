@@ -843,21 +843,30 @@ fun GroupChatPanel(
                     if (message.fromMe || isAdmin) {
                         TextButton(
                             onClick = {
-                                if (message.messagePayload["stagedAttachmentFile"] == "true" &&
-                                    message.messagePayload["deliveryState"] == "failed"
-                                ) {
-                                    runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
-                                    FynxGroupRemoteClient.clearPendingAttachmentMedia(context, group.id, message.id)
-                                    messages = messages.filterNot { it.id == message.id }
-                                    saveGroupMessages(context, group.id, messages)
-                                    actionMessage = null
-                                } else {
-                                    scope.launch {
+                                scope.launch {
+                                    if (message.messagePayload["stagedAttachmentFile"] == "true" &&
+                                        message.messagePayload["deliveryState"] == "failed"
+                                    ) {
+                                        val remote = FynxGroupRemoteClient.loadMessages(context, group.id)
+                                            .getOrNull()?.firstOrNull { it.id == message.id }
+                                        if (remote != null) {
+                                            FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
+                                                .onSuccess { applyServer(it) }
+                                                .onFailure { error = it.message ?: "Delete failed." }
+                                        } else if (FynxGroupRemoteClient.hasPendingAttachmentMedia(context, group.id, message.id)) {
+                                            error = "The uploaded file may already be attached to a server message. Reconnect and retry delete so it is not left behind."
+                                        } else {
+                                            runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
+                                            FynxGroupRemoteClient.clearPendingAttachmentMedia(context, group.id, message.id)
+                                            messages = messages.filterNot { it.id == message.id }
+                                            saveGroupMessages(context, group.id, messages)
+                                        }
+                                    } else {
                                         FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
                                             .onSuccess { applyServer(it) }
                                             .onFailure { error = it.message ?: "Delete failed." }
-                                        actionMessage = null
                                     }
+                                    actionMessage = null
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
