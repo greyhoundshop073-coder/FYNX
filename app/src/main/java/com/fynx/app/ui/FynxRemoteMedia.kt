@@ -57,6 +57,22 @@ import java.security.MessageDigest
 
 private const val MAX_REMOTE_MEDIA_BYTES = 12L * 1024L * 1024L
 private const val MAX_REMOTE_MEDIA_CACHE_BYTES = 100L * 1024L * 1024L
+private const val MAX_REMOTE_DOCUMENT_CACHE_BYTES = 50L * 1024L * 1024L
+
+private fun trimRemoteDocumentCache(directory: File, protectedFile: File) {
+    val files = directory.listFiles()?.filter { it.isFile } ?: return
+    var total = files.sumOf { it.length() }
+    if (total <= MAX_REMOTE_DOCUMENT_CACHE_BYTES) return
+    files.asSequence()
+        .filter { it.absolutePath != protectedFile.absolutePath }
+        .sortedBy { it.lastModified() }
+        .forEach { candidate ->
+            if (total > MAX_REMOTE_DOCUMENT_CACHE_BYTES) {
+                val size = candidate.length()
+                if (candidate.delete()) total -= size
+            }
+        }
+}
 
 private fun trimRemoteMediaCache(cacheFile: File) {
     val directory = cacheFile.parentFile ?: return
@@ -620,6 +636,10 @@ fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
                         }
                         mime = downloaded.contentType?.takeIf { it.contains("/") } ?: "application/octet-stream"
                         mimeFile.writeText(mime)
+                        trimRemoteDocumentCache(directory, target)
+                    }
+                    check(FynxAuthStore.accountStorageKey(context)?.trim() == accountKey) {
+                        "Your account changed while the file was opening. Reopen it from the active account."
                     }
                     val contentType = mime ?: "application/octet-stream"
                     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType) ?: "bin"
@@ -628,7 +648,9 @@ fun FynxRemoteDocument(mediaUrl: String, modifier: Modifier = Modifier) {
                         if (!withExtension.exists()) target.copyTo(withExtension, overwrite = true)
                         withExtension
                     } else target
-                    sizeLabel = android.text.format.Formatter.formatShortFileSize(context, openedFile.length())
+                    val typeLabel = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                        ?.substringAfter("/")?.uppercase()?.replace("-", " ") ?: extension.uppercase()
+                    sizeLabel = "$typeLabel · ${android.text.format.Formatter.formatShortFileSize(context, openedFile.length())}"
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", openedFile)
                     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentType)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
