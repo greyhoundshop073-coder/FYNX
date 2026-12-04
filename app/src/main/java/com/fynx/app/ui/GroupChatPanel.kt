@@ -527,7 +527,14 @@ fun GroupChatPanel(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    if (message.attachmentUri != null && message.attachmentType == "video_note") {
+                                    if (message.messagePayload["deliveryState"] == "failed" && message.attachmentUri != null) {
+                                        Text(
+                                            if (message.attachmentType == "audio") "Voice message not sent yet"
+                                            else "Attachment not sent yet",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    } else if (message.attachmentUri != null && message.attachmentType == "video_note") {
                                         Box(Modifier.size(170.dp).clip(CircleShape)) {
                                             FynxRemoteMedia(message.attachmentUri, "video", Modifier.fillMaxSize(), rounded = false, loopVideo = true, autoPlay = false)
                                             Surface(color = Color.Black.copy(alpha = 0.46f), shape = CircleShape, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
@@ -547,7 +554,7 @@ fun GroupChatPanel(
                                             Modifier.sizeIn(maxWidth = 290.dp, maxHeight = 240.dp)
                                         )
                                     }
-                                    if (message.attachmentType == "audio") {
+                                    if (message.messagePayload["deliveryState"] != "failed" && message.attachmentType == "audio") {
                                         FynxRemoteAudio(message.attachmentUri ?: message.voiceUri.orEmpty(), Modifier.fillMaxWidth())
                                     }
                                     if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
