@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -95,6 +96,14 @@ internal data class FynxMarketplaceCheckoutAddress(
     val state: String,
     val country: String
 )
+
+internal fun marketplaceDeliveryAddressValidationMessage(
+    name: String, phone: String, address: String, city: String, state: String
+): String? = when {
+    name.isBlank() || phone.isBlank() || address.isBlank() -> "Name, phone and delivery address are required."
+    city.isBlank() || state.isBlank() -> "Enter a delivery city and select a Nigerian state to calculate delivery."
+    else -> null
+}
 
 
 private const val MARKETPLACE_CHECKOUT_ATTEMPTS_PREFS = "fynx_marketplace_checkout_attempts"
@@ -552,9 +561,9 @@ internal fun FynxMarketplaceCheckoutDialog(
             message = quantityError
             return
         }
-        if (fulfillment == "DELIVERY" && (name.isBlank() || phone.isBlank() || address.isBlank())) {
-            message = "Name, phone and delivery address are required."
-            return
+        if (fulfillment == "DELIVERY") {
+            val addressError = marketplaceDeliveryAddressValidationMessage(name, phone, address, city, state)
+            if (addressError != null) { message = addressError; return }
         }
         busy = true
         message = null
@@ -621,11 +630,11 @@ internal fun FynxMarketplaceCheckoutDialog(
                     Text("No driver is needed. Agree on a safe nearby meeting point with the seller, or collect from the seller. No delivery fee is added.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (fulfillment == "DELIVERY") {
-                    OutlinedTextField(name, { name = it; invalidateQuote() }, label = { Text("Full name") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(phone, { phone = it; invalidateQuote() }, label = { Text("Phone") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(address, { address = it; invalidateQuote() }, label = { Text("Delivery address") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it; invalidateQuote() }, label = { Text("Full name") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("fynx-marketplace-checkout-full-name"))
+                    OutlinedTextField(phone, { phone = it; invalidateQuote() }, label = { Text("Phone") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("fynx-marketplace-checkout-phone"))
+                    OutlinedTextField(address, { address = it; invalidateQuote() }, label = { Text("Delivery address") }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("fynx-marketplace-checkout-address"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(city, { city = it; invalidateQuote() }, label = { Text("City") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
+                        OutlinedTextField(city, { city = it; invalidateQuote() }, label = { Text("City") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f).testTag("fynx-marketplace-checkout-city"))
                         NigerianStatePicker(
                             value = state,
                             label = "State",

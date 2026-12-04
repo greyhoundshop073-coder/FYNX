@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -180,12 +181,24 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        compose.onNodeWithText("Full name").performTextInput("FYNX Test Buyer")
-        compose.onNodeWithText("Phone").performTextInput("08000000000")
-        compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
-        compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        compose.onNodeWithText("State").performTextInput("Rivers")
+        compose.onNodeWithTag("fynx-marketplace-checkout-full-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply { pressBack(); waitForIdle() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("fynx-nigerian-state-picker-open").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag("fynx-nigerian-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("fynx-nigerian-state-option-Rivers").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("State: Rivers").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Review exact total").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
@@ -197,6 +210,36 @@ class FynxMarketplaceScreensComposeTest {
         }
         compose.onNodeWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
             .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun actualMarketplaceCheckoutDeliveryRequiresCityAndStateBeforeQuote() {
+        compose.setContent {
+            MaterialTheme {
+                FynxMarketplacePanel(
+                    currentUsername = FynxMarketplaceIsolatedTestFixtures.buyer.username,
+                    testOnlyListings = listOf(marketplaceListings.first())
+                )
+            }
+        }
+        scrollMarketplaceToRecommendedProducts()
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
+        compose.onNodeWithText("Buy now").performScrollTo().performClick()
+        compose.onNodeWithText("Delivery").performClick()
+        compose.onNodeWithTag("fynx-marketplace-checkout-full-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply { pressBack(); waitForIdle() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Review exact total").performClick()
+        compose.onNodeWithText("Enter a delivery city and select a Nigerian state to calculate delivery.")
+            .performScrollTo().assertIsDisplayed()
+        assertTrue("An incomplete Nigerian destination must not produce a checkout quote",
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
