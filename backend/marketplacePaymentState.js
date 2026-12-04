@@ -1,3 +1,8 @@
+export function isMarketplacePaymentConfirmedStatus(status) {
+  return ['PAID', 'SHIPPED', 'DELIVERED', 'INSPECTION', 'COMPLETED', 'DISPUTED', 'REFUNDED']
+    .includes(String(status || '').trim().toUpperCase());
+}
+
 function amountSubunit(amount, currency) {
   const normalized = String(currency || '').trim().toUpperCase();
   if (!['NGN', 'USD'].includes(normalized)) return null;
@@ -60,6 +65,6 @@ export async function confirmMarketplacePayment(client, {
     return { status: 'PAID', idempotent: false };
   }
 
-  if (order.status === 'PAID') return { status: 'PAID', idempotent: true };
+  if (isMarketplacePaymentConfirmedStatus(order.status)) return { status: order.status, idempotent: true };
   throw Object.assign(new Error(`payment cannot confirm order from status ${order.status}`), { code: 'PAYMENT_STATE_CONFLICT' });
 }

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { confirmMarketplacePayment } from './marketplacePaymentState.js';
+import { confirmMarketplacePayment, isMarketplacePaymentConfirmedStatus } from './marketplacePaymentState.js';
 import { handleBuyerWalletPaystackEvent, reconcileBuyerWalletTransferEvent } from './buyerWallet.js';
 import { settleBuyerWalletMarketplaceOrder } from './buyerWalletMarketplace.js';
 
@@ -245,7 +245,7 @@ export function registerMarketplacePaystackWebhook({ app, pool }) {
         const childCurrencyValid = children.length > 0 && children.every((row) => String(row.currency || '').toUpperCase() === String(group.currency || '').toUpperCase());
         const valid = transaction.status === 'success' && String(transaction.reference) === reference && expectedAmount !== null && expectedAmount === paidAmount && paidCurrency === String(group.currency).toUpperCase() && metadataCheckoutId === String(group.id) && metadataBuyerId === String(group.buyer_id) && Math.round(childTotal * 100) / 100 === Number(group.buyer_total) && childCurrencyValid;
         if (!valid) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'checkout group payment data does not match' }); }
-        if (group.status === 'PAID' && children.every((row) => row.status === 'PAID')) { await client.query('COMMIT'); return res.status(200).json({ received: true, matched: true, idempotent: true, status: 'PAID', checkoutId: String(group.id) }); }
+        if (group.status === 'PAID' && children.every((row) => isMarketplacePaymentConfirmedStatus(row.status))) { await client.query('COMMIT'); return res.status(200).json({ received: true, matched: true, idempotent: true, status: 'PAID', checkoutId: String(group.id) }); }
         const providerFee = Number(transaction.fees);
         if (!Number.isFinite(providerFee) || providerFee < 0) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'checkout group payment provider fee is invalid' }); }
         const feeCents = Math.round(providerFee);
