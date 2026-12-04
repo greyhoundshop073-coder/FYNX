@@ -10,14 +10,14 @@ internal object FynxVoiceDraftStore {
 
     private const val PREFS = "fynx_voice_drafts"
 
-    private fun key(context: Context, conversationKey: String): String? {
-        val account = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() } ?: return null
+    private fun key(conversationKey: String, expectedAccountKey: String?): String? {
+        val account = expectedAccountKey?.takeIf { it.isNotBlank() } ?: return null
         val conversation = conversationKey.trim().removePrefix("@").lowercase().takeIf { it.isNotBlank() } ?: return null
         return "private_${fynxAccountCacheSegment(account)}_${fynxAccountCacheSegment(conversation)}"
     }
 
-    fun save(context: Context, conversationKey: String, file: File, durationMs: Long): Boolean {
-        val storageKey = key(context, conversationKey) ?: return false
+    fun save(context: Context, conversationKey: String, file: File, durationMs: Long, expectedAccountKey: String?): Boolean {
+        val storageKey = key(conversationKey, expectedAccountKey) ?: return false
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(storageKey, JSONObject()
                 .put("path", file.absolutePath)
@@ -27,8 +27,8 @@ internal object FynxVoiceDraftStore {
             .commit()
     }
 
-    fun updateDuration(context: Context, conversationKey: String, file: File?, durationMs: Long) {
-        val storageKey = key(context, conversationKey) ?: return
+    fun updateDuration(context: Context, conversationKey: String, file: File?, durationMs: Long, expectedAccountKey: String?) {
+        val storageKey = key(conversationKey, expectedAccountKey) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(storageKey, null) ?: return
         runCatching {
@@ -40,8 +40,8 @@ internal object FynxVoiceDraftStore {
         }
     }
 
-    fun load(context: Context, conversationKey: String): Draft? {
-        val storageKey = key(context, conversationKey) ?: return null
+    fun load(context: Context, conversationKey: String, expectedAccountKey: String?): Draft? {
+        val storageKey = key(conversationKey, expectedAccountKey) ?: return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(storageKey, null) ?: return null
         val draft = runCatching {
@@ -68,8 +68,8 @@ internal object FynxVoiceDraftStore {
         return draft
     }
 
-    fun clear(context: Context, conversationKey: String) {
-        val storageKey = key(context, conversationKey) ?: return
+    fun clear(context: Context, conversationKey: String, expectedAccountKey: String?) {
+        val storageKey = key(conversationKey, expectedAccountKey) ?: return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(storageKey).apply()
     }
 }

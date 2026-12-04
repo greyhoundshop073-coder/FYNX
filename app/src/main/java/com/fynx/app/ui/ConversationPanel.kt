@@ -191,8 +191,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var newConversationRequestId by remember(chat.username) { mutableStateOf<String?>(null) }
     var relationshipRefresh by remember(chat.username) { mutableIntStateOf(0) }
     var uploadedAttachmentCache by remember(chat.username) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
-    var pendingVoiceRetry by remember(chat.username) { mutableStateOf<Pair<File, Long>?>(null) }
-    var uploadedVoiceCache by remember(chat.username) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
+    val currentAccountKey = FynxAuthStore.accountStorageKey(context)
+    var pendingVoiceRetry by remember(chat.username, currentAccountKey) { mutableStateOf<Pair<File, Long>?>(null) }
+    var uploadedVoiceCache by remember(chat.username, currentAccountKey) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
+    var voiceDraftAccountKey by remember(chat.username) { mutableStateOf(currentAccountKey) }
     var hasPendingOutbox by remember(chat.username) { mutableStateOf(false) }
     var observedPendingDrafts by remember(chat.username) { mutableStateOf<Map<String, String>>(emptyMap()) }
     suspend fun restorePendingOutboxMessages() {
@@ -247,9 +249,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     }
     LaunchedEffect(chat.username) {
         val recovered = withContext(Dispatchers.IO) {
-            FynxVoiceDraftStore.load(context, chat.username)
+            FynxVoiceDraftStore.load(context, chat.username, currentAccountKey)
         }
-        if (recovered != null && pendingVoiceRetry == null) {
+        if (recovered != null && pendingVoiceRetry == null && FynxAuthStore.accountStorageKey(context) == currentAccountKey) {
+            voiceDraftAccountKey = currentAccountKey
             pendingVoiceRetry = recovered.file to recovered.durationMs
             networkError = "An interrupted voice recording was recovered. Tap Retry voice message to send it."
         }
@@ -415,7 +418,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     prepare(); start()
                     recorder = this
                     recordingFile = file
-                    FynxVoiceDraftStore.save(context, chat.username, file, 0L)
+                    FynxVoiceDraftStore.save(context, chat.username, file, 0L, voiceDraftAccountKey)
                     recordingStartedAt = System.currentTimeMillis()
                     recordingPausedAt = 0L
                     recordingPausedTotalMs = 0L
@@ -616,7 +619,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             val now = System.currentTimeMillis()
             val pausedNow = if (isRecordingPaused && recordingPausedAt > 0L) now - recordingPausedAt else 0L
             recordingElapsed = (now - recordingStartedAt - recordingPausedTotalMs - pausedNow).coerceAtLeast(0L).coerceAtMost(120_000L)
-            FynxVoiceDraftStore.updateDuration(context, chat.username, recordingFile, recordingElapsed)
+            FynxVoiceDraftStore.updateDuration(context, chat.username, recordingFile, recordingElapsed, voiceDraftAccountKey)
             delay(1_000L)
         }
     }
@@ -652,7 +655,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     val activePrivateVoiceFile by rememberUpdatedState(recordingFile)
     val activePrivateVoicePaused by rememberUpdatedState(isRecordingPaused)
     val activePrivateVoiceElapsed by rememberUpdatedState(recordingElapsed)
-    val activePrivateVoiceStartedAt by rememberUpdatedState(recordingStartedAt)
+    val activePrivateVoiceAccountKey by rememberUpdatedState(voiceDraftAccountKey)
     DisposableEffect(realtimeClient) {
         onDispose {
             if (typingSent) realtimeClient.sendTyping(recipientUserId ?: "", false)
@@ -665,10 +668,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             // Keep a recoverable draft when the user leaves or Android interrupts the screen.
             activePrivateVoiceFile?.let { file ->
                 if (file.isFile && file.length() >= 1024L) {
-                    FynxVoiceDraftStore.save(context, chat.username, file, activePrivateVoiceElapsed)
+                    FynxVoiceDraftStore.save(context, chat.username, file, activePrivateVoiceElapsed, activePrivateVoiceAccountKey)
                 } else {
                     file.delete()
-                    FynxVoiceDraftStore.clear(context, chat.username)
+                    FynxVoiceDraftStore.clear(context, chat.username, voiceDraftAccountKey)
                 }
             }
         }
@@ -856,6 +859,14 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         if (file != null && file.exists() && file.length() > 0L && duration >= 300L) {
             conversationScope.launch {
                 sending = true
+                val recordingAccount = voiceDraftAccountKey
+                if (recordingAccount.isNullOrBlank() || FynxAuthStore.accountStorageKey(context) != recordingAccount) {
+                    FynxVoiceDraftStore.save(context, chat.username, file, duration, recordingAccount)
+                    pendingVoiceRetry = null
+                    networkError = "Your account changed while recording. Switch back to the original account to recover this voice message."
+                    sending = false
+                    return@launch
+                }
                 val queued = queuePrivateAttachment(
                     sourceUri = Uri.fromFile(file),
                     mimeType = "audio/mp4",
