@@ -247,7 +247,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, chat.username) }
         }
     }
-    LaunchedEffect(chat.username) {
+    LaunchedEffect(chat.username, currentAccountKey) {
         val recovered = withContext(Dispatchers.IO) {
             FynxVoiceDraftStore.load(context, chat.username, currentAccountKey)
         }
@@ -404,6 +404,12 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         if (!granted) {
             networkError = "Microphone permission is needed to record a voice message. Allow it in app settings and try again."
         } else if (!isRecording) {
+            val accountKey = FynxAuthStore.accountStorageKey(context)
+            if (accountKey.isNullOrBlank()) {
+                networkError = "Sign in before recording a voice message."
+                return@rememberLauncherForActivityResult
+            }
+            voiceDraftAccountKey = accountKey
             val file = File(context.filesDir, "fynx_private_voice_" + System.currentTimeMillis() + ".m4a")
             runCatching {
                 createCompatibleMediaRecorder(context).apply {
@@ -418,7 +424,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     prepare(); start()
                     recorder = this
                     recordingFile = file
-                    FynxVoiceDraftStore.save(context, chat.username, file, 0L, voiceDraftAccountKey)
+                    FynxVoiceDraftStore.save(context, chat.username, file, 0L, accountKey)
                     recordingStartedAt = System.currentTimeMillis()
                     recordingPausedAt = 0L
                     recordingPausedTotalMs = 0L
@@ -683,7 +689,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         recorder?.release()
         recorder = null
         recordingFile?.delete()
-        FynxVoiceDraftStore.clear(context, chat.username)
+        FynxVoiceDraftStore.clear(context, chat.username, voiceDraftAccountKey)
         recordingFile = null
         recordingElapsed = 0L
         recordingStartedAt = 0L
@@ -821,7 +827,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         isNewConversation = false
                         currentUserId?.let { myId -> messages = (messages.filterNot { it.id == remote.id } + FynxProductionMessaging.toChatMessage(remote, myId)).sortedBy { it.timestamp } }
                         pendingFile.delete()
-                        FynxVoiceDraftStore.clear(context, chat.username)
+                        FynxVoiceDraftStore.clear(context, chat.username, requestAccountKey)
                         pendingVoiceRetry = null
                         uploadedVoiceCache = null
                     }.onFailure {
@@ -876,7 +882,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     voiceDurationMs = duration
                 )
                 if (queued) {
-                    FynxVoiceDraftStore.clear(context, chat.username)
+                    FynxVoiceDraftStore.clear(context, chat.username, voiceDraftAccountKey)
                     pendingVoiceRetry = null
                     uploadedVoiceCache = null
                     file.delete()
@@ -891,7 +897,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             }
         } else {
             file?.delete()
-            FynxVoiceDraftStore.clear(context, chat.username)
+            FynxVoiceDraftStore.clear(context, chat.username, voiceDraftAccountKey)
         }
     }
     stopRecordingAction = ::stopRecording
