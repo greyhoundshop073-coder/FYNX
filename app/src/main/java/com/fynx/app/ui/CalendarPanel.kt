@@ -84,7 +84,7 @@ fun CalendarPanel() {
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.LargeCardShape, colors = CardDefaults.cardColors(containerColor = FynxDesign.Surface), border = BorderStroke(1.dp, FynxDesign.Outline)) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.LargeCardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { offset-- }, shape = FynxDesign.ControlShape) { Text("‹") }
@@ -92,7 +92,7 @@ fun CalendarPanel() {
                     TextButton(onClick = { offset++ }, shape = FynxDesign.ControlShape) { Text("›") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("S", "M", "T", "W", "T", "F", "S").forEach { Text(it, color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelLarge) }
+                    listOf("S", "M", "T", "W", "T", "F", "S").forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge) }
                 }
                 cells.chunked(7).forEach { week ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -100,7 +100,7 @@ fun CalendarPanel() {
                             if (day == null) Spacer(Modifier.size(40.dp)) else {
                                 val d = Calendar.getInstance().apply { set(month.get(Calendar.YEAR), month.get(Calendar.MONTH), day) }
                                 val ds = calendarFormat.format(d.time)
-                                OutlinedButton(onClick = { selected = ds }, modifier = Modifier.size(40.dp), contentPadding = PaddingValues(0.dp), shape = FynxDesign.ControlShape, border = BorderStroke(1.dp, if (selected == ds) MaterialTheme.colorScheme.primary else FynxDesign.Outline), colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected == ds) FynxDesign.SelectedContainer else FynxDesign.Surface)) { Text(day.toString()) }
+                                OutlinedButton(onClick = { selected = ds }, modifier = Modifier.size(40.dp), contentPadding = PaddingValues(0.dp), shape = FynxDesign.ControlShape, border = BorderStroke(1.dp, if (selected == ds) MaterialTheme.colorScheme.primary else FynxDesign.Outline), colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected == ds) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, contentColor = if (selected == ds) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)) { Text(day.toString()) }
                             }
                         }
                     }
@@ -134,12 +134,12 @@ fun CalendarPanel() {
         }
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(events.filter { it.date == selected }, key = { it.id }) { e ->
-                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(containerColor = FynxDesign.Surface), border = BorderStroke(1.dp, FynxDesign.Outline)) {
+                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(e.title, style = MaterialTheme.typography.titleMedium)
-                        if (e.time.isNotBlank()) Text(e.time, color = FynxDesign.TextSecondary)
-                        if (e.repeat != "None") Text("Repeats ${e.repeat.lowercase()}", color = FynxDesign.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                        if (e.notes.isNotBlank()) Text(e.notes, color = FynxDesign.TextSecondary)
+                        if (e.time.isNotBlank()) Text(e.time, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (e.repeat != "None") Text("Repeats ${e.repeat.lowercase()}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        if (e.notes.isNotBlank()) Text(e.notes, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row {
                             TextButton(onClick = { editing = e }, shape = FynxDesign.ControlShape) { Text("Edit") }
                             TextButton(onClick = { CalendarReminderScheduler.cancel(c, e.id); events = events.filterNot { it.id == e.id }; save(c, events) }, shape = FynxDesign.ControlShape) { Text("Delete") }
