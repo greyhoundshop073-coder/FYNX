@@ -274,7 +274,9 @@ object FynxGroupRemoteClient {
                 mediaId = uploaded.id
                 // Persist before the message POST so a process restart reuses the
                 // uploaded object instead of creating a duplicate media upload.
-                groupPrefs?.edit()?.putString(pendingMediaKey, uploaded.id)?.commit()
+                check(groupPrefs?.edit()?.putString(pendingMediaKey, uploaded.id)?.commit() == true) {
+                    "The uploaded attachment could not be saved for retry. Please retry the send."
+                }
                 mediaType = mediaType ?: mime.substringBefore('/')
                 val saved = FynxChatStore.load(context, chatKey)
                 if (saved.any { it.id == message.id }) FynxChatStore.save(context, chatKey, saved.map{if(it.id==message.id)it.copy(mediaId=mediaId,attachmentType=mediaType)else it})
