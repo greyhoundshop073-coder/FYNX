@@ -101,3 +101,15 @@ This extension covers the real interaction surface, not just feature presence. I
 
 
 - Document attachment rendering is now explicit for both private and group conversations; it no longer falls through to the image/video loading state.
+
+
+## Consolidated follow-up batch — 2026-12-04
+
+- Group attachment actions now use a two-column phone-width layout so Gallery, Location and Contact remain readable instead of wrapping into narrow three-column buttons.
+- The Android runtime certification now closes the group's inline attachment panel using its own **Close attachments** control. Android Back was incorrect here because it navigated out of the conversation and caused the Group Settings lookup to run on the Groups list.
+- The captured group conversation accessibility tree confirms that the actual conversation exposes the **More** control; Group Settings is linked from that menu. This isolates the previous failure to the test's dismissal/navigation sequence rather than proving a missing app control.
+- The previous run's Chat, Group conversation, Chat settings and attachment-menu screenshots are genuine emulator captures. Group Settings still requires a fresh screenshot from the corrected exact-head run.
+- Voice duration was checked across the group message schema migration, send validation, INSERT, idempotency comparison, history/read/action SELECT projections and JSON serializer. Backend tests cover the two-minute bound, non-audio rejection, duration round-trip and idempotent retry.
+- **Verification state:** the corrected batch is awaiting fresh exact-head CI and emulator screenshot certification. No live two-account delivery, FCM or production backend behavior is claimed by the local fixture.
+
+Marketplace remains outside this workstream. PR #638 remains unmerged; no release or APK publication is authorized.

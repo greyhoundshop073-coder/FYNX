@@ -1850,34 +1850,56 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     ) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Share in group", style = MaterialTheme.typography.labelLarge, color = glassPalette.messageMuted)
+                            // Two-column actions keep every label on one line on narrow phones.
+                            // The previous three-column rows squeezed Gallery, Location and Contact.
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                     FynxGroupCameraPicker(context, onMediaSelected = { uri, type -> showAttachmentMenu = false; sendGroupAttachment(uri, type) })
-                                    Text("Camera", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                    Text("Camera", style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
                                 }
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                     FynxGroupCameraPicker(context, videoNoteMode = true, onMediaSelected = { uri, type -> showAttachmentMenu = false; sendGroupAttachment(uri, type) })
-                                    Text("Video note", style = MaterialTheme.typography.labelMedium, color = Color(0xFFEF6C35))
-                                }
-                                OutlinedButton(onClick = { showAttachmentMenu = false; groupMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.PhotoLibrary, null, tint = Color(0xFF1685F8)); Spacer(Modifier.width(5.dp)); Text("Gallery")
+                                    Text("Video note", style = MaterialTheme.typography.labelMedium, color = Color(0xFFEF6C35), maxLines = 1)
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { showAttachmentMenu = false; groupDocumentPicker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.AttachFile, null, tint = Color(0xFF8B6FF7)); Spacer(Modifier.width(5.dp)); Text("Files")
+                                OutlinedButton(
+                                    onClick = { showAttachmentMenu = false; groupMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(Icons.Default.PhotoLibrary, null, tint = Color(0xFF1685F8)); Spacer(Modifier.width(5.dp)); Text("Gallery", maxLines = 1, softWrap = false)
                                 }
-                                OutlinedButton(onClick = { showAttachmentMenu = false; showLocationShare = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.LocationOn, null, tint = Color(0xFF00C99A)); Spacer(Modifier.width(5.dp)); Text("Location")
-                                }
-                                OutlinedButton(onClick = { showAttachmentMenu = false; showContactShare = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Contacts, null, tint = Color(0xFF00A8E8)); Spacer(Modifier.width(5.dp)); Text("Contact")
+                                OutlinedButton(
+                                    onClick = { showAttachmentMenu = false; groupDocumentPicker.launch(arrayOf("*/*")) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(Icons.Default.AttachFile, null, tint = Color(0xFF8B6FF7)); Spacer(Modifier.width(5.dp)); Text("Files", maxLines = 1, softWrap = false)
                                 }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                                OutlinedButton(onClick = { showAttachmentMenu = false; showPollsDirectly = true; showTools = true }) {
-                                    Icon(Icons.Default.Poll, null, tint = Color(0xFFFFB938)); Spacer(Modifier.width(5.dp)); Text("Create poll")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { showAttachmentMenu = false; showLocationShare = true },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(Icons.Default.LocationOn, null, tint = Color(0xFF00C99A)); Spacer(Modifier.width(5.dp)); Text("Location", maxLines = 1, softWrap = false)
                                 }
+                                OutlinedButton(
+                                    onClick = { showAttachmentMenu = false; showContactShare = true },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(Icons.Default.Contacts, null, tint = Color(0xFF00A8E8)); Spacer(Modifier.width(5.dp)); Text("Contact", maxLines = 1, softWrap = false)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { showAttachmentMenu = false; showPollsDirectly = true; showTools = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Poll, null, tint = Color(0xFFFFB938)); Spacer(Modifier.width(8.dp)); Text("Create poll", maxLines = 1)
                             }
                             Text("Group-specific sharing stays organized here so the message box remains simple.", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
                         }

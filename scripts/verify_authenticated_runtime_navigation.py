@@ -5935,12 +5935,20 @@ if CHAT_GROUPS_VISUALS_ONLY:
                                 FAILURES.append("Group plus menu is missing items: " + ", ".join(missing_group_items))
                             else:
                                 report.append("- PASS: group plus menu exposes Camera, Video note, Gallery, Files, Location, Contact and Create poll.")
-                            run("adb", "shell", "input", "keyevent", "4")
-                            time.sleep(0.5)
-                            group_after_attachment = dump_ui("group-after-attachment-dismiss.xml")
+                            # The group attachment panel is an inline composer expansion, not a modal.
+                            # Android Back leaves the conversation; close it with its own toggle so
+                            # the following More -> Group settings check stays on the group screen.
+                            group_after_attachment = tap_control(
+                                group_attach_xml, ["Close attachments"], "group-attachment-menu-close",
+                                ["More", "Message..."]
+                            )
+                            if group_after_attachment:
+                                (ROOT/"group-after-attachment-dismiss.xml").write_text(
+                                    group_after_attachment+"\n", encoding="utf-8"
+                                )
                             group_more_xml = tap_control(
                                 group_after_attachment, ["More"], "group-more-menu", ["Group settings"]
-                            )
+                            ) if group_after_attachment else ""
                             if group_more_xml:
                                 group_settings_xml = tap_control(
                                     group_more_xml, ["Group settings"], "group-settings",
