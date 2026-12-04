@@ -32,6 +32,7 @@ object FynxOfflineSync {
         val items = FynxOfflineOutbox.load(context)
         for (item in items) {
             if (!FynxBackendClient.isRequestSessionCurrent(accountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) break
+            if (item.deliveryState == "failed") continue
             val acceptedMessageId = item.sentMessageId?.takeIf { it.isNotBlank() }
             if (acceptedMessageId != null) {
                 val linked = if (!item.marketplaceListingId.isNullOrBlank()) {
@@ -97,12 +98,13 @@ object FynxOfflineSync {
                 if (!FynxBackendClient.isRequestSessionCurrent(accountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) break
                 val currentUserId = FynxBackendClient.currentUserId(context).getOrNull()
                 if (currentUserId.isNullOrBlank() || !FynxBackendClient.isRequestSessionCurrent(accountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) break
-                FynxChatStore.replaceMessage(
+                val replacedDurably = FynxChatStore.replaceMessageDurably(
                     context,
                     conversationStoreKey(context, item),
                     item.id,
                     FynxProductionMessaging.toChatMessage(remote, currentUserId)
                 )
+                if (!replacedDurably) break
                 FynxOfflineOutbox.markSent(context, item.id, remote.id, accountKey)
                 // Keep this item until the attached listing context is also accepted.
                 // The stable requestId makes a retry safe if the message already exists.
@@ -116,7 +118,22 @@ object FynxOfflineSync {
                 FynxOfflineOutbox.remove(context, item.id, accountKey)
                 completed++
             } else {
-                // Keep the item durable. A later connectivity cycle can retry it.
+                val failure = result.exceptionOrNull()
+                // Expired/unauthorized sessions are recoverable after the user
+                // re-authenticates; do not turn them into terminal Failed sends.
+                if (failure != null && FynxBackendClient.isUnauthorizedFailure(failure)) break
+                if (failure != null && !FynxBackendClient.isOfflineQueueableFailure(failure)) {
+                    val chatKey = conversationStoreKey(context, item)
+                    val fallback = ChatMessage(
+                        text = item.text, fromMe = true, id = item.id, timestamp = item.createdAt,
+                        delivered = false, replyToId = item.replyToId, mediaId = resolvedMediaId,
+                        messageType = item.messageType, messagePayload = item.messagePayload
+                    )
+                    if (!FynxChatStore.updateDeliveryStateDurably(context, chatKey, item.id, "failed", fallback)) break
+                    if (!FynxOfflineOutbox.markFailed(context, item.id, accountKey)) break
+                    continue
+                }
+                // Typed transient transport failures remain pending for a later network cycle.
                 break
             }
         }
