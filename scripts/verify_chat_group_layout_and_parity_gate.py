@@ -28,7 +28,7 @@ require("active group conversation supports reply targets", "replyToId" in ACTIV
 require("active group conversation loads authenticated paginated remote history", "FynxGroupRemoteClient.loadMessagePage(context, groupId)" in ACTIVE_GROUP)
 require("active group conversation handles realtime group-message events", "FynxRealtimeClient.Event.GroupMessage" in ACTIVE_GROUP and "realtime.connect()" in ACTIVE_GROUP)
 require("active group realtime connection is cancelled and closed with the screen", "awaitCancellation()" in ACTIVE_GROUP and "realtime.close()" in ACTIVE_GROUP)
-require("failed group messages remain visible instead of being silently deleted", "it.copy(delivered = false, read = false)" in ACTIVE_GROUP and "messages = messages.map" in ACTIVE_GROUP)
+require("failed group messages remain visible instead of being silently deleted", "val next = messages.map { if (it.id == message.id) failedOrPending else it }" in ACTIVE_GROUP and "messages = next" in ACTIVE_GROUP and '"deliveryState" to state' in ACTIVE_GROUP)
 require("active group conversation exposes a retry action for unsent messages", 'TextButton(enabled = !sending, onClick = {' in ACTIVE_GROUP and 'Text(if (unsentCount == 1) "Retry" else "Retry all")' in ACTIVE_GROUP)
 require("Group tools do not advertise story sharing until a real status-to-group flow exists", "Share a story to group" not in (UI / "FynxGroupSocialBatch.kt").read_text(encoding="utf-8") and "onStoryShare" not in (UI / "FynxGroupSocialBatch.kt").read_text(encoding="utf-8") and "Story shared to " not in ACTIVE_GROUP)
 require("active group conversation retries every failed outgoing message, not only the last one", 'messages.filter { it.fromMe && !it.delivered }' in ACTIVE_GROUP and 'Text(if (unsentCount == 1) "Retry" else "Retry all")' in ACTIVE_GROUP and "for (failedMessage in pendingMessages)" in ACTIVE_GROUP)
@@ -37,10 +37,10 @@ require("active group Gallery opens the device media picker with the valid singl
 require("active group Camera picker sends captured media through the authenticated group pipeline", "FynxGroupCameraPicker(context, onMediaSelected" in ACTIVE_GROUP and "sendGroupAttachment(uri, type)" in ACTIVE_GROUP)
 require("active group Files opens the document picker", "groupDocumentPicker.launch(arrayOf(\"*/*\"))" in ACTIVE_GROUP and "ActivityResultContracts.OpenDocument()" in ACTIVE_GROUP)
 require("group media picker validates MIME type before sending", 'mime.startsWith("video/")' in ACTIVE_GROUP and 'mime.startsWith("image/")' in ACTIVE_GROUP)
-require("group attachments remain retryable after send failure with clear user-facing copy", "it.copy(delivered = false, read = false)" in ACTIVE_GROUP and ("Attachment could not be sent." in ACTIVE_GROUP or "Attachment not sent yet. It is saved for retry" in ACTIVE_GROUP))
+require("group attachments remain retryable after send failure with clear user-facing copy", '"pendingLocalUpload" to "true"' in ACTIVE_GROUP and '"deliveryState" to state' in ACTIVE_GROUP and "Attachment not sent yet. It is saved for retry" in ACTIVE_GROUP)
 require("group attachments are copied into account-scoped app-owned storage before upload so picker URIs survive screen exit", "stagePendingGroupAttachment(context, uri, type)" in ACTIVE_GROUP and "fynx_group_pending_media_$accountSuffix" in ACTIVE_GROUP and "accountStorageKey(context)" in ACTIVE_GROUP and "destination.outputStream()" in ACTIVE_GROUP)
 require("group attachment staging enforces the transport 12 MB limit before filling app storage", "MAX_STAGED_GROUP_ATTACHMENT_BYTES = 12L * 1024 * 1024" in ACTIVE_GROUP and "MAX_STAGED_GROUP_IMAGE_BYTES = 12L * 1024 * 1024" in ACTIVE_GROUP and "totalBytes += read" in ACTIVE_GROUP and "totalBytes <= maxBytes" in ACTIVE_GROUP)
-require("successful group attachment sends clean up staged files while failures retain them for retry", "deletePendingGroupAttachment(context, stagedUri.toString())" in ACTIVE_GROUP and "failedMessage.attachmentUri?.let { deletePendingGroupAttachment(context, it) }" in ACTIVE_GROUP)
+require("successful group attachment sends clean up staged files while failures retain them for retry", "deletePendingGroupAttachment(context, durableUri.toString())" in ACTIVE_GROUP and "failedMessage.attachmentUri?.let { deletePendingGroupAttachment(context, it) }" in ACTIVE_GROUP)
 require("group document retry does not default unknown attachment MIME to JPEG", "groupAttachmentMimeType(context,uri,mediaType)" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "\"application/octet-stream\"" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
 require("staged group documents preserve their original filename extension", "OpenableColumns.DISPLAY_NAME" in ACTIVE_GROUP and "sourceExtension.ifBlank" in ACTIVE_GROUP)
 require("group attachment retry reuses an uploaded media ID instead of uploading duplicate media", "message.mediaId?:persisted?.mediaId" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "it.copy(mediaId=mediaId,attachmentType=mediaType)" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
@@ -65,9 +65,9 @@ require("default group wallpaper is pure black while alternative group wallpaper
 require("private chat protects top system inset", "statusBarsPadding" in PRIVATE)
 require("message model supports audio attachments", "attachmentType: String?" in MODELS and "audio" in MODELS and "ChatMessage" in MODELS)
 
-require("group remote messages are not falsely marked read before a participant read receipt", "delivered=true,read=false" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "delivered=true,read=true" not in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
-require("ChatMessage model carries the server deleted-message state without changing existing constructor call sites", "val deleted: Boolean = false" in MODELS and "deleted=m.deleted" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
-require("deleted group messages render the deleted state rather than their old text", 'if(m.deleted)"Message deleted" else m.text' in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "deleted=m.deleted" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
+require("group remote messages are sent only after server acceptance and read only with participant receipts", "delivered = true" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "read = false" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and 'if (m.readBy.isNotEmpty()) "read" else "sent"' in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
+require("ChatMessage model carries the server deleted-message state without changing existing constructor call sites", "val deleted: Boolean = false" in MODELS and "deleted = m.deleted" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
+require("deleted group messages render the deleted state rather than their old text", 'text = if (m.deleted) "Message deleted" else m.text' in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "deleted = m.deleted" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
 require("successful group attachment cleanup targets the account-scoped staging directory and remains confined to app files", 'accountScopedDirectory.name.startsWith("fynx_group_pending_media_")' in ACTIVE_GROUP and "accountScopedDirectory.parentFile == filesDirectory" in ACTIVE_GROUP and 'File(context.filesDir, "fynx_group_pending_media")' not in ACTIVE_GROUP)
 
 require("group Gallery uses the Android single-item photo picker for images and videos rather than a generic file picker", "ActivityResultContracts.PickVisualMedia()" in ACTIVE_GROUP and "PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)" in ACTIVE_GROUP and 'groupMediaPicker.launch("*/*")' not in ACTIVE_GROUP)
@@ -97,8 +97,20 @@ require("chat attachment sheet gives each action its own recognizable color", '"
 
 # Active Group user-journey contracts.
 require("Group keyboard and send button share the server-backed text send helper", "shareGroupTextMessage(text, replyToId)" in ACTIVE_GROUP)
+require("Group messages expose pending, sending, sent and failed states with terminal failures held for explicit retry", '"deliveryState" to "pending"' in ACTIVE_GROUP and '"deliveryState" to "sending"' in ACTIVE_GROUP and '"deliveryState" to state' in ACTIVE_GROUP and "message.fynxDeliveryState()" in ACTIVE_GROUP and "FynxMessageDeliveryState.FAILED" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
 require("Group optimistic sends never claim delivery or read before server acceptance", "delivered = true, read = true" not in ACTIVE_GROUP)
-require("Group UI shows per-member read state only when authenticated receipts exist", 'Text(if (message.readBy.isNotEmpty()) \"✓✓\" else if (message.delivered) \"✓\" else \"◷\"' in ACTIVE_GROUP and 'Seen by ${message.readBy.size}' in ACTIVE_GROUP)
+require(
+    "Group UI shows per-member read state only when authenticated receipts exist",
+    (
+        ('Text(if (message.readBy.isNotEmpty()) \"✓✓\" else if (message.delivered) \"✓\" else \"◷\"' in ACTIVE_GROUP) or
+        (
+            "FynxConversationMessageMetadata(" in ACTIVE_GROUP and
+            "deliveryState = message.fynxDeliveryState()" in ACTIVE_GROUP and
+            'if (m.readBy.isNotEmpty()) "read" else "sent"' in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and
+            "readBy = m.readBy" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8")
+        )
+    ) and 'Seen by ${message.readBy.size}' in ACTIVE_GROUP
+)
 require("Active Group message menu exposes authenticated sender-only Edit", 'Text("Edit")' in ACTIVE_GROUP and "message.fromMe && message.text.isNotBlank() && !message.deleted" in ACTIVE_GROUP and "FynxGroupRemoteClient.editMessage(context, groupId, messageId, updatedText)" in ACTIVE_GROUP)
 require("Group edit mode exposes cancel and submits through one handler", 'Text("Editing message",' in ACTIVE_GROUP and "onClick = { editingMessageId = null; text = \"\" }" in ACTIVE_GROUP and "editingMessageId != null -> submitGroupEdit()" in ACTIVE_GROUP)
 
@@ -107,7 +119,7 @@ require("Group Members dialog refreshes authoritative roster from backend", "Fyn
 require("Group member addition uses authenticated dedicated endpoint", "FynxGroupRemoteClient.addMember(context, current.id, clean)" in ACTIVE_GROUP)
 require("Group promote and demote actions use server-authoritative endpoints", "FynxGroupRemoteClient.promoteMember(context, current.id, normalizedUsername)" in ACTIVE_GROUP and "FynxGroupRemoteClient.demoteMember(context, current.id, normalizedUsername)" in ACTIVE_GROUP)
 require("Group remove action calls server endpoint and protects owner/self", "FynxGroupRemoteClient.removeMember(context, current.id, normalizedUsername)" in ACTIVE_GROUP and "!isOwnerMember && !isSelfMember" in ACTIVE_GROUP)
-require("Group block/unblock uses authenticated account social API", "FynxSocialClient.block(context, normalizedUsername)" in ACTIVE_GROUP and "FynxSocialClient.unblock(context, normalizedUsername)" in ACTIVE_GROUP)
+require("Group member directory withholds new block action until backend delivery enforcement and still supports unblocking previously blocked accounts", 'Text("Block unavailable")' in ACTIVE_GROUP and "FynxSocialClient.block(context, normalizedUsername)" not in ACTIVE_GROUP and "FynxSocialClient.unblock(context, normalizedUsername)" in ACTIVE_GROUP)
 require("Membership callback does not full-sync local changes over server authority", "FynxGroupRemoteClient.syncGroup(context, updated)" not in ACTIVE_GROUP)
 require("Group client has authenticated promote/demote/remove wrappers", all(token in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") for token in ["suspend fun promoteMember", "suspend fun demoteMember", "suspend fun removeMember"]))
 
@@ -122,8 +134,27 @@ require("active Group More menu exposes Leave group or transfer ownership for ow
 require("non-owner Leave group calls the authenticated backend leave endpoint before account-scoped local group removal", "FynxGroupRemoteClient.leaveGroup(context, groupId)" in NON_OWNER_LEAVE and "FynxGroupsStore.removeGroup(context, groupId, groupAccountKey.takeUnless { it == \"signed_out\" })" in NON_OWNER_LEAVE and "onBack()" in NON_OWNER_LEAVE and NON_OWNER_LEAVE.index("FynxGroupRemoteClient.leaveGroup(context, groupId)") < NON_OWNER_LEAVE.index("FynxGroupsStore.removeGroup(context, groupId, groupAccountKey.takeUnless { it == \"signed_out\" })") < NON_OWNER_LEAVE.index("onBack()"))
 require("group owner must transfer ownership to another current member before leaving", "FynxGroupRemoteClient.transferOwnership(context, groupId, transferTargetUsername)" in ACTIVE_GROUP and "transferCandidates" in ACTIVE_GROUP and "member.copy(role = FynxGroupRole.MODERATOR)" in ACTIVE_GROUP)
 require("Android group remote client wraps authenticated ownership and leave endpoints", "suspend fun transferOwnership" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8") and "suspend fun leaveGroup" in (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8"))
+# Chat 3 private and group composer completion contracts.
+require("private Chat has one anchored call-options icon instead of separate permanent call icons", PRIVATE.count("IconButton(onClick = { showCallMenu = true }") == 1 and "DropdownMenu(expanded = showCallMenu" in PRIVATE and "IconButton(onClick = onVoiceCall" not in PRIVATE and "IconButton(onClick = onVideoCall" not in PRIVATE)
+require("private Chat avatar and contact name share the same profile destination", PRIVATE.count("onOpenProfile(chat.username)") >= 2 and 'onClickLabel = "Open ${chat.name}\'s profile"' in PRIVATE)
+require("private voice and video choices route to the real Calls screen and WebRTC engine", "onVoiceCall = { callTarget = openChat!!.username" in APP and "onVideoCall = { callTarget = openChat!!.username" in APP and "FynxWebRtcCallEngine(" in CALLS and "realtimeClient.sendCallInvite" in CALLS)
+require("private composer loads, debounces and saves drafts on IO", "FynxChatDraftStore.load(context, chat.username)" in PRIVATE and "delay(450L)" in PRIVATE and "FynxChatDraftStore.save(context, chat.username, text)" in PRIVATE and "withContext(Dispatchers.IO)" in PRIVATE)
+require("private composer clears drafts only after server acceptance, owns offline queueing, and blocks duplicate sends while pending", "FynxChatDraftStore.clear(context, chat.username)" in PRIVATE and "FynxOfflineOutbox.enqueue(" in PRIVATE and "Message saved on this device" in PRIVATE and "allowOfflineQueue = false" in PRIVATE and "observedPendingDrafts.values.any { it == value }" in PRIVATE)
+require("Group composer uses a distinct group_<id> draft key and restores drafts on entry", 'val groupDraftKey = remember(groupId) { "group_$groupId" }' in ACTIVE_GROUP and "FynxChatDraftStore.load(context, groupDraftKey)" in ACTIVE_GROUP)
+require("Group composer debounces draft writes on IO", "FynxChatDraftStore.save(context, groupDraftKey, text)" in ACTIVE_GROUP and "delay(450L)" in ACTIVE_GROUP and "withContext(Dispatchers.IO)" in ACTIVE_GROUP)
+require("Group composer persists before sending, clears only after server success, and retains drafts on failure", "FynxChatDraftStore.save(context, groupDraftKey, normalized)" in ACTIVE_GROUP and "FynxChatDraftStore.clear(context, groupDraftKey)" in ACTIVE_GROUP and "FynxGroupRemoteClient.sendMessage(context, groupId, message" in ACTIVE_GROUP)
+
 failed = [label for label, ok in checks if not ok]
 print(f"CHAT/GROUP ACTIVE-SCREEN PARITY + LAYOUT: {len(checks)-len(failed)}/{len(checks)} checks passed")
 if failed:
     raise SystemExit("GATE RED: " + "; ".join(failed))
 print("GATE GREEN: active Chat/Group route, realtime, and layout contracts are present")
+
+require("private Chat has one anchored call-options icon instead of separate permanent call icons", PRIVATE.count("IconButton(onClick = { showCallMenu = true }") == 1 and "DropdownMenu(expanded = showCallMenu" in PRIVATE and "IconButton(onClick = onVoiceCall" not in PRIVATE and "IconButton(onClick = onVideoCall" not in PRIVATE)
+require("private Chat avatar and contact name share the same profile destination", PRIVATE.count("onOpenProfile(chat.username)") >= 2 and 'onClickLabel = "Open ${chat.name}\'s profile"' in PRIVATE)
+require("private voice and video choices route to the real Calls screen and WebRTC engine", "onVoiceCall = { callTarget = openChat!!.username" in APP and "onVideoCall = { callTarget = openChat!!.username" in APP and "FynxWebRtcCallEngine(" in CALLS and "realtimeClient.sendCallInvite" in CALLS)
+require("private composer loads, debounces and saves drafts on IO", "FynxChatDraftStore.load(context, chat.username)" in PRIVATE and "delay(450L)" in PRIVATE and "FynxChatDraftStore.save(context, chat.username, text)" in PRIVATE and "withContext(Dispatchers.IO)" in PRIVATE)
+require("private composer clears drafts only after server acceptance, owns offline queueing, and blocks duplicate sends while pending", "FynxChatDraftStore.clear(context, chat.username)" in PRIVATE and "FynxOfflineOutbox.enqueue(" in PRIVATE and "Message saved on this device" in PRIVATE and "allowOfflineQueue = false" in PRIVATE and "observedPendingDrafts.values.any { it == value }" in PRIVATE)
+require("Group composer uses a distinct group_<id> draft key and restores drafts on entry", 'val groupDraftKey = remember(groupId) { "group_$groupId" }' in ACTIVE_GROUP and "FynxChatDraftStore.load(context, groupDraftKey)" in ACTIVE_GROUP)
+require("Group composer debounces draft writes on IO", "FynxChatDraftStore.save(context, groupDraftKey, text)" in ACTIVE_GROUP and "delay(450L)" in ACTIVE_GROUP and "withContext(Dispatchers.IO)" in ACTIVE_GROUP)
+require("Group composer persists before sending, clears only after server success, and retains drafts on failure", "FynxChatDraftStore.save(context, groupDraftKey, normalized)" in ACTIVE_GROUP and "FynxChatDraftStore.clear(context, groupDraftKey)" in ACTIVE_GROUP and "FynxGroupRemoteClient.sendMessage(context, groupId, message" in ACTIVE_GROUP)

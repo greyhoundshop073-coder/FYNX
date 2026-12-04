@@ -5,8 +5,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.net.URL
@@ -112,6 +115,40 @@ object FynxBackendClient {
     fun hasAccessToken(context: Context): Boolean = accessToken(context) != null
     fun isNetworkAvailable(context: Context): Boolean = hasNetwork(context)
     fun isUnauthorizedFailure(error: Throwable): Boolean = generateSequence(error) { it.cause }.any { it is FynxUnauthorizedException }
+
+    /** Only transport failures and explicitly retryable HTTP statuses may enter the offline outbox. */
+    internal fun isOfflineQueueableHttpStatus(status: Int): Boolean =
+        status in setOf(408, 425, 429, 500, 502, 503, 504)
+
+    internal fun isNetworkUnavailableFailure(error: Throwable?): Boolean =
+        generateSequence(error) { it.cause }.any { current ->
+            current is FynxNetworkUnavailableException ||
+                current is UnknownHostException ||
+                current is ConnectException ||
+                current is NoRouteToHostException ||
+                current is SocketException ||
+                current is SocketTimeoutException ||
+                current is InterruptedIOException
+        }
+
+    internal fun isOfflineQueueableFailure(error: Throwable?): Boolean {
+        var current = error
+        while (current != null) {
+            when (current) {
+                is FynxUnauthorizedException -> return false
+                is FynxHttpException -> return isOfflineQueueableHttpStatus(current.status)
+                is FynxNetworkUnavailableException,
+                is UnknownHostException,
+                is ConnectException,
+                is NoRouteToHostException,
+                is SocketException,
+                is SocketTimeoutException,
+                is InterruptedIOException -> return true
+            }
+            current = current.cause
+        }
+        return false
+    }
     suspend fun health(context: Context): Result<String> = get(context, "/health")
     suspend fun get(context: Context, path: String): Result<String> = request(context, "GET", path, null)
     suspend fun postJson(context: Context, path: String, body: String): Result<String> = request(context, "POST", path, body)

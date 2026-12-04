@@ -343,7 +343,8 @@ object FynxProductionMessaging {
         allowOfflineQueue: Boolean = true,
         requestId: String = UUID.randomUUID().toString(),
         expectedAccountKey: String? = FynxAuthStore.accountStorageKey(context),
-        requestToken: String? = FynxBackendClient.accessToken(context)
+        requestToken: String? = FynxBackendClient.accessToken(context),
+        marketplaceListingId: String? = null
     ): Result<RemoteMessage> {
         val normalizedRecipient = recipientUsername.trim().removePrefix("@").lowercase()
         val currentUsername = (FynxAuthStore.load(context).username ?: "").trim().removePrefix("@").lowercase()
@@ -366,11 +367,14 @@ object FynxProductionMessaging {
             else Result.failure(IllegalStateException("The message was sent from the previous account session. Switch back to check its delivery."))
         }
         if (!FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) return result
-        if (isAmbiguousTransportFailure(result.exceptionOrNull())) {
-            val recovered = history(context, normalizedRecipient).getOrNull()?.asReconciliationCandidate(currentUsername, cleanText, replyToId, mediaId, mediaType)
+        if (canQueueOffline(result.exceptionOrNull())) {
+            val recovered = if (FynxBackendClient.isNetworkUnavailableFailure(result.exceptionOrNull())) null
+                else history(context, normalizedRecipient).getOrNull()?.asReconciliationCandidate(currentUsername, cleanText, replyToId, mediaId, mediaType)
             if (!FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) return result
             if (recovered != null) return Result.success(recovered)
-            if (allowOfflineQueue && FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) {
+            if (allowOfflineQueue &&
+                FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))
+            ) {
                 val localId = "offline-${System.currentTimeMillis()}-${UUID.randomUUID()}"
                 val currentUserId = FynxBackendClient.currentUserId(context).getOrNull().orEmpty()
                 val item = FynxOfflineOutbox.Item(
@@ -382,7 +386,8 @@ object FynxProductionMessaging {
                     mediaId = mediaId,
                     mediaType = mediaType,
                     voiceDurationMs = voiceDurationMs,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    marketplaceListingId = marketplaceListingId?.trim()?.takeIf { it.isNotBlank() }
                 )
                 if (!FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) return result
                 if (!FynxOfflineOutbox.enqueue(context, item, expectedAccountKey)) return result
@@ -410,18 +415,8 @@ object FynxProductionMessaging {
         return result
     }
 
-    fun canQueueOffline(error: Throwable?): Boolean = isAmbiguousTransportFailure(error)
-
-    private fun isAmbiguousTransportFailure(error: Throwable?): Boolean {
-        val message = error?.message.orEmpty().lowercase()
-        return listOf(
-            "timeout", "timed out", "connection", "network", "socket",
-            "unable to resolve host", "no address associated with hostname",
-            "failed to connect", "network is unreachable", "connection refused",
-            "unknownhostexception", "eofexception",
-            "http 408", "http 429", "http 5", "503", "502"
-        ).any(message::contains)
-    }
+    fun canQueueOffline(error: Throwable?): Boolean =
+        FynxBackendClient.isOfflineQueueableFailure(error)
 
     private fun List<RemoteMessage>.asReconciliationCandidate(currentUsername: String, text: String, replyToId: String?, mediaId: String?, mediaType: String?): RemoteMessage? {
         val now = System.currentTimeMillis()
@@ -487,7 +482,10 @@ object FynxProductionMessaging {
             return if (FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) result
             else Result.failure(IllegalStateException("The message was sent from the previous account session. Switch back to check its delivery."))
         }
-        if (!FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context)) || !allowOfflineQueue || !isAmbiguousTransportFailure(result.exceptionOrNull())) return result
+        if (!allowOfflineQueue ||
+            !FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context)) ||
+            !canQueueOffline(result.exceptionOrNull())
+        ) return result
 
         // Replaying this clientMessageId is idempotent on the backend.
         val localId = "offline-${System.currentTimeMillis()}-${UUID.randomUUID()}"
@@ -572,9 +570,20 @@ object FynxProductionMessaging {
     fun toChatMessage(message: RemoteMessage, currentUserId: String): ChatMessage {
         val mediaType = message.mediaType?.trim()?.lowercase()?.takeIf { it in VALID_MEDIA_TYPES }
         val mediaUrl = message.mediaUrl?.trim()?.takeIf { it.isNotBlank() && mediaType != null && (!message.mediaId.isNullOrBlank() || it.startsWith("file://", ignoreCase = true)) }
+        // A response from the server confirms acceptance even when the recipient
+        // has not acknowledged delivery. Keep that distinct from local outbox state.
+        val fromMe = message.id.startsWith("offline-") || message.senderId == currentUserId
+        val deliveryState = if (!fromMe) null else when {
+            message.read -> "read"
+            message.delivered -> "delivered"
+            message.id.startsWith("offline-") -> "pending"
+            else -> "sent"
+        }
+        val payload = deliveryState?.let { message.messagePayload + ("deliveryState" to it) } ?: message.messagePayload
         return ChatMessage(
             text = if (message.deleted) "Message deleted" else message.text,
-            fromMe = message.senderId == currentUserId,
+            // Offline IDs are created locally; do not rely on a live /api/me lookup to render them as outgoing.
+            fromMe = fromMe,
             id = message.id,
             timestamp = message.timestamp,
             delivered = message.delivered,
@@ -586,7 +595,7 @@ object FynxProductionMessaging {
             voiceUri = if (mediaType == "audio") mediaUrl else null,
             voiceDurationMs = if (mediaType == "audio") message.voiceDurationMs else 0L,
             messageType = message.messageType,
-            messagePayload = message.messagePayload,
+            messagePayload = payload,
             reaction = message.reaction,
             mediaId = if (mediaUrl != null) message.mediaId?.trim()?.takeIf { it.isNotBlank() } else null,
             pinned = message.pinned,

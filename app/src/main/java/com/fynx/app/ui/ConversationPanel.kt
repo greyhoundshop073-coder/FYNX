@@ -17,6 +17,8 @@ import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -100,6 +103,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     }
     val fallbackMessage = remember(chat.lastMessage, resolvedAvatarUri) { chat.lastMessage.takeIf { it.isNotBlank() }?.let { ChatMessage(it, false, id = "initial", delivered = true, read = true, senderName = chat.name, senderUsername = chat.username, senderAvatarUri = resolvedAvatarUri) } }
     var text by remember(chat.username) { mutableStateOf("") }
+    var draftLoaded by remember(chat.username) { mutableStateOf(false) }
     var messages by remember(chat.username) { mutableStateOf(emptyList<ChatMessage>()) }
     var messagesLoaded by remember(chat.username) { mutableStateOf(false) }
     LaunchedEffect(chat.username) {
@@ -113,6 +117,17 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         }
         messages = localMessages
         messagesLoaded = true
+    }
+    LaunchedEffect(chat.username) {
+        draftLoaded = false
+        val savedDraft = withContext(Dispatchers.IO) { FynxChatDraftStore.load(context, chat.username) }
+        if (text.isBlank()) text = savedDraft.orEmpty()
+        draftLoaded = true
+    }
+    LaunchedEffect(chat.username, text, draftLoaded) {
+        if (!draftLoaded) return@LaunchedEffect
+        delay(450L)
+        withContext(Dispatchers.IO) { FynxChatDraftStore.save(context, chat.username, text) }
     }
     var replyToId by remember { mutableStateOf<String?>(null) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -147,6 +162,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var forwardUsername by remember { mutableStateOf("") }
     var showGifts by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
+    var showCallMenu by remember { mutableStateOf(false) }
     var showChatSettings by remember { mutableStateOf(false) }
     var showCatchMeUp by remember { mutableStateOf(false) }
     var showConversationMoments by remember { mutableStateOf(false) }
@@ -177,6 +193,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var pendingVoiceRetry by remember(chat.username) { mutableStateOf<Pair<File, Long>?>(null) }
     var uploadedVoiceCache by remember(chat.username) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
     var hasPendingOutbox by remember(chat.username) { mutableStateOf(false) }
+    var observedPendingDrafts by remember(chat.username) { mutableStateOf<Map<String, String>>(emptyMap()) }
     suspend fun restorePendingOutboxMessages() {
         val normalizedRecipient = chat.username.trim().removePrefix("@").lowercase()
         val restored = withContext(Dispatchers.IO) {
@@ -215,10 +232,17 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     )
                 }
                 .toList()
-            (stored + pendingBubbles).distinctBy { it.id }.sortedBy { it.timestamp } to queued.isNotEmpty()
+            Triple((stored + pendingBubbles).distinctBy { it.id }.sortedBy { it.timestamp }, queued.isNotEmpty(), queued.associate { it.id to it.text })
         }
+        val previousPendingDrafts = observedPendingDrafts
+        observedPendingDrafts = restored.third
+        val completedPendingTexts = previousPendingDrafts.filterKeys { it !in restored.third.keys }.values
         messages = restored.first
         hasPendingOutbox = restored.second
+        if (text.isNotBlank() && completedPendingTexts.any { it == text }) {
+            text = ""
+            withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, chat.username) }
+        }
     }
     LaunchedEffect(chat.username) {
         val normalizedRecipient = chat.username.trim().removePrefix("@").lowercase()
@@ -697,6 +721,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         )
         val updatedMessages = (messages.filterNot { it.id == localId } + pendingMessage).sortedBy { it.timestamp }
         messages = updatedMessages
+        observedPendingDrafts = observedPendingDrafts + (localId to messageText)
         withContext(Dispatchers.IO) { FynxChatStore.save(context, chat.username, updatedMessages) }
         // A failed upload/send leaves the app-owned media copy and stable request ID queued.
         runCatching { FynxOfflineSync.drain(context) }
@@ -716,15 +741,11 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         conversationScope.launch {
             sending = true
             networkError = null
+            // A terminally failed item is intentionally excluded from automatic
+            // reconnect. This explicit user action resets failures for this chat.
+            runCatching { FynxOfflineSync.retryFailedForRecipient(context, chat.username) }
             runCatching { FynxOfflineSync.drain(context) }
-            messages = withContext(Dispatchers.IO) {
-                FynxChatStore.load(context, chat.username, fallbackMessage)
-            }
-            hasPendingOutbox = withContext(Dispatchers.IO) {
-                FynxOfflineOutbox.load(context).any {
-                    it.recipient.trim().removePrefix("@").equals(chat.username.trim().removePrefix("@"), ignoreCase = true)
-                }
-            }
+            restorePendingOutboxMessages()
             if (hasPendingOutbox) networkError = "Some messages are still saved on this device and will retry when the connection returns."
             sending = false
         }
@@ -867,6 +888,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     fun submitComposer() {
         val value = text.trim()
         if (value.isBlank() && attachment == null || sending) return
+        if (editingId == null && attachment == null && observedPendingDrafts.values.any { it == value }) {
+            networkError = "This message is already queued and will retry automatically."
+            return
+        }
         sending = true
         conversationScope.launch {
             if (editingId != null) {
@@ -908,7 +933,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     )
                     if (queued) {
                         isNewConversation = false
-                        text = ""
+                        // Keep the composer text/draft until the outbox confirms delivery.
+                        // restorePendingOutboxMessages() clears it when this queued item is acknowledged.
                         editingId = null
                         replyToId = null
                         attachment = null
@@ -927,7 +953,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         recipientUsername = chat.username.removePrefix("@"),
                         text = value,
                         replyToId = replyToId,
-                        requestId = sendRequestId
+                        requestId = sendRequestId,
+                        // Let this composer own offline enqueueing so the draft
+                        // remains visible until the outbox confirms acceptance.
+                        allowOfflineQueue = false
                     )
                         .onSuccess { remote ->
                             currentUserId?.let { myId ->
@@ -940,7 +969,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                     .onSuccess { marketplaceContextAttached = true }
                                     .onFailure { networkError = "The listing could not be attached to this message. Please try again." }
                             }
-                            text = ""
+                            if (text == value) {
+                                text = ""
+                                withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, chat.username) }
+                            }
                             editingId = null
                             replyToId = null
                             composerVideoMode = false
@@ -977,11 +1009,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                         replyToId = replyToId
                                     )
                                     messages = (messages.filterNot { it.id == localId } + pending).sortedBy { it.timestamp }
+                                    observedPendingDrafts = observedPendingDrafts + (localId to value)
                                     withContext(Dispatchers.IO) { FynxChatStore.save(context, chat.username, messages) }
-                                    text = ""
-                                    editingId = null
-                                    replyToId = null
-                                    composerVideoMode = false
                                     hasPendingOutbox = true
                                     networkError = "Message saved on this device. It will send automatically when the connection returns."
                                     runCatching { FynxOfflineSync.drain(context) }
@@ -1010,19 +1039,88 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     }
     val pinnedMessage = messages.lastOrNull { it.pinned }
     val messageListState = rememberLazyListState()
+    var unreadIncomingCount by remember(chat.username) { mutableIntStateOf(0) }
+    var observedMessageIds by remember(chat.username) { mutableStateOf<Set<String>>(emptySet()) }
+    var observedMessages by remember(chat.username) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var initialMessagePositionHandled by remember(chat.username) { mutableStateOf(false) }
+    val isNearLatestMessage by remember {
+        derivedStateOf {
+            val total = messageListState.layoutInfo.totalItemsCount
+            val lastVisible = messageListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+            total == 0 || lastVisible >= total - 2
+        }
+    }
 
-    LaunchedEffect(visibleMessages.size, searchQuery) {
-        if (visibleMessages.isEmpty()) return@LaunchedEffect
-        if (searchQuery.isBlank() && messageListState.isScrollInProgress) return@LaunchedEffect
+    LaunchedEffect(messages, messagesLoaded, searchQuery, visibleMessages) {
+        if (!messagesLoaded) return@LaunchedEffect
+
+        val currentIds = messages.mapTo(mutableSetOf()) { it.id }
+        val newlyObserved = messages.filter { it.id !in observedMessageIds }
+        val previousLatestTimestamp = observedMessages.maxOfOrNull { it.timestamp } ?: Long.MIN_VALUE
+        val acknowledgementReplacements = newlyObserved.mapNotNull { candidate ->
+            findFynxAcknowledgedPendingMessageId(observedMessages, candidate, currentIds)
+        }.toSet()
+        val liveArrivals = if (observedMessageIds.isEmpty()) {
+            emptyList()
+        } else {
+            newlyObserved.filter {
+                it.id !in acknowledgementReplacements && it.timestamp > previousLatestTimestamp
+            }
+        }
+        observedMessageIds = currentIds
+        observedMessages = messages
+
         delay(60L)
         if (searchQuery.isNotBlank()) {
-            messageListState.scrollToItem(0)
-        } else if (!messageListState.isScrollInProgress) {
-            val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
-            val lastVisible = messageListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-            if (lastIndex >= 0 && (lastVisible < 0 || lastVisible >= lastIndex - 1)) {
-                messageListState.animateScrollToItem(lastIndex)
+            unreadIncomingCount += liveArrivals.count { !it.fromMe }
+            if (visibleMessages.isNotEmpty()) messageListState.scrollToItem(0)
+            return@LaunchedEffect
+        }
+
+        if (!initialMessagePositionHandled) {
+            if (visibleMessages.isNotEmpty()) {
+                val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
+                if (lastIndex >= 0) messageListState.scrollToItem(lastIndex)
+                initialMessagePositionHandled = true
             }
+            return@LaunchedEffect
+        }
+
+        if (liveArrivals.isEmpty()) return@LaunchedEffect
+
+        val totalItems = messageListState.layoutInfo.totalItemsCount
+        val lastVisible = messageListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+        val nearLatestBeforeAppend = totalItems == 0 || lastVisible >= totalItems - liveArrivals.size - 2
+        var shouldFollowLatest = false
+
+        liveArrivals.sortedBy { it.timestamp }.forEach { arrival ->
+            val mutation = if (arrival.fromMe) {
+                FynxConversationListMutation.OUTGOING_MESSAGE
+            } else {
+                FynxConversationListMutation.INCOMING_MESSAGE
+            }
+            val decision = decideFynxConversationScroll(
+                mutation = mutation,
+                isNearBottom = nearLatestBeforeAppend,
+                hasRestoredReadingPosition = true,
+                isSearchActive = false
+            )
+            unreadIncomingCount += decision.unreadMessageDelta
+            if (decision.clearUnreadCount) unreadIncomingCount = 0
+            if (decision.action == FynxConversationScrollAction.FOLLOW_LATEST) {
+                shouldFollowLatest = true
+            }
+        }
+
+        if (shouldFollowLatest) {
+            val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
+            if (lastIndex >= 0) messageListState.animateScrollToItem(lastIndex)
+        }
+    }
+
+    LaunchedEffect(isNearLatestMessage, searchQuery) {
+        if (shouldClearFynxUnreadCount(isNearLatestMessage, searchQuery.isNotBlank())) {
+            unreadIncomingCount = 0
         }
     }
 
@@ -1045,7 +1143,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(52.dp).background(glassPalette.backgroundMid.copy(alpha = 0.98f)).padding(horizontal = 0.dp),
+                    .height(56.dp).clip(RoundedCornerShape(28.dp))
+                    .background(glassPalette.backgroundMid.copy(alpha = 0.78f))
+                    .border(1.dp, glassPalette.bubbleRim.copy(alpha = 0.42f), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
@@ -1055,7 +1156,16 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     FynxRemoteProfileAvatar(mediaId = resolvedAvatarUri?.substringAfterLast("/api/media/")?.takeIf { it != resolvedAvatarUri }, contentDescription = chat.name, modifier = Modifier.size(48.dp), ownerUsername = chat.username)
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp).padding(end = 2.dp)) {
-                    Text(chat.name, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = glassPalette.messageText, maxLines = 1)
+                    Text(
+                        chat.name,
+                        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open ${chat.name}'s profile") {
+                            onOpenProfile(chat.username)
+                        }.padding(vertical = 3.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = glassPalette.messageText,
+                        maxLines = 1
+                    )
                     Text(
                         when { otherIsTyping -> "typing…"; isOnline -> "online"; else -> "last seen recently" },
                         style = MaterialTheme.typography.bodySmall,
@@ -1063,8 +1173,18 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         maxLines = 1
                     )
                 }
-                IconButton(onClick = onVoiceCall, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Call, "Voice call", tint = glassPalette.messageText, modifier = Modifier.size(23.dp)) }
-                IconButton(onClick = onVideoCall, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Videocam, "Video call", tint = glassPalette.messageText, modifier = Modifier.size(23.dp)) }
+                Box {
+                    IconButton(onClick = { showCallMenu = true }, modifier = Modifier.size(48.dp).semantics(mergeDescendants = true) { contentDescription = "Call options" }) {
+                        Icon(Icons.Default.Call, contentDescription = null, tint = glassPalette.messageText, modifier = Modifier.size(23.dp))
+                    }
+                    DropdownMenu(expanded = showCallMenu, onDismissRequest = { showCallMenu = false },
+                        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xF012161F)).border(1.dp, Color(0xAA007FFF), RoundedCornerShape(18.dp))) {
+                        DropdownMenuItem(text = { Text("Voice call", color = glassPalette.messageText) }, onClick = { showCallMenu = false; onVoiceCall() },
+                            leadingIcon = { Icon(Icons.Default.Call, null, tint = Color(0xFF58A6FF)) })
+                        DropdownMenuItem(text = { Text("Video call", color = glassPalette.messageText) }, onClick = { showCallMenu = false; onVideoCall() },
+                            leadingIcon = { Icon(Icons.Default.Videocam, null, tint = Color(0xFF58A6FF)) })
+                    }
+                }
                 Box {
                     IconButton(
                         onClick = { showChatMenu = true },
@@ -1349,7 +1469,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                             onDragCancel = { replySwipeOffsets[message.id] = 0f }
                                         )
                                     }
-                                    .combinedClickable(onClick = { menuMessageId = message.id }, onLongClick = { menuMessageId = message.id })
+                                    .combinedClickable(onClick = { /* Media and structured-message controls own their tap actions. */ }, onLongClick = { menuMessageId = message.id })
                             ) {
                             Column(Modifier.padding(horizontal = if (mediaOnly) 0.dp else messageHorizontalPadding, vertical = if (mediaOnly) 0.dp else messageVerticalPadding)) {
                                 if (message.pinned) {
@@ -1495,19 +1615,27 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                                     rounded = false,
                                                     loopVideo = true,
                                                     autoPlay = false,
+                                                    allowImagePreview = true,
+                                                    allowVideoPreview = true,
                                                     autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe
                                                 )
                                             }
                                         } else {
-                                            FynxRemoteMedia(mediaUrl = message.attachmentUri, type = if (message.messageType == "gif") "gif" else (message.attachmentType ?: "image"), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe)
+                                            FynxRemoteMedia(mediaUrl = message.attachmentUri, type = if (message.messageType == "gif") "gif" else (message.attachmentType ?: "image"), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe)
                                         }
                                     }
                                     if (message.text.isNotBlank()) SelectionContainer { Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp) }
                                 }
                                 if (message.edited) Text("Edited", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
-                                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(formatMessageClock(message.timestamp), style = MaterialTheme.typography.labelSmall, color = if (message.fromMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (message.fromMe) { Spacer(Modifier.width(4.dp)); Text(if (message.read) "✓✓" else if (message.delivered) "✓✓" else "✓", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted) }
+                                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End) {
+                                    FynxConversationMessageMetadata(
+                                        timestamp = formatMessageClock(message.timestamp),
+                                        deliveryState = message.fynxDeliveryState(),
+                                        timestampColor = if (message.fromMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        deliveryColor = glassPalette.messageMuted,
+                                        readColor = glassPalette.messageText,
+                                        failedColor = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
                             }
@@ -1539,7 +1667,21 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         }
                     }                }
             }
-        }
+            }
+            if (unreadIncomingCount > 0 || !isNearLatestMessage) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = {
+                        searchQuery = ""
+                        unreadIncomingCount = 0
+                        conversationScope.launch {
+                            val lastIndex = messageListState.layoutInfo.totalItemsCount - 1
+                            if (lastIndex >= 0) messageListState.animateScrollToItem(lastIndex)
+                        }
+                    }) {
+                        Text(if (unreadIncomingCount > 0) "$unreadIncomingCount new messages · Jump to latest" else "Jump to latest")
+                    }
+                }
+            }
 
         val selectedMessage = menuMessageId?.let { id -> messages.firstOrNull { it.id == id } }
         selectedMessage?.let { message ->
@@ -1714,12 +1856,18 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     Button(onClick = { stopRecording() }, enabled = !sending) { Text("Send") }
                 }
             }
-        } else Surface(color = glassPalette.backgroundMid.copy(alpha = 0.98f), contentColor = glassPalette.messageText, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().semantics { contentDescription = "Chat message composer area" }) {
+        } else Surface(color = glassPalette.backgroundMid.copy(alpha = 0.80f), contentColor = glassPalette.messageText, tonalElevation = 0.dp, shape = RoundedCornerShape(32.dp), border = BorderStroke(1.dp, glassPalette.bubbleRim.copy(alpha = 0.38f)), modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = "Chat message composer area" }) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(Modifier.width(2.dp))
+                IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Default.Add, "Attachments", Modifier.size(23.dp))
+                }
+                IconButton(onClick = { showEmojiPanel = !showEmojiPanel }, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Default.EmojiEmotions, "Emoji", Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(3.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
@@ -1741,71 +1889,59 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         unfocusedPlaceholderColor = glassPalette.messageMuted
                     ),
                     placeholder = { Text(if (editingId == null) "Message..." else "Edit message...") },
-                    leadingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { showAttachmentSheet = true }) { Icon(Icons.Default.Add, "Attachments", Modifier.size(23.dp)) }
-                            IconButton(onClick = { showEmojiPanel = !showEmojiPanel }) { Icon(Icons.Default.EmojiEmotions, "Emoji", Modifier.size(22.dp)) }
-                        }
-                    },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                        
-                        val voiceMode = text.isBlank() && attachment == null
-                        val recordingMode = voiceMode && composerVideoMode
-                        Box(
-                            Modifier
-                                .size(46.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(if (voiceMode) Color(0xFF7C3AED) else glassPalette.outgoingStart)
-                                .semantics {
-                                    contentDescription = when {
-                                        !voiceMode -> "Send message"
-                                        recordingMode -> "Hold to record video note"
-                                        else -> "Hold to record voice message"
-                                    }
-                                }
-                                .pointerInput(voiceMode, recordingMode, sending) {
-                                    if (sending) return@pointerInput
-                                    if (!voiceMode) {
-                                        detectTapGestures(onTap = { submitComposer() })
-                                        return@pointerInput
-                                    }
-                                    detectTapGestures(
-                                        onTap = {
-                                            composerVideoMode = !composerVideoMode
-                                        },
-                                        onLongPress = {
-                                            if (recordingMode) {
-                                                videoNoteMode = true
-                                                cameraInitialMode = CameraMode.VIDEO
-                                                showCamera = true
-                                            } else {
-                                                startRecording()
-                                            }
-                                        },
-                                        onPress = {
-                                            tryAwaitRelease()
-                                            if (isRecording) stopRecording()
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                if (!voiceMode) Icons.Default.Send else if (recordingMode) Icons.Default.Videocam else Icons.Default.Mic,
-                                if (!voiceMode) "Send message" else if (recordingMode) "Hold to record video note" else "Hold to record voice message",
-                                Modifier.size(22.dp),
-                                tint = Color.White
-                            )
-                        }
-                        }
-                    },
                     singleLine = false,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
                         if (text.isNotBlank() && !sending) submitComposer()
                     })
                 )
+                val voiceMode = text.isBlank() && attachment == null
+                val recordingMode = voiceMode && composerVideoMode
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (voiceMode) Color(0xFF007FFF) else glassPalette.outgoingStart)
+                        .semantics {
+                            contentDescription = when {
+                                !voiceMode -> "Send message"
+                                recordingMode -> "Hold to record video note"
+                                else -> "Hold to record voice message"
+                            }
+                        }
+                        .pointerInput(voiceMode, recordingMode, sending) {
+                            if (sending) return@pointerInput
+                            if (!voiceMode) {
+                                detectTapGestures(onTap = { submitComposer() })
+                                return@pointerInput
+                            }
+                            detectTapGestures(
+                                onTap = { composerVideoMode = !composerVideoMode },
+                                onLongPress = {
+                                    if (recordingMode) {
+                                        videoNoteMode = true
+                                        cameraInitialMode = CameraMode.VIDEO
+                                        showCamera = true
+                                    } else {
+                                        startRecording()
+                                    }
+                                },
+                                onPress = {
+                                    tryAwaitRelease()
+                                    if (isRecording) stopRecording()
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (!voiceMode) Icons.Default.Send else if (recordingMode) Icons.Default.Videocam else Icons.Default.Mic,
+                        if (!voiceMode) "Send message" else if (recordingMode) "Hold to record video note" else "Hold to record voice message",
+                        Modifier.size(22.dp),
+                        tint = Color.White
+                    )
+                }
+
                 Spacer(Modifier.width(2.dp))
             }
         }

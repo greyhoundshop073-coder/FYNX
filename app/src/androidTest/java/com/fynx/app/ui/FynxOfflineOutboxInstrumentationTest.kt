@@ -272,7 +272,7 @@ class FynxOfflineOutboxInstrumentationTest {
                 method == "GET" && path == "/api/me" -> """{"user":{"id":"local-user"}}"""
                 method == "GET" && path.startsWith("/api/messages/") -> """{"messages":[]}"""
                 method == "POST" && path == "/api/messages" && !online ->
-                    throw java.io.IOException("simulated connection failure")
+                    throw java.net.ConnectException("simulated connection failure")
                 method == "POST" && path == "/api/messages" && online -> {
                     val request = org.json.JSONObject(requireNotNull(body))
                     val type = request.getString("messageType")
@@ -340,6 +340,145 @@ class FynxOfflineOutboxInstrumentationTest {
     }
 
     @Test
+    fun terminalSendFailureIsPersistedAsFailedAndRequiresExplicitRetry() = runBlocking {
+        val recipient = "offline-terminal-test"
+        val requestId = "offline-terminal-request"
+        var mode = "offline"
+        var postAttempts = 0
+        FynxBackendClient.requestExecutorForTests = { _, method, path, body, _ ->
+            when {
+                method == "GET" && path == "/api/me" -> """{"user":{"id":"local-user"}}"""
+                method == "POST" && path == "/api/messages" -> {
+                    postAttempts++
+                    when (mode) {
+                        "offline" -> throw java.net.ConnectException("connection refused")
+                        "permanent" -> throw IllegalArgumentException("HTTP 422 validation rejected")
+                        else -> {
+                            val payload = org.json.JSONObject(requireNotNull(body)).getJSONObject("messagePayload")
+                            """{"message":{"id":"990001","sender_id":"local-user","sender_username":"$testUsername","recipient_id":"peer","recipient_username":"offline-terminal-test","text":"","timestamp":1700000000000,"delivered":true,"read":false,"edited":false,"deleted":false,"message_type":"location","message_payload":$payload}}"""
+                        }
+                    }
+                }
+                else -> throw AssertionError("Unexpected test transport request: $method $path")
+            }
+        }
+        val chatKey = "@offline-terminal-test"
+        val otherChatKey = "@offline-terminal-other"
+        try {
+            val queued = FynxProductionMessaging.sendStructuredMessage(
+                context = context, recipientUsername = recipient, messageType = "location",
+                payload = mapOf("latitude" to "6.5244", "longitude" to "3.3792"),
+                requestId = requestId, expectedAccountKey = testUsername, requestToken = null
+            ).getOrThrow()
+            assertTrue(queued.id.startsWith("offline-"))
+            assertTrue(FynxChatStore.saveDurably(context, chatKey, listOf(
+                FynxProductionMessaging.toChatMessage(queued, "local-user")
+            )))
+
+            // A second terminal failure proves Retry is scoped to the selected peer.
+            val otherRecipient = "offline-terminal-other"
+            val otherOutboxId = "offline-terminal-other-${UUID.randomUUID()}"
+            val otherFailedItem = FynxOfflineOutbox.Item(
+                id = otherOutboxId,
+                requestId = "offline-terminal-other-request-${UUID.randomUUID()}",
+                recipient = otherRecipient,
+                text = "Keep this unrelated failed message untouched",
+                replyToId = null,
+                mediaId = null,
+                mediaType = null,
+                voiceDurationMs = 0L,
+                createdAt = System.currentTimeMillis(),
+                deliveryState = "failed"
+            )
+            assertTrue(FynxOfflineOutbox.enqueue(context, otherFailedItem, expectedAccountKey = testUsername))
+            assertTrue(FynxChatStore.saveDurably(context, otherChatKey, listOf(
+                ChatMessage(
+                    text = otherFailedItem.text,
+                    fromMe = true,
+                    id = otherFailedItem.id,
+                    delivered = false,
+                    messagePayload = mapOf("deliveryState" to "failed")
+                )
+            )))
+
+            mode = "permanent"
+            assertEquals(0, FynxOfflineSync.drain(context))
+            val failedItems = FynxOfflineOutbox.load(context).associateBy { it.recipient }
+            assertEquals("failed", failedItems[recipient]?.deliveryState)
+            assertEquals("failed", failedItems[otherRecipient]?.deliveryState)
+            assertEquals("failed", FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"])
+            val attemptsAfterFailure = postAttempts
+
+            mode = "online"
+            assertEquals(0, FynxOfflineSync.drain(context))
+            assertEquals(attemptsAfterFailure, postAttempts)
+
+            assertEquals(
+                "The explicit conversation retry action must re-queue only this recipient's failed message",
+                1,
+                FynxOfflineSync.retryFailedForRecipient(context, recipient)
+            )
+            val retryItems = FynxOfflineOutbox.load(context).associateBy { it.recipient }
+            assertEquals("pending", retryItems[recipient]?.deliveryState)
+            assertEquals("failed", retryItems[otherRecipient]?.deliveryState)
+            assertEquals("pending", FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"])
+            assertEquals(1, FynxOfflineSync.drain(context))
+            val remainingAfterRetry = FynxOfflineOutbox.load(context)
+            assertEquals(1, remainingAfterRetry.size)
+            assertEquals(otherRecipient, remainingAfterRetry.single().recipient)
+            assertEquals("failed", remainingAfterRetry.single().deliveryState)
+            assertTrue(FynxChatStore.load(context, chatKey).single().delivered)
+            assertEquals(
+                "The server-accepted message must retain the authoritative delivered state",
+                "delivered",
+                FynxChatStore.load(context, chatKey).single().messagePayload["deliveryState"]
+            )
+            assertEquals(
+                "Retrying one private conversation must not change another conversation's failed message",
+                "failed",
+                FynxChatStore.load(context, otherChatKey).single().messagePayload["deliveryState"]
+            )
+        } finally {
+            FynxBackendClient.requestExecutorForTests = null
+            FynxOfflineOutbox.load(context).forEach { FynxOfflineOutbox.remove(context, it.id, testUsername) }
+            FynxChatStore.clear(context, chatKey)
+            FynxChatStore.clear(context, otherChatKey)
+        }
+    }
+
+    @Test
+    fun composerControlledOfflineSendReturnsFailureAndLeavesDurableDraftUntouched() = runBlocking {
+        val recipient = "composer-offline-${UUID.randomUUID()}"
+        val draft = "Keep this composer draft until the server accepts it"
+        assertTrue(FynxChatDraftStore.save(context, recipient, draft))
+        FynxBackendClient.requestExecutorForTests = { _, method, path, _, _ ->
+            when {
+                method == "GET" && path == "/api/me" -> """{"user":{"id":"local-user"}}"""
+                method == "POST" && path == "/api/messages" ->
+                    throw java.net.UnknownHostException("Unable to resolve host")
+                else -> throw AssertionError("Unexpected composer test request: $method $path")
+            }
+        }
+        try {
+            val result = FynxProductionMessaging.sendText(
+                context = context,
+                recipientUsername = recipient,
+                text = draft,
+                requestId = "composer-offline-request-${UUID.randomUUID()}",
+                allowOfflineQueue = false,
+                expectedAccountKey = testUsername,
+                requestToken = null
+            )
+            assertTrue("The composer must receive a typed offline failure so it can preserve its draft and enqueue once", result.isFailure)
+            assertEquals("The production transport must not clear the composer's draft on a queued/offline attempt", draft, FynxChatDraftStore.load(context, recipient))
+            assertTrue("Composer-owned offline handling must be the only path that creates the outbox item", FynxOfflineOutbox.load(context).isEmpty())
+        } finally {
+            FynxBackendClient.requestExecutorForTests = null
+            FynxChatDraftStore.clear(context, recipient)
+        }
+    }
+
+    @Test
     fun plainTextOfflineSendPersistsPendingBubbleAndDrainsWithStableId() = runBlocking {
         val recipient = "plain-text-offline-${UUID.randomUUID()}"
         val requestId = "plain-text-request-${UUID.randomUUID()}"
@@ -350,7 +489,7 @@ class FynxOfflineOutboxInstrumentationTest {
                 method == "GET" && path == "/api/me" -> """{"user":{"id":"local-user"}}"""
                 method == "GET" && path.startsWith("/api/messages/") -> """{"messages":[]}"""
                 method == "POST" && path == "/api/messages" && !online ->
-                    throw java.io.IOException("Unable to resolve host")
+                    throw java.net.UnknownHostException("Unable to resolve host")
                 method == "POST" && path == "/api/messages" && online -> {
                     val request = org.json.JSONObject(requireNotNull(body))
                     acceptedClientId = request.getString("clientMessageId")
@@ -360,7 +499,8 @@ class FynxOfflineOutboxInstrumentationTest {
             }
         }
         try {
-            assertTrue("DNS failures must be recognized as retryable", FynxProductionMessaging.canQueueOffline(java.io.IOException("Unable to resolve host")))
+            assertTrue("DNS failures must be recognized as retryable", FynxProductionMessaging.canQueueOffline(java.net.UnknownHostException("Unable to resolve host")))
+            assertFalse("Unclassified IO/validation failures must not be queued", FynxProductionMessaging.canQueueOffline(java.io.IOException("connection text inside a validation response")))
             val result = FynxProductionMessaging.sendText(
                 context = context,
                 recipientUsername = recipient,

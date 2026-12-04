@@ -1,5 +1,8 @@
 package com.fynx.app.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Close
+
 import android.graphics.BitmapFactory
 import android.content.ContentValues
 import android.provider.MediaStore
@@ -148,6 +151,7 @@ fun FynxRemoteMedia(
     autoPlay: Boolean = true,
     playbackActive: Boolean = true,
     allowImagePreview: Boolean = true,
+    allowVideoPreview: Boolean = false,
     autoSaveToGallery: Boolean = false
 ) {
     val context = LocalContext.current
@@ -254,6 +258,9 @@ fun FynxRemoteMedia(
             }
         }
         "video" -> localFile?.let { file ->
+            var showFullScreenVideo by remember(file.absolutePath) { mutableStateOf(false) }
+            var fullScreenVideoView by remember(file.absolutePath) { mutableStateOf<android.widget.VideoView?>(null) }
+            var fullScreenVideoPlaying by remember(file.absolutePath) { mutableStateOf(false) }
             val videoModifier = if (rounded) modifier.clip(RoundedCornerShape(14.dp)) else modifier
             Box(videoModifier) {
                 AndroidView(
@@ -278,10 +285,83 @@ fun FynxRemoteMedia(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-                Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f), shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.Center)) {
-                    IconButton(onClick = { videoView?.let { view -> if (view.isPlaying) { view.pause(); videoPlaying = false } else { view.start(); videoPlaying = true } } }) {
-                        Icon(if (videoPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (videoPlaying) "Pause video" else "Play video", tint = MaterialTheme.colorScheme.onSurface)
+                Surface(
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    IconButton(onClick = {
+                        videoView?.pause()
+                        videoPlaying = false
+                        if (allowVideoPreview) showFullScreenVideo = true else videoView?.start()
+                    }) {
+                        Icon(Icons.Default.PlayArrow, "Open full-screen video", tint = Color.White)
                     }
+                }
+                if (showFullScreenVideo && allowVideoPreview) {
+                    Dialog(onDismissRequest = { showFullScreenVideo = false }) {
+                        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                            Box(Modifier.fillMaxSize()) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        android.widget.VideoView(ctx).apply {
+                                            setVideoPath(file.absolutePath)
+                                            setOnPreparedListener { player ->
+                                                player.isLooping = loopVideo
+                                                player.start()
+                                                fullScreenVideoPlaying = true
+                                            }
+                                            setOnCompletionListener {
+                                                fullScreenVideoPlaying = false
+                                                onVideoCompleted?.invoke()
+                                            }
+                                            setOnErrorListener { _, _, _ ->
+                                                fullScreenVideoPlaying = false
+                                                true
+                                            }
+                                            fullScreenVideoView = this
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.58f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.align(Alignment.Center)
+                                ) {
+                                    IconButton(onClick = {
+                                        val player = fullScreenVideoView
+                                        if (player?.isPlaying == true) {
+                                            player.pause()
+                                            fullScreenVideoPlaying = false
+                                        } else {
+                                            player?.start()
+                                            fullScreenVideoPlaying = true
+                                        }
+                                    }) {
+                                        Icon(
+                                            if (fullScreenVideoPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            if (fullScreenVideoPlaying) "Pause full-screen video" else "Play full-screen video",
+                                            tint = Color.White
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { showFullScreenVideo = false },
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                                        .background(Color.Black.copy(alpha = 0.56f), CircleShape)
+                                ) {
+                                    Icon(Icons.Default.Close, "Close full-screen video", tint = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            DisposableEffect(fullScreenVideoView, showFullScreenVideo) {
+                onDispose {
+                    fullScreenVideoView?.stopPlayback()
+                    fullScreenVideoView = null
                 }
             }
         }

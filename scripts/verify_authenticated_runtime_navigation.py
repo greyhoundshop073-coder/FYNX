@@ -208,7 +208,7 @@ DIAGNOSTIC_MARKERS = (
     "FYNX Features", "Search FYNX tools", "FYNX Wallet", "Understand your money", "Balance details", "Reserved", "Withdrawal pending", "Marketplace", "Search products, sellers or categories", "Cart", "Sell something", "Switch front/back camera", "Recording",
     "Video preview", "Play video full screen", "Pause full-screen video", "Play full-screen video", "Unmute full-screen video", "Mute full-screen video", "Close media viewer", "Open Discovery video", "Like video", "Unlike video", "Open comments", "Share video", "Unmute Discovery video", "Mute Discovery video", "Pause Discovery video", "Play Discovery video", "Close Discovery",
     "Welcome back", "Sign In", "Signing in", "Create a new account", "Username", "Password",
-    "Your communities in one place", "Open create group dialog", "Create group dialog", "New group", "No groups yet",
+    "Your communities in one place", "Open create group dialog", "Create group dialog", "Create group", "Search groups", "Search groups…", "No groups found. Try another search or create a group.", "New group", "No groups yet",
     "Group name", "Description"
 )
 
@@ -327,6 +327,32 @@ def find_control(xml_text:str, labels:list[str], *, exact_only: bool = False):
     desc=(node.attrib.get("content-desc") or "").strip()
     rid=(node.attrib.get("resource-id") or "").strip()
     return text or desc or rid,center[0],center[1]
+
+def find_group_info_header_label(xml_text: str) -> str | None:
+    """Resolve the real clickable Group title from the live accessibility tree."""
+    if not xml_text:
+        return None
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return None
+    ignored = {"back", "call options", "search", "more", "members", "group info"}
+    candidates = []
+    for node in root.iter("node"):
+        if node.attrib.get("visible-to-user", "true").lower() == "false":
+            continue
+        label = (node.attrib.get("text") or "").strip()
+        center = _center(node)
+        if not label or not center or center[1] > 500 or label.casefold() in ignored:
+            continue
+        target = _find_control_node(root, [label], exact_only=True)
+        if target is None or target.attrib.get("clickable", "false").lower() != "true":
+            continue
+        target_center = _center(target)
+        if target_center and target_center[1] <= 500:
+            candidates.append((target_center[1], label))
+    return min(candidates, key=lambda item: item[0])[1] if candidates else None
+
 
 def tap_first_message_if_present(xml_text:str, name:str="message-tap")->str:
     """Tap a real message bubble only; never mistake empty-state/navigation cards for a message."""
@@ -3058,17 +3084,18 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
     if not run_suffix:
         run_suffix = str(int(time.time()))
     group_name = "FYNX CI Group " + run_suffix
-    # The ChatsPanel Groups section exposes the "New group" action. Its callback
-    # navigates to the dedicated Groups manager; that screen then exposes the
-    # separate "Create group" icon button which opens the actual form.
+    # ChatsPanel keeps its top-level "Create group" action visible in every
+    # section. The Groups filter only changes the list; it does not add a
+    # separate "New group" control. Tapping the header action invokes the real
+    # onCreateGroup navigation callback and opens FynxGroupsPanel.
     manager_xml = tap_control(
         groups_xml,
-        ["New group"],
+        ["Create group"],
         "chat-groups-open-groups-manager",
-        ["Your communities in one place"],
+        ["Create group", "Search groups…"],
     )
     if not manager_xml:
-        FAILURES.append("Chat -> Groups -> New group did not open the dedicated Groups manager.")
+        FAILURES.append("Chat -> Groups -> Create group did not open the dedicated Groups manager.")
         return ""
     # Match the actual accessibility label on FynxGroupsPanel's plus button.
     # The Group name field is required before this counts as an opened dialog.
@@ -5760,7 +5787,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
                 "after_theme": local_fixture_state
             }, sort_keys=True, indent=2) + "\n", encoding="utf-8"
         )
-    chat_xml = tap_control(home_xml, ["Chat"], "chat-groups-home-chat", ["Messages and groups in one place"])
+    chat_xml = tap_control(home_xml, ["Chat"], "chat-groups-home-chat", ["Search chats"])
     if not chat_xml:
         FAILURES.append("Home -> Chat did not reach the real Chat and Groups surface")
     else:
@@ -5817,10 +5844,10 @@ if CHAT_GROUPS_VISUALS_ONLY:
 
     home_again = restore_home_after_restart("chat-groups-return-home")
     if home_again:
-        chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Messages and groups in one place"])
+        chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Search chats"])
     else:
         chat_again = ""
-    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["New group"])
+    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["Create group"])
     if not groups_xml:
         FAILURES.append("Chat -> Groups did not expose the real Groups list.")
     else:
@@ -7187,7 +7214,7 @@ if not FAILURES:
     xml=restore_home_after_restart("authenticated-home-camera-reset") or xml
 
     for name,labels,expected in (
-        ("chat",["Chat"],["Messages and groups in one place"]),
+        ("chat",["Chat"],["Search chats"]),
         ("friends",["Friends"],["Search username or name"]),
         ("stories",["Open Stories","See all"],["Recent updates"]),
     ):
@@ -7225,7 +7252,11 @@ if not FAILURES:
             if name=="chat":
                 import shutil
                 source=ROOT/"authenticated-chat.png"; recent=ROOT/"authenticated-chat-recent.png"
-                if source.exists(): shutil.copyfile(source,recent); report.append("- PASS explicit Recent Chats screenshot artifact")
+                if source.exists():
+                    shutil.copyfile(source,recent)
+                    shutil.copyfile(source,ROOT/"chat-directory.png")
+                    report.append("- PASS explicit Chat directory screenshot artifact: chat-directory.png")
+                    report.append("- PASS explicit Recent Chats screenshot artifact")
                 private_chat_username=first_username_in_xml(after)
                 real_chat_target=backend_real_chat_target()
                 conversation_after=""
@@ -7362,9 +7393,9 @@ if not FAILURES:
                 else:
                     report.append("- PASS private-chat notification-route test skipped because no real chat participant identifier was visible; no test data was fabricated")
                 reset=restore_home_after_restart("authenticated-home-chat-group-reset") or xml
-                groups_xml=tap_control(reset,["Chat"],"chat-for-group",["Messages and groups in one place"])
+                groups_xml=tap_control(reset,["Chat"],"chat-for-group",["Search chats"])
                 if groups_xml:
-                    groups_tab=tap_control(groups_xml,["Groups"],"chat-groups-tab",["New group"])
+                    groups_tab=tap_control(groups_xml,["Groups"],"chat-groups-tab",["Create group"])
                     if groups_tab:
                         clear_runtime_log()
                         group_after=tap_first_group_if_present(groups_tab,"group-chat-entry")
@@ -7394,6 +7425,23 @@ if not FAILURES:
                             if find_control(group_after,["Message composer","Edit message composer","Chat message composer area","Messaging is restricted"]):
                                 screenshot("group-chat-inside.png")
                                 report.append("- PASS actual FynxGroupConversationPanel opened; captured group-chat-inside.png")
+                                # Capture the actual Group Info and member-directory destinations
+                                # from this real group; do not substitute mockups or guessed screens.
+                                group_info_label=find_group_info_header_label(group_after) or "Open group info"
+                                group_info_xml=tap_control(group_after,[group_info_label],"group-info",["Group info"])
+                                if group_info_xml:
+                                    screenshot("group-info.png")
+                                    report.append("- PASS actual Group Info screen captured: group-info.png")
+                                    group_members_xml=tap_control(group_info_xml,["Members"],"group-members",["Search members"])
+                                    if group_members_xml:
+                                        screenshot("group-members.png")
+                                        report.append("- PASS actual searchable Group member directory captured: group-members.png")
+                                        run("adb","shell","input","keyevent","KEYCODE_BACK")
+                                        time.sleep(.5)
+                                    else:
+                                        FAILURES.append("Group Info opened but the searchable member directory did not render")
+                                    run("adb","shell","input","keyevent","KEYCODE_BACK")
+                                    time.sleep(.5)
                             else:
                                 FAILURES.append("group-chat row did not reach FynxGroupConversationPanel")
                             if group_id:
