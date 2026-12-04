@@ -80,8 +80,12 @@ fun GroupChatPanel(
     var recording by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recordingStarted by remember { mutableLongStateOf(0L) }
+    var recordingPausedAt by remember { mutableLongStateOf(0L) }
+    var recordingPausedTotalMs by remember { mutableLongStateOf(0L) }
     var elapsed by remember { mutableLongStateOf(0L) }
+    var isRecordingPaused by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
+    var stopGroupVoiceAction: (() -> Unit)? = null
     var syncing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -100,6 +104,9 @@ fun GroupChatPanel(
                 runCatching { activeRecorder.stop() }
                 runCatching { activeRecorder.release() }
                 recording = null
+                recordingFile?.delete()
+                recordingFile = null
+                isRecordingPaused = false
                 isRecording = false
             }
         }
@@ -150,21 +157,37 @@ fun GroupChatPanel(
                     setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                     setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                     setOutputFile(file.absolutePath)
+                    setMaxDuration(120_000)
+                    setOnInfoListener { _, what, _ ->
+                        if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) stopGroupVoiceAction?.invoke()
+                    }
                     prepare()
                     start()
                     recording = this
                     recordingFile = file
                     recordingStarted = System.currentTimeMillis()
+                    recordingPausedAt = 0L
+                    recordingPausedTotalMs = 0L
                     elapsed = 0
+                    isRecordingPaused = false
                     isRecording = true
                 }
-            }.onFailure { error = it.message ?: "Microphone unavailable" }
+            }.onFailure { failure ->
+                file.delete()
+                error = failure.message ?: "Microphone unavailable. Check microphone permission and try again."
+            }
+        } else {
+            error = "Microphone permission is needed to record a voice message. Allow it in app settings and try again."
         }
     }
 
     LaunchedEffect(isRecording, recordingStarted) {
         while (isRecording) {
-            elapsed = (System.currentTimeMillis() - recordingStarted).coerceAtLeast(0)
+            elapsed = groupVoiceRecordingDurationMs(recordingStarted, System.currentTimeMillis(), recordingPausedTotalMs, recordingPausedAt)
+            if (elapsed >= MAX_GROUP_VOICE_DURATION_MS) {
+                stopGroupVoiceAction?.invoke()
+                break
+            }
             kotlinx.coroutines.delay(150)
         }
     }
@@ -288,16 +311,59 @@ fun GroupChatPanel(
         }
     }
 
+    fun pauseVoice() {
+        val active = recording ?: return
+        if (!isRecordingPaused) {
+            runCatching { active.pause() }
+                .onSuccess { recordingPausedAt = System.currentTimeMillis(); isRecordingPaused = true }
+                .onFailure { error = "Voice recording could not be paused. Please try again." }
+        }
+    }
+
+    fun resumeVoice() {
+        val active = recording ?: return
+        if (isRecordingPaused) {
+            runCatching { active.resume() }
+                .onSuccess {
+                    recordingPausedTotalMs += (System.currentTimeMillis() - recordingPausedAt).coerceAtLeast(0L)
+                    recordingPausedAt = 0L
+                    isRecordingPaused = false
+                }
+                .onFailure { error = "Voice recording could not be resumed. Please try again." }
+        }
+    }
+
+    fun cancelVoice() {
+        val active = recording
+        runCatching { active?.stop() }
+        runCatching { active?.release() }
+        recording = null
+        recordingFile?.delete()
+        recordingFile = null
+        recordingStarted = 0L
+        recordingPausedAt = 0L
+        recordingPausedTotalMs = 0L
+        isRecordingPaused = false
+        isRecording = false
+        elapsed = 0L
+    }
+
     fun stopVoice() {
         val recorder = recording ?: return
         val file = recordingFile
-        val duration = System.currentTimeMillis() - recordingStarted
+        val now = System.currentTimeMillis()
+        val duration = groupVoiceRecordingDurationMs(recordingStarted, now, recordingPausedTotalMs, recordingPausedAt)
+        if (isRecordingPaused) runCatching { recorder.resume() }
         runCatching { recorder.stop() }
         recorder.release()
         recording = null
         recordingFile = null
+        recordingStarted = 0L
+        recordingPausedAt = 0L
+        recordingPausedTotalMs = 0L
+        isRecordingPaused = false
         isRecording = false
-        elapsed = 0
+        elapsed = 0L
         if (file != null && file.exists() && file.length() > 0 && duration >= 300) {
             sendMessage(
                 ChatMessage(
@@ -316,6 +382,7 @@ fun GroupChatPanel(
         }
         replyTo = null
     }
+    stopGroupVoiceAction = ::stopVoice
 
     fun send() {
         if (text.isBlank() && attachment == null) return
@@ -525,14 +592,11 @@ fun GroupChatPanel(
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("●", color = MaterialTheme.colorScheme.error)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Recording ${elapsed / 1000}s", Modifier.weight(1f))
-                                TextButton(onClick = {
-                                    recording?.release()
-                                    recording = null
-                                    recordingFile?.delete()
-                                    recordingFile = null
-                                    isRecording = false
-                                }) { Text("Cancel") }
+                                Text(if (isRecordingPaused) "Paused · ${elapsed / 1000}s" else "Recording · ${elapsed / 1000}s", Modifier.weight(1f))
+                                TextButton(onClick = { cancelVoice() }) { Text("Cancel") }
+                                TextButton(onClick = { if (isRecordingPaused) resumeVoice() else pauseVoice() }) {
+                                    Text(if (isRecordingPaused) "Resume" else "Pause")
+                                }
                                 Button(onClick = { stopVoice() }) { Text("Send") }
                             }
                         }
