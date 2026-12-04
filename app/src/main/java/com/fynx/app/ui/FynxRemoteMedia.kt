@@ -610,6 +610,11 @@ fun FynxRemoteDocument(
     var opening by remember(resolvedUrl) { mutableStateOf(false) }
     var error by remember(resolvedUrl) { mutableStateOf<String?>(null) }
     var sizeLabel by remember(resolvedUrl) { mutableStateOf<String?>(null) }
+    val hintedType = mimeTypeHint?.substringAfter("/")?.uppercase()?.replace("-", " ")
+    val hintedSize = byteSizeHint?.takeIf { it > 0L }?.let {
+        android.text.format.Formatter.formatShortFileSize(context, it)
+    }
+    val metadataHint = listOfNotNull(hintedType, hintedSize).joinToString(" · ").takeIf { it.isNotBlank() }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -686,7 +691,7 @@ fun FynxRemoteDocument(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(displayName?.takeIf { it.isNotBlank() } ?: "File attachment", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(
-                    error ?: sizeLabel?.let { "Tap to open · $it" } ?: "Tap to download and open",
+                    error ?: sizeLabel?.let { "Tap to open · $it" } ?: metadataHint ?: "Tap to download and open",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                 )

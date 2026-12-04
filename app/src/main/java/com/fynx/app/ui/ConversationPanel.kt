@@ -729,7 +729,9 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     ): Boolean {
         val createdAt = System.currentTimeMillis()
         val localId = "offline-$createdAt-${java.util.UUID.randomUUID()}"
-        val attachmentMetadata = fynxReadAttachmentMetadata(context, sourceUri, mimeType)
+        val attachmentMetadata = withContext(Dispatchers.IO) {
+            fynxReadAttachmentMetadata(context, sourceUri, mimeType)
+        }
         val metadataPayload = attachmentMetadata.toMessagePayload()
         val item = FynxOfflineOutbox.Item(
             id = localId,
