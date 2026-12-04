@@ -88,6 +88,7 @@ fun GroupChatPanel(
     var stopGroupVoiceAction: (() -> Unit)? = null
     var syncing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var sendingGroupMessageIds by remember(group.id) { mutableStateOf(emptySet<String>()) }
     var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -290,24 +291,36 @@ fun GroupChatPanel(
     }
 
     fun sendMessage(message: ChatMessage) {
+        if (message.id in sendingGroupMessageIds) return
         isNewGroupConversation = false
-        messages = messages + message
+        sendingGroupMessageIds = sendingGroupMessageIds + message.id
+        messages = (messages.filterNot { it.id == message.id } + message).sortedBy { it.timestamp }
         saveGroupMessages(context, group.id, messages)
         feedback()
+        val expectedAccountKey = FynxAuthStore.accountStorageKey(context)
+        val requestToken = FynxBackendClient.accessToken(context)
         scope.launch {
-            FynxGroupRemoteClient.sendMessage(context, group.id, message)
-                .onSuccess { server ->
-                    messages = messages.map {
-                        if (it.id == message.id) FynxGroupRemoteClient.toChatMessage(server, currentUsername, FynxBackendClient.baseUrl(context)) else it
-                    }
-                    saveGroupMessages(context, group.id, messages)
-                    error = null
+            val result = FynxGroupRemoteClient.sendMessage(context, group.id, message, expectedAccountKey, requestToken)
+            if (FynxAuthStore.accountStorageKey(context) != expectedAccountKey) return@launch
+            result.onSuccess { server ->
+                messages = messages.map {
+                    if (it.id == message.id) FynxGroupRemoteClient.toChatMessage(server, currentUsername, FynxBackendClient.baseUrl(context)) else it
                 }
-                .onFailure { e ->
-                    messages = messages.filterNot { it.id == message.id }
-                    saveGroupMessages(context, group.id, messages)
-                    error = e.message ?: "Message could not be sent."
+                if (message.messagePayload["temporaryVoiceFile"] == "true") {
+                    runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
                 }
+                saveGroupMessages(context, group.id, messages)
+                sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                error = null
+            }.onFailure { failure ->
+                messages = messages.map {
+                    if (it.id == message.id) it.copy(messagePayload = it.messagePayload + ("deliveryState" to "failed"))
+                    else it
+                }
+                saveGroupMessages(context, group.id, messages)
+                sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                error = failure.message ?: "Message could not be sent. Your attachment is saved here; tap Retry to send it again."
+            }
         }
     }
 
@@ -374,7 +387,8 @@ fun GroupChatPanel(
                     read = true,
                     replyToId = replyTo?.id,
                     attachmentUri = Uri.fromFile(file).toString(),
-                    attachmentType = "audio"
+                    attachmentType = "audio",
+                    messagePayload = mapOf("temporaryVoiceFile" to "true")
                 )
             )
         } else {
@@ -537,6 +551,16 @@ fun GroupChatPanel(
                                         FynxRemoteAudio(message.attachmentUri ?: message.voiceUri.orEmpty(), Modifier.fillMaxWidth())
                                     }
                                     if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
+                                    if (message.messagePayload["deliveryState"] == "failed") {
+                                        TextButton(
+                                            enabled = message.id !in sendingGroupMessageIds,
+                                            onClick = { sendMessage(message.copy(messagePayload = message.messagePayload - "deliveryState")) }
+                                        ) {
+                                            Text(if (message.id in sendingGroupMessageIds) "Retrying…" else "Retry sending")
+                                        }
+                                    } else if (message.id in sendingGroupMessageIds) {
+                                        Text("Sending…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     if (message.edited) Text("edited", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (message.reaction != null) Text(message.reaction!!, style = MaterialTheme.typography.labelSmall)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
