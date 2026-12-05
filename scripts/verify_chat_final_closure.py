@@ -10,6 +10,7 @@ required = {
     "chat settings": APP / "FynxChatSettingsPanel.kt",
     "group settings": APP / "FynxGroupSettingsPanel.kt",
     "group tools": APP / "FynxGroupSocialBatch.kt",
+    "group info": APP / "FynxGroupInfoDialog.kt",
     "chat wallpaper": APP / "FynxChatWallpaper.kt",
     "chat models": APP / "ChatModels.kt",
     "chat store": APP / "FynxChatStore.kt",
@@ -29,6 +30,7 @@ checks = [
     ("chat settings", "FynxChatSettingsPanel.kt", "Chat Settings"),
     ("group settings", "FynxGroupSettingsPanel.kt", "Group settings"),
     ("group tools", "FynxGroupSocialBatch.kt", "FynxGroupSocialDialog"),
+    ("group info", "FynxGroupInfoDialog.kt", "FynxGroupInfoDialog"),
     ("wallpaper", "FynxChatWallpaper.kt", "FynxChatWallpaperBackground"),
     ("unread model", "ChatModels.kt", "unreadCount"),
     ("persistent chat state", "FynxChatStore.kt", "unreadCount"),
@@ -45,6 +47,7 @@ for label, filename in [
     ("active group conversation", "FynxGroupsPanel.kt"),
     ("group settings", "FynxGroupSettingsPanel.kt"),
     ("group tools", "FynxGroupSocialBatch.kt"),
+    ("group info", "FynxGroupInfoDialog.kt"),
 ]:
     source = (APP / filename).read_text(encoding="utf-8")
     if re.search(r"\berror\.message\b|\bit\.message\b", source):
