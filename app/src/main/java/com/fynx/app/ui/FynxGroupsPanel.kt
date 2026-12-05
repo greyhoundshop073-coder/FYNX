@@ -1789,7 +1789,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                                 Icon(Icons.Default.LocationOn, "Location", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                                                 Spacer(Modifier.width(10.dp))
                                                 Column(Modifier.weight(1f)) {
-                                                    Text("Live location point", style = MaterialTheme.typography.titleSmall)
+                                                    Text("Current location", style = MaterialTheme.typography.titleSmall)
                                                     if (latitude != null && longitude != null) {
                                                         Text(String.format(java.util.Locale.US, "%.5f, %.5f", latitude, longitude), style = MaterialTheme.typography.bodySmall)
                                                     } else {
