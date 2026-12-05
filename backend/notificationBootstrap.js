@@ -35,8 +35,8 @@ await patchOnce("server.js", [
 await patchOnce("groupRoutes.js", [
   {
     marker: "import { inspectTrustSafetyText } from './trustSafety.js';",
-    replacement: "import { inspectTrustSafetyText } from './trustSafety.js';\nimport { queueFynxNotification } from './notificationPush.js';",
-    already: "import { queueFynxNotification } from './notificationPush.js';",
+    replacement: "import { inspectTrustSafetyText } from './trustSafety.js';\nimport { queueFynxNotification, notifySocialMentions } from './notificationPush.js';",
+    already: "import { queueFynxNotification, notifySocialMentions } from './notificationPush.js';",
     required: true
   },
   {
@@ -50,8 +50,8 @@ await patchOnce("groupRoutes.js", [
 await patchOnce("socialRoutes.js", [
   {
     marker: 'export function registerSocialRoutes({ app, pool, auth, findUserByUsername }) {',
-    replacement: 'import { queueFynxNotification } from "./notificationPush.js";\n\nexport function registerSocialRoutes({ app, pool, auth, findUserByUsername }) {',
-    already: 'import { queueFynxNotification } from "./notificationPush.js";',
+    replacement: 'import { queueFynxNotification, notifySocialMentions } from "./notificationPush.js";\n\nexport function registerSocialRoutes({ app, pool, auth, findUserByUsername }) {',
+    already: 'import { queueFynxNotification, notifySocialMentions } from "./notificationPush.js";',
     required: true
   },
   {
@@ -71,7 +71,7 @@ await patchOnce("socialRoutes.js", [
 await patchOnce("realtimeIsolationBootstrap.js", [
   {
     marker: 'import { installSocialPostReactions } from "./socialPostReactionBootstrap.js";',
-    replacement: 'import { installSocialPostReactions } from "./socialPostReactionBootstrap.js";\nimport { queueFynxNotification } from "./notificationPush.js";'
+    replacement: 'import { installSocialPostReactions } from "./socialPostReactionBootstrap.js";\nimport { queueFynxNotification, notifySocialMentions } from "./notificationPush.js";'
   },
   {
     marker: "      await client.query('COMMIT');\n      const row = inserted.rows[0];",
