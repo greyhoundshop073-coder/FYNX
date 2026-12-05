@@ -646,7 +646,7 @@ try {
   assert.equal(expiredHistory.statusCode, 200);
   assert.equal(expiredHistory.body.messages.length, 0, "expired group messages must not be returned in history");
 
-  console.log("GROUP MESSAGE + CONTENT POSTGRESQL ROUTE INTEGRATION: GREEN (two-account send/reply, structured contact/location cards, member-only @mention notifications, idempotent notification retry, read receipts, search pagination, message permissions, new-member history privacy, poll creation/voting, event validation and RSVP)");
+  console.log("GROUP MESSAGE + CONTENT POSTGRESQL ROUTE INTEGRATION: GREEN (two-account send/reply, structured contact/location/GIPHY GIF/sticker cards, member-only @mention notifications, idempotent notification retry, read receipts, search pagination, message permissions, new-member history privacy, poll creation/voting, event validation and RSVP)");
 } finally {
   await client.query("DELETE FROM fynx_groups WHERE id=$1", [groupId]).catch(() => {});
   await client.query("DELETE FROM users WHERE id = ANY($1::bigint[])", [[adminId.toString(), memberId.toString(), outsiderId.toString()]]).catch(() => {});
