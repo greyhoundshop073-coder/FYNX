@@ -30,7 +30,7 @@ export function createGiphySearchHandler({ apiKey = () => process.env.GIPHY_API_
     }
     const requestPath = String(req.originalUrl || req.path || "");
     const kind = requestPath.startsWith("/api/stickers") || requestPath.startsWith("/stickers") ? "sticker" : "gif";
-    const query = typeof req.query?.q === "string" ? req.query.q.trim().replace(/\\s+/g, " ") : "";
+    const query = typeof req.query?.q === "string" ? req.query.q.trim().replace(/\s+/g, " ") : "";
     if (query.length > 80) return res.status(400).json({ error: "search query is too long" });
     const rawOffset = req.query?.offset == null ? 0 : Number(req.query.offset);
     if (!Number.isInteger(rawOffset) || rawOffset < 0 || rawOffset > MAX_OFFSET) return res.status(400).json({ error: "invalid search offset" });
@@ -101,8 +101,24 @@ export function createGiphyMediaHandler({ apiKey = () => process.env.GIPHY_API_K
       if (!media.ok) return res.status(502).json({ error: "GIF media could not be downloaded" });
       const contentType = (media.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (contentType !== "image/gif" && contentType !== "image/webp") return res.status(502).json({ error: "GIF provider returned unsupported media" });
-      const bytes = Buffer.from(await media.arrayBuffer());
-      if (!bytes.length || bytes.length > 12 * 1024 * 1024) return res.status(413).json({ error: "GIF media exceeds the supported size" });
+      const declaredLength = Number(media.headers.get("content-length") || 0);
+      if (declaredLength > 12 * 1024 * 1024) return res.status(413).json({ error: "GIF media exceeds the supported size" });
+      if (!media.body) return res.status(502).json({ error: "GIF provider returned an empty media response" });
+      const reader = media.body.getReader();
+      const chunks = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > 12 * 1024 * 1024) {
+          await reader.cancel().catch(() => {});
+          return res.status(413).json({ error: "GIF media exceeds the supported size" });
+        }
+        chunks.push(Buffer.from(value));
+      }
+      const bytes = Buffer.concat(chunks);
+      if (!bytes.length) return res.status(502).json({ error: "GIF provider returned empty media" });
       res.set("Content-Type", contentType);
       res.set("Content-Length", String(bytes.length));
       res.set("Cache-Control", "private, max-age=3600");
