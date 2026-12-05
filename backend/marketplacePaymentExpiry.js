@@ -201,6 +201,8 @@ export async function reconcileTerminalFinancialOperations({ logger = console } 
         if (caseId) {
           await client.query(`UPDATE marketplace_protection_cases SET status='REFUNDED',updated_at=NOW() WHERE id=$1 AND status IN ('OPEN','UNDER_REVIEW')`, [caseId]);
         }
+        // Keep recovery behaviour equivalent to the normal processed-refund webhook.
+        await client.query(`UPDATE marketplace_order_disputes SET status='RESOLVED_BUYER',updated_at=NOW() WHERE order_id=$1 AND status IN ('OPEN','UNDER_REVIEW')`, [op.order_id]);
         const previousOrderStatus = String(op.metadata?.previousOrderStatus || op.order_status || '').toUpperCase();
         if (['PAID','SHIPPED','DELIVERED','INSPECTION'].includes(previousOrderStatus)
           && op.listing_id && Number.isInteger(Number(op.quantity)) && Number(op.quantity) > 0) {

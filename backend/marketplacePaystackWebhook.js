@@ -101,6 +101,9 @@ async function reconcileRefundEvent(client, eventName, refund) {
     await client.query(`UPDATE marketplace_orders SET status='REFUNDED',updated_at=NOW() WHERE id=$1 AND status <> 'REFUNDED'`, [operation.order_id]);
     const caseId = metadata.caseId ? String(metadata.caseId) : null;
     if (caseId) await client.query(`UPDATE marketplace_protection_cases SET status='REFUNDED',updated_at=NOW() WHERE id=$1 AND status IN ('OPEN','UNDER_REVIEW')`, [caseId]);
+    // A processed provider refund must close the linked marketplace dispute too;
+    // otherwise buyer/seller views and future protection checks can remain stuck.
+    await client.query(`UPDATE marketplace_order_disputes SET status='RESOLVED_BUYER',updated_at=NOW() WHERE order_id=$1 AND status IN ('OPEN','UNDER_REVIEW')`, [operation.order_id]);
     await client.query(`UPDATE marketplace_escrows SET status='REFUNDED',refunded_at=COALESCE(refunded_at,NOW()),updated_at=NOW() WHERE order_id=$1 AND status IN ('REFUND_PENDING','DISPUTED')`, [operation.order_id]);
     const previousOrderStatus = String(operation.metadata?.previousOrderStatus || operation.order_status || '').toUpperCase();
     const inventoryWasStillReserved = ['PAID', 'SHIPPED', 'DELIVERED', 'INSPECTION'].includes(previousOrderStatus);
