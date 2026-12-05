@@ -665,6 +665,11 @@ fun GroupChatPanel(
                                         if (giphyId.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) {
                                             FynxRemoteMedia("/api/gifs/media/$giphyId", "gif", Modifier.sizeIn(maxWidth = 290.dp, maxHeight = 240.dp), autoPlay = true, allowImagePreview = false, allowVideoPreview = false)
                                         }
+                                    } else if (message.messageType == "sticker" && message.messagePayload["provider"] == "giphy" && message.messagePayload["mediaKind"] == "sticker") {
+                                        val stickerId = message.messagePayload["giphyId"].orEmpty()
+                                        if (stickerId.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) {
+                                            FynxRemoteMedia("/api/stickers/media/$stickerId", "gif", Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp), autoPlay = true, allowImagePreview = false, allowVideoPreview = false)
+                                        }
                                     } else if (message.messageType == "sticker") {
                                         val stickerEmoji = message.messagePayload["emoji"].orEmpty()
                                         if (stickerEmoji.isNotBlank()) Text(stickerEmoji, style = MaterialTheme.typography.displayLarge)
@@ -882,6 +887,10 @@ fun GroupChatPanel(
                             onGifSelected = { giphyId, title ->
                                 showEmojiPanel = false
                                 sendMessage(ChatMessage(text = title.take(120).ifBlank { "GIF" }, fromMe = true, id = UUID.randomUUID().toString(), messageType = "gif", messagePayload = mapOf("provider" to "giphy", "giphyId" to giphyId, "title" to title.take(120))))
+                            },
+                            onGiphyStickerSelected = { stickerId, title ->
+                                showEmojiPanel = false
+                                sendMessage(ChatMessage(text = "Sticker", fromMe = true, id = UUID.randomUUID().toString(), messageType = "sticker", messagePayload = mapOf("provider" to "giphy", "mediaKind" to "sticker", "giphyId" to stickerId, "title" to title.take(120))))
                             }
                         )
                     }
