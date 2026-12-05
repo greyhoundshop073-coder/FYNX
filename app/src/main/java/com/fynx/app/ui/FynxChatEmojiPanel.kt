@@ -34,11 +34,14 @@ private val FynxEmojiCategories = linkedMapOf(
 )
 
 @Composable
-fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) -> Unit, onAddSticker: (() -> Unit)? = null, onAddGif: (() -> Unit)? = null, onClose: (() -> Unit)? = null, onStickerSelected: ((String) -> Unit)? = null, onGifSelected: ((String, String) -> Unit)? = null) {
+fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) -> Unit, onAddSticker: (() -> Unit)? = null, onAddGif: (() -> Unit)? = null, onClose: (() -> Unit)? = null, onStickerSelected: ((String) -> Unit)? = null, onGifSelected: ((String, String) -> Unit)? = null, onGiphyStickerSelected: ((String, String) -> Unit)? = null) {
     val context = LocalContext.current
     var gifResults by remember { mutableStateOf<List<FynxGifPickerItem>>(emptyList()) }
     var gifLoading by remember { mutableStateOf(false) }
     var gifError by remember { mutableStateOf<String?>(null) }
+    var stickerResults by remember { mutableStateOf<List<FynxGifPickerItem>>(emptyList()) }
+    var stickerLoading by remember { mutableStateOf(false) }
+    var stickerError by remember { mutableStateOf<String?>(null) }
     var mode by remember { mutableStateOf("Emoji") }
     var category by remember { mutableStateOf("Recent") }
     var query by remember { mutableStateOf("") }
@@ -46,28 +49,31 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
     val source = if (category == "Recent") recent else FynxEmojiCategories[category].orEmpty()
     val emojis = source.filter { query.isBlank() || it.contains(query, ignoreCase = true) }
     LaunchedEffect(mode, query) {
-        if (mode != "GIF" || onGifSelected == null) return@LaunchedEffect
+        if (mode != "GIF" && mode != "Stickers") return@LaunchedEffect
+        if (mode == "GIF" && onGifSelected == null) return@LaunchedEffect
+        if (mode == "Stickers" && onGiphyStickerSelected == null) return@LaunchedEffect
         delay(350)
-        gifLoading = true
-        gifError = null
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val path = "/api/gifs?limit=24" + if (encoded.isBlank()) "" else "&q=$encoded"
+        val isStickerSearch = mode == "Stickers"
+        if (isStickerSearch) { stickerLoading = true; stickerError = null } else { gifLoading = true; gifError = null }
+        val path = (if (isStickerSearch) "/api/stickers?limit=24" else "/api/gifs?limit=24") + if (encoded.isBlank()) "" else "&q=$encoded"
         FynxBackendClient.get(context, path).onSuccess { raw ->
             val root = JSONObject(raw)
             val items = root.optJSONArray("results")
-            gifResults = buildList {
+            val parsed = buildList {
                 if (items != null) for (index in 0 until items.length()) {
                     val item = items.optJSONObject(index) ?: continue
                     val id = item.optString("id").trim()
-                    if (id.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) add(FynxGifPickerItem(id, item.optString("title", "GIPHY GIF")))
+                    if (id.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) add(FynxGifPickerItem(id, item.optString("title", if (isStickerSearch) "GIPHY sticker" else "GIPHY GIF")))
                 }
             }
-            if (gifResults.isEmpty()) gifError = if (query.isBlank()) "No trending GIFs are available right now." else "No GIFs matched your search."
+            if (isStickerSearch) { stickerResults = parsed; if (parsed.isEmpty()) stickerError = if (query.isBlank()) "No trending stickers are available right now." else "No stickers matched your search." }
+            else { gifResults = parsed; if (parsed.isEmpty()) gifError = if (query.isBlank()) "No trending GIFs are available right now." else "No GIFs matched your search." }
         }.onFailure { error ->
-            gifResults = emptyList()
-            gifError = error.message?.take(120) ?: "GIF search is temporarily unavailable."
+            if (isStickerSearch) { stickerResults = emptyList(); stickerError = error.message?.take(120) ?: "Sticker search is temporarily unavailable." }
+            else { gifResults = emptyList(); gifError = error.message?.take(120) ?: "GIF search is temporarily unavailable." }
         }
-        gifLoading = false
+        if (isStickerSearch) stickerLoading = false else gifLoading = false
     }
     Surface(modifier = modifier.fillMaxWidth(), tonalElevation = 4.dp) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
@@ -103,15 +109,10 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
                     "Love hands" to "🫶", "Cat" to "🐱", "Dog" to "🐶", "Fox" to "🦊", "Panda" to "🐼", "Frog" to "🐸",
                     "Unicorn" to "🦄", "Pizza" to "🍕", "Rocket" to "🚀", "Football" to "⚽", "Gaming" to "🎮", "Rainbow" to "🌈", "Diamond" to "💎"
                 ).filter { query.isBlank() || it.first.contains(query, ignoreCase = true) || it.second.contains(query) }
-                Text("FYNX Essentials · Tap to send", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 5.dp))
-                LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 280.dp), contentPadding = PaddingValues(4.dp)) {
+                Text("FYNX Essentials", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 5.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 180.dp), contentPadding = PaddingValues(4.dp)) {
                     items(stickerPack) { sticker ->
-                        Surface(
-                            onClick = { onStickerSelected?.invoke(sticker.second) },
-                            modifier = Modifier.padding(3.dp).aspectRatio(1f),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
+                        Surface(onClick = { onStickerSelected?.invoke(sticker.second) }, modifier = Modifier.padding(3.dp).aspectRatio(1f), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                             Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
                                 Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                     Text(sticker.second, style = MaterialTheme.typography.headlineMedium)
@@ -120,6 +121,19 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
                             }
                         }
                     }
+                }
+                if (onGiphyStickerSelected != null) {
+                    Text("GIPHY stickers · Powered by GIPHY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 5.dp))
+                    if (stickerLoading) Box(Modifier.fillMaxWidth().height(130.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
+                    else if (stickerResults.isNotEmpty()) {
+                        LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 220.dp), contentPadding = PaddingValues(4.dp)) {
+                            items(stickerResults, key = { it.id }) { sticker ->
+                                Surface(onClick = { onGiphyStickerSelected(sticker.id, sticker.title) }, modifier = Modifier.padding(4.dp).aspectRatio(1f), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                                    FynxRemoteMedia(mediaUrl = "/api/stickers/media/${sticker.id}?preview=1", type = "gif", modifier = Modifier.fillMaxSize(), autoPlay = true, allowImagePreview = false, allowVideoPreview = false)
+                                }
+                            }
+                        }
+                    } else Text(stickerError ?: "Search or browse trending stickers.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { onAddSticker?.invoke() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add a sticker image")
