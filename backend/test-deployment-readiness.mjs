@@ -45,5 +45,8 @@ assert.equal(invalidDatabase.ready, false);
 assert.equal(invalidDatabase.checks.database, "unavailable");
 
 const serialized = JSON.stringify(healthy);
-assert.doesNotMatch(serialized, /secret|password|key|token|postgres:///i);
+for (const marker of ["secret", "password", "key", "token"]) {
+  assert.equal(serialized.toLowerCase().includes(marker), false, `readiness output must not expose ${marker}`);
+}
+assert.equal(serialized.includes("postgres://"), false, "readiness output must not expose a database URL");
 console.log("FYNX backend readiness tests GREEN: database, JWT, media provider, unknown states and secret-safe output.");
