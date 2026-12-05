@@ -6,6 +6,10 @@ APP = ROOT / "app/src/main/java/com/fynx/app/ui"
 chat = (APP / "FynxChatSettingsPanel.kt").read_text(encoding="utf-8")
 wallpaper = (APP / "FynxChatWallpaper.kt").read_text(encoding="utf-8")
 groups = (APP / "FynxGroupsPanel.kt").read_text(encoding="utf-8")
+conversation = (APP / "ConversationPanel.kt").read_text(encoding="utf-8")
+emoji = (APP / "FynxChatEmojiPanel.kt").read_text(encoding="utf-8")
+messaging = (APP / "FynxProductionMessaging.kt").read_text(encoding="utf-8")
+server = (ROOT / "backend/server.js").read_text(encoding="utf-8")
 
 # The production panel uses the title "Chat Settings" (title case), while
 # the wallpaper implementation owns the personalization dialog title
@@ -15,6 +19,33 @@ checks = {
     "chat settings": [("Chat Settings" in chat or "Chat settings" in chat), "FynxChatWallpaperBackground" in chat],
     "wallpaper foundation": ["FynxChatWallpaperBackground" in wallpaper, "wallpaper" in wallpaper],
     "group settings entry": ["Group settings" in groups],
+    "per-chat bubble width and corner controls persist and apply to the live message renderer": [
+        "chatBubbleWidth(context, chatUsername)" in chat and "setChatBubbleWidth(context, chatUsername, it)" in chat and
+        "chatBubbleCornerRadius(context, chatUsername)" in chat and "setChatBubbleCornerRadius(context, chatUsername, it)" in chat,
+        "FynxConversationPreferences.chatBubbleWidth(context, chat.username)" in conversation and
+        "FynxConversationPreferences.chatBubbleCornerRadius(context, chat.username).dp" in conversation,
+    ],
+    "per-chat name color and night mode are exposed and applied": [
+        "setChatNameColor(context, chatUsername, option)" in chat and "setChatNightMode(context, chatUsername, it)" in chat,
+        "FynxConversationPreferences.chatNameColor(context, chat.username)" in conversation and
+        "FynxConversationPreferences.chatNightMode(context, chat.username)" in conversation,
+    ],
+    "chat appearance uses horizontally browsable visual theme swatches and live preview": [
+        "horizontalScroll(rememberScrollState())" in chat and "FynxGlassThemeId.entries.forEach" in chat and
+        "cornerRadius = bubbleCorners" in chat and "widthFraction = bubbleWidth" in chat,
+    ],
+    "sticker tab contains a built-in selectable pack rather than an empty placeholder": [
+        '"FYNX Essentials · Tap to send"' in emoji and "onStickerSelected?.invoke(sticker)" in emoji,
+        'onStickerSelected = { sticker ->' in conversation and 'sendStructuredMessage(' in conversation and
+        'mapOf("emoji" to sticker, "pack" to "FYNX Essentials")' in conversation,
+        'message.messageType == "sticker" && message.messagePayload["emoji"]' in conversation,
+        'payload["emoji"].isNullOrBlank()' in messaging and "builtInSticker" in server,
+    ],
+    "GIF upload path remains explicit and requires an actual uploaded GIF media item": [
+        'mediaPicker.launch(arrayOf("image/gif"))' in conversation,
+        'normalizedType == "gif" && normalizedMediaId == null' in messaging,
+        "messageType === 'gif' && !Number.isInteger(mediaId)" in server,
+    ],
     "message preview preference is exposed and applied to notifications": ["chatMessagePreviews" in chat and "ChatSwitchRow(\"Message previews\"" in chat and "setChatMessagePreviews" in chat, "chatMessagePreviews(this, chatUsername)" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxFirebaseMessagingService.kt").read_text(encoding="utf-8")],
     "read receipt preference is exposed and gates remote read acknowledgements": ["chatReadReceipts" in chat and "ChatSwitchRow(\"Read receipts\"" in chat and "setChatReadReceipts" in chat, "chatReadReceipts(context, chat.username)" in (ROOT / "app/src/main/java/com/fynx/app/ui/ConversationPanel.kt").read_text(encoding="utf-8")],
 }
