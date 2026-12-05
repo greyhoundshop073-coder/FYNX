@@ -2,6 +2,7 @@ import { getFynxDatabasePool } from "./databasePool.js";
 import pg from 'pg';
 import jwt from 'jsonwebtoken';
 import { inspectTrustSafetyText } from './trustSafety.js';
+import { notifyGroupMessageMentions } from "./notificationPush.js";
 const { Pool } = pg;
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const JWT_SECRET = process.env.JWT_SECRET || '';
@@ -256,6 +257,15 @@ export function registerGroupRoutes({ app }) {
       }const row=(await pool.query(`SELECT m.id,m.text,m.attachment_media_id,m.attachment_type,m.voice_duration_ms,m.message_type,m.message_payload,m.attachment_file_name,m.attachment_mime_type,m.attachment_byte_size,m.reply_to_id,m.reaction,m.edited_at,m.deleted_at,m.pinned,m.created_at,m.expires_at,u.username AS sender_username,COALESCE((SELECT json_agg(reader.username ORDER BY receipt.read_at) FROM fynx_group_message_reads receipt JOIN users reader ON reader.id=receipt.user_id WHERE receipt.message_id=m.id),'[]'::json) AS read_by FROM fynx_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.id=$1 AND m.group_id=$2 AND (m.expires_at IS NULL OR m.expires_at>NOW()) LIMIT 1`,[id,groupId])).rows[0];
       const message = messageJson(row);
       await broadcastGroupMessage(groupId, message);
+      if (insertedMessage.rowCount > 0) {
+        await notifyGroupMessageMentions(pool, {
+          groupId,
+          messageId: id,
+          authorId: req.user.sub,
+          authorUsername: message.senderUsername,
+          text
+        }).catch(error => console.error('group mention notification failed', error));
+      }
       res.status(201).json({message});}catch(error){console.error('group message send',error);return res.status(500).json({error:'group message send failed'});}});
 
   const getMessage = async (groupId,messageId,userId) => (await pool.query(`SELECT m.*,gm.role FROM fynx_group_messages m JOIN fynx_group_members gm ON gm.group_id=m.group_id AND gm.user_id=$3 JOIN fynx_groups g ON g.id=m.group_id WHERE m.id=$1 AND m.group_id=$2 AND (m.expires_at IS NULL OR m.expires_at>NOW()) AND (g.show_history_to_new_members IS DISTINCT FROM FALSE OR m.created_at >= gm.created_at) AND NOT EXISTS (SELECT 1 FROM fynx_group_member_blocks block WHERE block.group_id=m.group_id AND block.blocker_user_id=$3 AND block.blocked_user_id=m.sender_id) LIMIT 1`,[messageId,groupId,userId])).rows[0] || null;
