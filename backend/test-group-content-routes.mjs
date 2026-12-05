@@ -263,6 +263,24 @@ try {
   const stickerHistory = await call("GET", messagePath, params, memberId, {}, { q: "Sticker" });
   assert.deepEqual(stickerHistory.body?.messages?.find(item => item.id === stickerMessageId)?.messagePayload, stickerPayload);
 
+  const giphyStickerId = randomUUID();
+  const giphyStickerPayload = { provider: "giphy", mediaKind: "sticker", giphyId: "fynx_sticker123", title: "Celebration sticker" };
+  const giphyStickerSend = await call("POST", messagePath, params, adminId, {
+    id: giphyStickerId, text: "Sticker", messageType: "sticker", messagePayload: giphyStickerPayload
+  });
+  assert.equal(giphyStickerSend.statusCode, 201, "groups must accept validated GIPHY sticker references without uploaded media");
+  assert.deepEqual(giphyStickerSend.body?.message?.messagePayload, giphyStickerPayload);
+  const giphyStickerHistory = await call("GET", messagePath, params, memberId, {}, { q: "Sticker" });
+  assert.deepEqual(giphyStickerHistory.body?.messages?.find(item => item.id === giphyStickerId)?.messagePayload, giphyStickerPayload, "group history must preserve GIPHY sticker IDs and media kind");
+
+  await client.query("UPDATE fynx_groups SET send_media=FALSE WHERE id=$1", [groupId]);
+  const blockedGiphySticker = await call("POST", messagePath, params, memberId, {
+    id: randomUUID(), text: "Sticker", messageType: "sticker", messagePayload: giphyStickerPayload
+  });
+  assert.equal(blockedGiphySticker.statusCode, 403, "group media permission must block GIPHY stickers");
+  assert.equal(blockedGiphySticker.body?.code, "GROUP_SEND_MEDIA_DISABLED");
+  await client.query("UPDATE fynx_groups SET send_media=TRUE WHERE id=$1", [groupId]);
+
   const invalidSticker = await call("POST", messagePath, params, adminId, {
     id: randomUUID(), text: "Sticker", messageType: "sticker",
     messagePayload: { emoji: "🎉", pack: "Untrusted Pack" }
