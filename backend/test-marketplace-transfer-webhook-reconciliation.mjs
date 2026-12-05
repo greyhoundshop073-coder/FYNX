@@ -63,4 +63,25 @@ assert.equal(marketplacePayoutWebhookAccountingMatches(operation({metadata:{mark
  assert.ok(blocked); assert.match(blocked.params[0],/amount or currency does not match/);
  assert.ok(find(c,"SET status='DISPUTED'")); assert.equal(find(c,"SET status='SUCCEEDED'"),undefined);
 }
-console.log('Marketplace payout webhook reconciliation tests passed (24 assertions)');
+{
+ const c=fakeClient();
+ await reconcileTransferEvent(c,'transfer.success',transfer({status:'failed'}));
+ const blocked=find(c,"SET status='BLOCKED'");
+ assert.ok(blocked); assert.match(blocked.params[0],/event and transfer status do not agree/);
+ assert.ok(find(c,"SET status='DISPUTED'")); assert.equal(find(c,"SET status='SUCCEEDED'"),undefined);
+}
+{
+ const c=fakeClient();
+ await reconcileTransferEvent(c,'transfer.failed',transfer({status:'success'}));
+ const blocked=find(c,"SET status='BLOCKED'");
+ assert.ok(blocked); assert.match(blocked.params[0],/event and transfer status do not agree/);
+ assert.ok(find(c,"SET status='DISPUTED'")); assert.equal(find(c,"SET status='SUCCEEDED'"),undefined);
+}
+{
+ const c=fakeClient();
+ await reconcileTransferEvent(c,'transfer.success',transfer({currency:'USD'}));
+ const blocked=find(c,"SET status='BLOCKED'");
+ assert.ok(blocked); assert.match(blocked.params[0],/amount or currency does not match/);
+ assert.ok(find(c,"SET status='DISPUTED'")); assert.equal(find(c,"SET status='SUCCEEDED'"),undefined);
+}
+console.log('Marketplace payout webhook reconciliation regression cases passed');

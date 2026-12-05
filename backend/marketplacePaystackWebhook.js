@@ -155,6 +155,22 @@ export async function reconcileTransferEvent(client, eventName, transfer) {
   const eventReference = reference || transferCode;
   const metadata = { ...(operation.metadata || {}), transferEvent: eventName, transferStatus: providerStatus,
     transferReference: reference || null, transferCode: transferCode || null, transferUpdatedAt: new Date().toISOString() };
+  const expectedEventStatus = {
+    'transfer.success': 'success',
+    'transfer.failed': 'failed',
+    'transfer.reversed': 'reversed'
+  }[eventName];
+  if (expectedEventStatus && providerStatus !== expectedEventStatus) {
+    await client.query(`UPDATE marketplace_financial_operations SET status='BLOCKED',failure_reason=$1,metadata=$2::jsonb,updated_at=NOW()
+      WHERE id=$3 AND status IN ('PENDING','FAILED')`, [
+      'Paystack transfer webhook event and transfer status do not agree; manual financial reconciliation is required',
+      JSON.stringify({ ...metadata, expectedEventStatus, payoutSuccessNeedsManualReconciliation: true }),
+      operation.id
+    ]);
+    await client.query(`UPDATE marketplace_escrows SET status='DISPUTED',updated_at=NOW()
+      WHERE order_id=$1 AND status IN ('HELD','RELEASE_ELIGIBLE','RELEASE_PENDING')`, [operation.order_id]);
+    return true;
+  }
   const providerAmount = Number(transfer?.amount);
   const expectedAmount = amountSubunit(operation.amount, operation.currency);
   const providerCurrency = String(transfer?.currency || '').trim().toUpperCase();
