@@ -520,6 +520,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var showInvitesDirectly by remember { mutableStateOf(false) }
     var showPollsDirectly by remember { mutableStateOf(false) }
     var showContactShare by remember { mutableStateOf(false) }
+    var showLocationShare by remember { mutableStateOf(false) }
+    var pendingGroupLatitude by remember { mutableStateOf<Double?>(null) }
+    var pendingGroupLongitude by remember { mutableStateOf<Double?>(null) }
     var pendingContactName by remember { mutableStateOf("") }
     var pendingContactPhone by remember { mutableStateOf("") }
     var pendingContactUsername by remember { mutableStateOf("") }
@@ -1060,14 +1063,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     syncMessage = "FYNX could not get a current location fix. Turn on device location and try again."
                     return@launch
                 }
-                shareGroupTextMessage(
-                    content = "Shared location",
-                    messageType = "location",
-                    messagePayload = mapOf(
-                        "latitude" to location.latitude.toString(),
-                        "longitude" to location.longitude.toString()
-                    )
-                )
+                pendingGroupLatitude = location.latitude
+                pendingGroupLongitude = location.longitude
+                showLocationShare = true
             }
         }
     }
@@ -2317,6 +2315,47 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         }, onMedia = { uri, type ->
             sendGroupAttachment(uri, type)
         }, openContentInitially = showPollsDirectly, openInvitesInitially = showInvitesDirectly)
+        if (showLocationShare && pendingGroupLatitude != null && pendingGroupLongitude != null) {
+            AlertDialog(
+                onDismissRequest = { showLocationShare = false },
+                title = { Text("Share current location") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.LocationOn, "Location", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
+                        Text("Send your current location to this group?", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            String.format(java.util.Locale.US, "%.5f, %.5f", pendingGroupLatitude, pendingGroupLongitude),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = canSendMessages && !sending, onClick = {
+                        val latitude = pendingGroupLatitude ?: return@TextButton
+                        val longitude = pendingGroupLongitude ?: return@TextButton
+                        shareGroupTextMessage(
+                            content = "Shared location",
+                            messageType = "location",
+                            messagePayload = mapOf(
+                                "latitude" to latitude.toString(),
+                                "longitude" to longitude.toString()
+                            )
+                        )
+                        showLocationShare = false
+                        pendingGroupLatitude = null
+                        pendingGroupLongitude = null
+                    }) { Text("Send location") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showLocationShare = false
+                        pendingGroupLatitude = null
+                        pendingGroupLongitude = null
+                    }) { Text("Cancel") }
+                }
+            )
+        }
         if (showContactShare) {
             AlertDialog(
                 onDismissRequest = { showContactShare = false },
