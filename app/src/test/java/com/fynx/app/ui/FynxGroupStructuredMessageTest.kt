@@ -33,6 +33,21 @@ class FynxGroupStructuredMessageTest {
     }
 
     @Test
+    fun mapsGiphyStickerPayloadFromRealtimeAndHistoryMessageShape() {
+        val remote = FynxGroupRemoteClient.fromRealtimeMessage(
+            """{"id":"sticker-12345678","text":"Sticker","senderUsername":"alice","timestamp":1700000000000,"messageType":"sticker","messagePayload":{"provider":"giphy","mediaKind":"sticker","giphyId":"celebrate_123","title":"Celebrate","secret":"ignored"}}"""
+        ) ?: error("GIPHY sticker message did not parse")
+
+        val message = FynxGroupRemoteClient.toChatMessage(remote, "bob", "https://fynx.app")
+        assertEquals("sticker", message.messageType)
+        assertEquals("giphy", message.messagePayload["provider"])
+        assertEquals("sticker", message.messagePayload["mediaKind"])
+        assertEquals("celebrate_123", message.messagePayload["giphyId"])
+        assertEquals("Celebrate", message.messagePayload["title"])
+        assertNull(message.messagePayload["secret"])
+    }
+
+    @Test
     fun groupVideoNotesUseNoTextCaptionSoTheCircleRemainsMediaOnly() {
         assertEquals("", fynxGroupAttachmentMessageText("video_note"))
         assertEquals("Video", fynxGroupAttachmentMessageText("video"))
