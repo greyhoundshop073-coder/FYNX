@@ -291,7 +291,7 @@ object FynxGroupRemoteClient {
                 if (mediaType != null) put("attachmentType", mediaType)
                 if (message.replyToId != null) put("replyToId", message.replyToId)
                 if (message.voiceDurationMs > 0L) put("voiceDurationMs", message.voiceDurationMs)
-                if (message.messageType in setOf("location", "contact")) { put("messageType", message.messageType); put("messagePayload", JSONObject(message.messagePayload)) }
+                if (message.messageType in setOf("location", "contact", "gif", "sticker")) { put("messageType", message.messageType); put("messagePayload", JSONObject(message.messagePayload)) }
                 val metadata = message.messagePayload.filterKeys { it in setOf("attachmentFileName", "attachmentMimeType", "attachmentByteSize") }
                 if (metadata.isNotEmpty()) put("attachmentMetadata", JSONObject(metadata))
             }
@@ -591,7 +591,19 @@ object FynxGroupRemoteClient {
     private fun toRemoteMessage(o:JSONObject):RemoteMessage {
         val rawId=o.optString("id").trim()
         val safeId=rawId.ifBlank { "group-response-" + o.optLong("timestamp") + "-" + o.optString("senderUsername").hashCode() }
-        val messagePayload = o.optJSONObject("messagePayload")?.let { payload -> buildMap { val keys=payload.keys(); while(keys.hasNext()){ val key=keys.next(); val value=payload.opt(key); if(key in setOf("latitude","longitude","displayName","phone","username") && value!=null && value!=JSONObject.NULL) put(key,value.toString()) } } } ?: emptyMap()
+        val messagePayload = o.optJSONObject("messagePayload")?.let { payload -> buildMap {
+            val keys=payload.keys()
+            while(keys.hasNext()) {
+                val key=keys.next()
+                val value=payload.opt(key)
+                val allowed = key in setOf("latitude","longitude","displayName","phone","username") ||
+                    (key == "provider" && value == "giphy") ||
+                    (key == "giphyId" && value is String && value.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) ||
+                    (key == "title" && value is String && value.length <= 120)
+                if(allowed && value!=null && value!=JSONObject.NULL) put(key,value.toString())
+            }
+        } } ?: emptyMap()
+        val parsedMessageType=o.optString("messageType","text").takeIf { it in setOf("text","location","contact","gif","sticker") } ?: "text"
         val attachmentMetadata = o.optJSONObject("attachmentMetadata")?.let { metadata ->
             buildMap {
                 val keys = metadata.keys()
@@ -602,7 +614,7 @@ object FynxGroupRemoteClient {
                 }
             }
         } ?: emptyMap()
-        return RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") && it > 0L },o.optLong("voiceDurationMs").coerceIn(0L,120_000L),attachmentMetadata,o.optString("messageType","text").takeIf { it in setOf("text","location","contact") } ?: "text",messagePayload)
+        return RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") && it > 0L },o.optLong("voiceDurationMs").coerceIn(0L,120_000L),attachmentMetadata,parsedMessageType,messagePayload)
     }
     fun toChatMessage(m: RemoteMessage, currentUsername: String, baseUrl: String): ChatMessage {
         val fromMe = m.senderUsername.equals(currentUsername.removePrefix("@"), true)
