@@ -16,7 +16,7 @@ class FynxGroupMentionTest {
 
     @Test
     fun ignoresEmailAddressesAndHandlesEmbeddedInsideWords() {
-        val text = "mail ada@example.com or foo@ada; mention @ada instead"
+        val text = "mail ada@example.com or foo@ada; address @ada@example.com; mention @ada instead"
         val ranges = fynxGroupMentionRanges(text, listOf("ada"))
         assertEquals(listOf("@ada"), ranges.map { text.substring(it.first, it.last + 1) })
     }
