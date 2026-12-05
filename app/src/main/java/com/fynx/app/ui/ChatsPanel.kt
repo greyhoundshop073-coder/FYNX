@@ -344,9 +344,10 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                             )
                         }
                         items(groups, key = { "group:" + it.id }) { group ->
-                            Card(
+                            FynxClickableSurface(
                                 onClick = { onOpenGroup(group.id) },
                                 modifier = Modifier.fillMaxWidth(),
+                                style = FynxSurfaceStyle.GLASS,
                                 shape = FynxDesign.CardShape,
                             ) {
                                 ListItem(
