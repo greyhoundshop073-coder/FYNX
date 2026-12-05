@@ -272,3 +272,15 @@ The artifact contains genuine ADB screenshots and UI hierarchy XML from the inst
 GitHub reports PR #638 still **open, draft and unmerged**, with `mergeable=false`. Its base integration branch has advanced since the recorded PR base SHA. This requires a deliberate conflict-aware comparison/synchronization with the integration branch before merge; this Chat/Groups pass did not overwrite or merge other workstreams. Marketplace production code remains untouched. No merge, release, deployment or APK publication was performed.
 
 **Acceptance conclusion:** implementation and exact-head automated CI are green; emulator UI capture is partial and clearly bounded; physical-device and live-service acceptance remains outstanding. Do not describe the whole Chat/Groups workstream as fully production-certified.
+
+
+## GIPHY GIF integration — 2026-12-05
+
+- Added authenticated backend routes `GET /api/gifs` and `GET /api/stickers` for trending/search results, with safe-rating filtering, bounded query/offset/limit inputs, provider quota budget, short-lived search cache, and server-only `GIPHY_API_KEY` access.
+- Added authenticated `GET /api/gifs/media/:id` proxy. Android sends only a validated GIPHY ID; the backend resolves and fetches the media from an HTTPS GIPHY CDN hostname, enforces a 12 MB response cap, and never returns the provider API key or upstream media URL to the app.
+- Private Chat GIF tab now searches and browses trending GIPHY items, previews them through the FYNX backend proxy, and sends structured `message_type=gif` messages containing provider + GIPHY ID. The same structured payload is retained by the private-chat offline outbox.
+- Existing local FYNX Essentials sticker pack remains selectable; GIPHY sticker search endpoint is present but has not yet been wired into the Android sticker tab. Group GIF browsing/sending is also not included in this private-chat integration.
+- Added `backend/verify-giphy-routes.mjs` and made Backend CI syntax-check and run it. Test coverage includes trending/search, sticker endpoint routing, invalid input/media IDs, missing-key behavior, secret non-disclosure and media-host allowlisting.
+- The owner reports adding `GIPHY_API_KEY` to Railway. This environment value cannot be read from the GitHub repository; it has not been independently verified from Railway in this session. The code changes remain in PR #638 and have not been deployed. Railway project/service environment must contain the variable on the backend service that serves the app's configured production API URL.
+- **Verification:** the GIPHY-specific Backend CI step passed on the exact-head workflow while the overall backend validation and Android/parity/closure workflows were still running. Do not treat the full exact-head suite as green until all four checks finish.
+- **Live provider acceptance pending:** after the branch is deployed to the intended Railway backend, confirm authenticated `/api/gifs` returns results and the app can preview/send/receive an animated GIF on two approved accounts. Do not use a live production user account for test messages.
