@@ -223,7 +223,7 @@ fun FynxChatSettingsPanel(chatUsername: String, onBack: () -> Unit = {}, onClear
                     .height(250.dp)
                     .clip(RoundedCornerShape(18.dp))
             ) {
-                FynxChatWallpaperBackground(wallpaperOverride = wallpaper, settingsKey = chatUsername) {
+                FynxChatWallpaperBackground(wallpaperOverride = if (nightMode && wallpaper == FynxGlassThemeId.LIGHT.label) FynxGlassThemeId.AURORA.label else wallpaper, settingsKey = chatUsername) {
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -242,7 +242,9 @@ fun FynxChatSettingsPanel(chatUsername: String, onBack: () -> Unit = {}, onClear
                             outgoing = false,
                             transparency = bubbleTransparency,
                             lighting = bubbleLighting,
-                            gradient = bubbleGradient
+                            gradient = bubbleGradient,
+                            cornerRadius = bubbleCorners,
+                            widthFraction = bubbleWidth
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             GlassPreviewBubble(
@@ -371,9 +373,11 @@ private fun GlassPreviewBubble(
     outgoing: Boolean,
     transparency: Float = 0.90f,
     lighting: Float = 0.58f,
-    gradient: Float = 0.70f
+    gradient: Float = 0.70f,
+    cornerRadius: Float = 17f,
+    widthFraction: Float = 0.82f
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(cornerRadius.dp)
     val brush = if (outgoing) {
         Brush.horizontalGradient(listOf(palette.outgoingStart, palette.outgoingEnd.copy(alpha = gradient.coerceIn(0f, 1f))))
     } else {
@@ -381,7 +385,7 @@ private fun GlassPreviewBubble(
     }
     Box(
         modifier = Modifier
-            .fillMaxWidth(if (outgoing) 0.78f else 0.84f)
+            .fillMaxWidth((widthFraction * if (outgoing) 0.94f else 0.88f).coerceIn(0.35f, 0.96f))
             .background(brush, shape)
             .border(1.dp, palette.bubbleRim.copy(alpha = (lighting * transparency).coerceIn(0f, 1f)), shape)
     ) {
