@@ -1418,13 +1418,6 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     Text("${selectedGroup?.members?.size ?: 0} members", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted, maxLines = 1)
                 }
                 IconButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Text("Call", color = glassPalette.messageMuted.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                }
-                IconButton(
                     onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" },
                     modifier = Modifier.size(40.dp)
                 ) {
