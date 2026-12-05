@@ -352,7 +352,7 @@ fun FynxHomeDiscoveryViewer(
         updateVideo(video.id) { it.copy(followedByCurrentUser = desired) }
         busyPostIds = busyPostIds + video.id
         scope.launch {
-            FynxRemoteSocialClient.follow(context, video.authorUsername, desired).onSuccess { following ->
+            FynxRemoteSocialClient.follow(context, video.authorUsername, before.followedByCurrentUser).onSuccess { following ->
                 updateVideo(video.id) { it.copy(followedByCurrentUser = following) }
                 if (following) FynxDiscoveryClient.recordEngagement(context, "FOLLOW", video.id)
             }.onFailure { failure ->

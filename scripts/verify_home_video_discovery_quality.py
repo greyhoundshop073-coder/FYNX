@@ -4,6 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 discovery = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxHomeDiscoverySection.kt").read_text(encoding="utf-8")
 home = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxRemoteHomeSocialPanel.kt").read_text(encoding="utf-8")
 client = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxDiscoveryClient.kt").read_text(encoding="utf-8")
+remote_social_client = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxRemoteSocialClient.kt").read_text(encoding="utf-8")
 backend = (ROOT / "backend/discoveryRoutes.js").read_text(encoding="utf-8")
 navigation = (ROOT / "scripts/verify_authenticated_runtime_navigation.py").read_text(encoding="utf-8")
 comments = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxHomeCommentsPanel.kt").read_text(encoding="utf-8")
@@ -168,7 +169,9 @@ checks = [
     (
         "full-screen Discovery exposes real save and follow actions with rollback on failure",
         "FynxDiscoveryClient.setPostSaved(context, video.id, desired)" in discovery
-        and "FynxRemoteSocialClient.follow(context, video.authorUsername, desired)" in discovery
+        and "FynxRemoteSocialClient.follow(context, video.authorUsername, before.followedByCurrentUser)" in discovery
+        and 'if (following) FynxBackendClient.delete(context, "/api/social/follow/$encoded")' in remote_social_client
+        and 'else FynxBackendClient.postJson(context, "/api/social/follow/$encoded", "{}")' in remote_social_client
         and "Save video" in discovery
         and "Follow creator" in discovery
         and "savedByCurrentUser = o.optBoolean" in client
