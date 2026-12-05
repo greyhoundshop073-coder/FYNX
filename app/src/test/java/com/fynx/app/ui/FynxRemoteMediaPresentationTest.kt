@@ -5,6 +5,18 @@ import org.junit.Test
 
 class FynxRemoteMediaPresentationTest {
     @Test
+    fun cachedDocumentMimeUsesValidMessageHintWhenSidecarIsMissing() {
+        assertEquals("application/pdf", resolveFynxDocumentMimeType(null, "application/pdf"))
+        assertEquals("application/pdf", resolveFynxDocumentMimeType(" ", "application/pdf"))
+    }
+
+    @Test
+    fun cachedDocumentMimeTakesPriorityAndRejectsMalformedValues() {
+        assertEquals("image/png", resolveFynxDocumentMimeType("image/png", "application/pdf"))
+        assertEquals("application/octet-stream", resolveFynxDocumentMimeType("not-a-mime", "bad/hint/with/slashes"))
+    }
+
+    @Test
     fun clampsVideoSeekPositionsToThePlayableDuration() {
         assertEquals(0, clampFynxMediaSeekPosition(-10, 90_000))
         assertEquals(45_000, clampFynxMediaSeekPosition(45_000, 90_000))
