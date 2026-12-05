@@ -13,9 +13,6 @@ process.env.DATABASE_URL ||= "postgresql://" + encodeURIComponent(user) + ":" + 
 process.env.JWT_SECRET ||= "fynx-group-content-test-secret";
 
 const { registerGroupContentRoutes } = await import("./groupContentRoutes.js");
-const { ensureNotificationSchema } = await import("./notificationPush.js");
-await ensureNotificationSchema(getFynxDatabasePool());
-
 const { registerGroupRoutes } = await import("./groupRoutes.js");
 const { registerTrustSafetyRoutes } = await import("./trustSafety.js");
 const { getFynxDatabasePool } = await import("./databasePool.js");
@@ -166,6 +163,7 @@ try {
     "CREATE TABLE IF NOT EXISTS fynx_group_members (group_id TEXT NOT NULL REFERENCES fynx_groups(id) ON DELETE CASCADE, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL DEFAULT 'MEMBER', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (group_id, user_id)); " +
     "ALTER TABLE fynx_group_members ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(); " +
     "CREATE TABLE IF NOT EXISTS fynx_account_safety (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, message_safety BOOLEAN NOT NULL DEFAULT TRUE, account_status TEXT NOT NULL DEFAULT 'ACTIVE'); " +
+    "CREATE TABLE IF NOT EXISTS fynx_notifications (id TEXT NOT NULL, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, type TEXT NOT NULL, title TEXT NOT NULL, message TEXT NOT NULL, target_id TEXT, source_username TEXT, route TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ, PRIMARY KEY(id,user_id)); " +
     "CREATE TABLE IF NOT EXISTS message_media (id BIGSERIAL PRIMARY KEY, owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, mime_type TEXT NOT NULL, data BYTEA, byte_size INTEGER NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
   );
 
