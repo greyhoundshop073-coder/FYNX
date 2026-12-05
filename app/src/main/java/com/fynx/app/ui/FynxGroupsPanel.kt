@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1048,6 +1049,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 pendingContactPhone = phone
                 pendingContactUsername = matchedUsername
                 showContactShare = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 if (isCurrentGroupAccount(expectedAccountKey)) {
                     syncMessage = "Contact could not be selected. Check that it has a phone number and try again."
