@@ -12,6 +12,7 @@ const transactions = read('./marketplaceTransactions.js');
 const quote = read('./marketplaceCheckout.js');
 const payoutEligibility = read('./marketplacePayoutEligibility.js');
 const payoutRetry = read('./marketplacePayoutRetry.js');
+const reputationRoutes = read('./marketplaceReputation.js');
 const ai = read('./fynxAiToolRegistry.js');
 const sellerCenter = fs.readFileSync(new URL('../app/src/main/java/com/fynx/app/ui/FynxMarketplaceSellerCenterPanel.kt', import.meta.url), 'utf8');
 const checks = [
@@ -30,6 +31,7 @@ const checks = [
   ['payout eligibility exposes one shared NGN-only currency contract', payoutEligibility.includes("if (normalized === 'NGN') return null") && payoutEligibility.includes('USD seller payouts are not supported')],
   ['seller payout release rejects USD before creating a financial operation', settlement.includes('marketplacePayoutCurrencyNotice(order.currency)') && settlement.includes("code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED'")],
   ['seller payout retry rejects USD before creating a retry operation', payoutRetry.includes('marketplacePayoutCurrencyNotice(order.currency)') && payoutRetry.includes("code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED'")],
+  ['single and grouped payment initialization block unsupported seller payout currencies', (reputationRoutes.match(/marketplacePayoutCurrencyNotice\((?:existing|group)\.currency\)/g) || []).length === 2 && (reputationRoutes.match(/MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED/g) || []).length >= 2],
   ['settlement worker fails closed for unsupported payout currencies', worker.includes('marketplacePayoutCurrencyNotice(operation.currency)') && worker.includes('markPayoutFailed(client, current, currencyNotice)') && worker.indexOf('let existingTransfer = await verifyTransferByReference(reference)') < worker.indexOf('if (!existingTransfer.found && currencyNotice)')],
   ['Paystack bank picker is restricted to Nigerian NGN banks', settlement.includes('/bank?country=nigeria&currency=NGN&perPage=100')],
   ['seller payout UI sends NGN and uses the Paystack bank list', sellerCenter.includes('.put("currency", "NGN")') && sellerCenter.includes('/api/marketplace/settlement/payout-banks') && !sellerCenter.includes('payoutCurrency')],
