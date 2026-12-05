@@ -264,7 +264,7 @@ export function registerGroupRoutes({ app }) {
         messageId: id,
         authorId: req.user.sub,
         authorUsername: message.senderUsername,
-        text
+        text: messageType === 'text' ? text : ''
       }).catch(error => console.error('group mention notification failed', error));
       res.status(201).json({message});}catch(error){console.error('group message send',error);return res.status(500).json({error:'group message send failed'});}});
 
