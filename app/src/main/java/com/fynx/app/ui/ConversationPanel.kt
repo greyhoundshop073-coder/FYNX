@@ -956,6 +956,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                 pendingContactPhone = phone
                 pendingContactUsername = matchedUsername
                 showContactPreview = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 if (contactSessionIsCurrent()) {
                     networkError = "Contact could not be selected. Check that it has a phone number and try again."
