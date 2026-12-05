@@ -214,14 +214,16 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                         val muted = FynxPreferencesStore.isChatMuted(context, chat.username)
                         val unread = chat.unreadCount
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenChat(chat) }
-                                .semantics { contentDescription = "Open chat with ${chat.name}" }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        FynxClickableSurface(
+                            onClick = { onOpenChat(chat) },
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Open chat with ${chat.name}" },
+                            style = FynxSurfaceStyle.GLASS,
+                            shape = FynxDesign.CardShape
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                             FynxRemoteProfileAvatar(
                                 mediaId = chat.avatarUri?.substringAfterLast("/api/media/")?.takeIf { it != chat.avatarUri },
                                 contentDescription = chat.name,
@@ -329,6 +331,7 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                                         }
                                     )
                                 }
+                            }
                             }
                         }
                     }
