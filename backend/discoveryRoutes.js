@@ -78,8 +78,8 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
                u.display_name AS author_display_name,
                p.text,
                p.visibility,
-               p.media_id,
-               p.media_type,
+               COALESCE(discovery_video.media_id, p.media_id) AS media_id,
+               CASE WHEN discovery_video.media_id IS NOT NULL THEN 'video' ELSE p.media_type END AS media_type,
                EXTRACT(EPOCH FROM p.created_at) * 1000 AS timestamp,
                COALESCE(l.likes,0) AS like_count,
                COALESCE(c.comments,0) AS comment_count,
@@ -90,6 +90,13 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
                  * EXP(-GREATEST(EXTRACT(EPOCH FROM (NOW()-p.created_at))/3600.0,0)/48.0) AS discovery_score
         FROM social_posts p
         JOIN users u ON u.id=p.author_id
+        LEFT JOIN LATERAL (
+          SELECT spm.media_id
+          FROM social_post_media spm
+          WHERE spm.post_id=p.id AND spm.media_type='video'
+          ORDER BY spm.position ASC
+          LIMIT 1
+        ) discovery_video ON TRUE
         LEFT JOIN (SELECT post_id,COUNT(*) likes FROM social_post_likes GROUP BY post_id) l ON l.post_id=p.id
         LEFT JOIN (SELECT post_id,COUNT(*) comments FROM social_post_comments GROUP BY post_id) c ON c.post_id=p.id
         LEFT JOIN (
@@ -99,6 +106,7 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
           FROM fynx_discovery_events GROUP BY post_id
         ) e ON e.post_id=p.id
         WHERE p.visibility='PUBLIC'
+          AND (p.media_type='video' OR discovery_video.media_id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=$1))
           AND p.author_id<>$1
           AND NOT EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id)
