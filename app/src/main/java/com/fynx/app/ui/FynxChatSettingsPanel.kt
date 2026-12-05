@@ -2,6 +2,7 @@ package com.fynx.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,10 @@ fun FynxChatSettingsPanel(chatUsername: String, onBack: () -> Unit = {}, onClear
     var showClearDialog by rememberSaveable(chatUsername) { mutableStateOf(false) }
     var showResetDialog by rememberSaveable(chatUsername) { mutableStateOf(false) }
     var wallpaper by rememberSaveable(chatUsername) { mutableStateOf(FynxConversationPreferences.chatWallpaper(context, chatUsername)) }
+    var bubbleWidth by rememberSaveable(chatUsername) { mutableStateOf(FynxConversationPreferences.chatBubbleWidth(context, chatUsername)) }
+    var bubbleCorners by rememberSaveable(chatUsername) { mutableStateOf(FynxConversationPreferences.chatBubbleCornerRadius(context, chatUsername)) }
+    var nameColor by rememberSaveable(chatUsername) { mutableStateOf(FynxConversationPreferences.chatNameColor(context, chatUsername)) }
+    var nightMode by rememberSaveable(chatUsername) { mutableStateOf(FynxConversationPreferences.chatNightMode(context, chatUsername)) }
     val textSizeOptions = listOf("Small" to 14f, "Medium" to 16f, "Large" to 18f, "Extra Large" to 20f)
     var textSize by rememberSaveable(chatUsername) { mutableStateOf(FynxConversationPreferences.chatTextSize(context, chatUsername)) }
     var bubbleTransparency by rememberSaveable(chatUsername) { mutableStateOf(FynxConversationPreferences.chatBubbleTransparency(context, chatUsername)) }
@@ -123,6 +128,14 @@ fun FynxChatSettingsPanel(chatUsername: String, onBack: () -> Unit = {}, onClear
                     gradientRotation = 45f
                     backgroundGlow = 1f
                     wallpaper = "FYNX Default"
+                    bubbleWidth = 0.82f
+                    bubbleCorners = 17f
+                    nameColor = "FYNX Blue"
+                    nightMode = false
+                    FynxConversationPreferences.setChatBubbleWidth(context, chatUsername, bubbleWidth)
+                    FynxConversationPreferences.setChatBubbleCornerRadius(context, chatUsername, bubbleCorners)
+                    FynxConversationPreferences.setChatNameColor(context, chatUsername, nameColor)
+                    FynxConversationPreferences.setChatNightMode(context, chatUsername, false)
                     FynxConversationPreferences.setChatBubbleTransparency(context, chatUsername, 0.90f)
                     FynxConversationPreferences.setChatBubbleLighting(context, chatUsername, 0.58f)
                     FynxConversationPreferences.setChatBubbleGradient(context, chatUsername, 0.70f)
@@ -250,63 +263,86 @@ fun FynxChatSettingsPanel(chatUsername: String, onBack: () -> Unit = {}, onClear
                     }
                 }
             }
-            Text("Bubble transparency", style = MaterialTheme.typography.titleMedium)
-            Text("${(bubbleTransparency * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Bubble width", style = MaterialTheme.typography.titleMedium)
+            Text("${(bubbleWidth * 100).toInt()}% of chat width", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Slider(
-                value = bubbleTransparency,
-                onValueChange = {
-                    bubbleTransparency = it
-                    FynxConversationPreferences.setChatBubbleTransparency(context, chatUsername, it)
-                },
-                valueRange = 0.70f..1.0f,
-                steps = 5,
+                value = bubbleWidth,
+                onValueChange = { bubbleWidth = it; FynxConversationPreferences.setChatBubbleWidth(context, chatUsername, it) },
+                valueRange = 0.55f..0.96f,
+                steps = 15,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Bubble lighting", style = MaterialTheme.typography.titleMedium)
-            Text("${(bubbleLighting * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Message corners", style = MaterialTheme.typography.titleMedium)
+            Text("${bubbleCorners.toInt()} dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Slider(
-                value = bubbleLighting,
-                onValueChange = {
-                    bubbleLighting = it
-                    FynxConversationPreferences.setChatBubbleLighting(context, chatUsername, it)
-                },
-                valueRange = 0.25f..0.90f,
-                steps = 6,
+                value = bubbleCorners,
+                onValueChange = { bubbleCorners = it; FynxConversationPreferences.setChatBubbleCornerRadius(context, chatUsername, it) },
+                valueRange = 8f..28f,
+                steps = 19,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Bubble gradient", style = MaterialTheme.typography.titleMedium)
-            Text((bubbleGradient * 100).toInt().toString() + "%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(value = bubbleGradient, onValueChange = { bubbleGradient = it; FynxConversationPreferences.setChatBubbleGradient(context, chatUsername, it) }, valueRange = 0f..1f, steps = 9, modifier = Modifier.fillMaxWidth())
-            Text("Doodle density", style = MaterialTheme.typography.titleMedium)
-            Slider(value = doodleDensity, onValueChange = { doodleDensity = it; FynxConversationPreferences.setChatDoodleDensity(context, chatUsername, it) }, valueRange = 0.5f..1.5f, steps = 9, modifier = Modifier.fillMaxWidth())
-            Text("Doodle scale", style = MaterialTheme.typography.titleMedium)
-            Slider(value = doodleScale, onValueChange = { doodleScale = it; FynxConversationPreferences.setChatDoodleScale(context, chatUsername, it) }, valueRange = 0.7f..1.3f, steps = 5, modifier = Modifier.fillMaxWidth())
-            Text("Doodle intensity", style = MaterialTheme.typography.titleMedium)
-            Slider(value = doodleIntensity, onValueChange = { doodleIntensity = it; FynxConversationPreferences.setChatDoodleIntensity(context, chatUsername, it) }, valueRange = 0.4f..1.6f, steps = 5, modifier = Modifier.fillMaxWidth())
-            Text("Doodle light", style = MaterialTheme.typography.titleMedium)
-            Slider(value = doodleLight, onValueChange = { doodleLight = it; FynxConversationPreferences.setChatDoodleLight(context, chatUsername, it) }, valueRange = 0f..1.4f, steps = 6, modifier = Modifier.fillMaxWidth())
-            Text("Background gradient rotation", style = MaterialTheme.typography.titleMedium)
-            Text(gradientRotation.toInt().toString() + "°", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(value = gradientRotation, onValueChange = { gradientRotation = it; FynxConversationPreferences.setChatGradientRotation(context, chatUsername, it) }, valueRange = 0f..360f, steps = 7, modifier = Modifier.fillMaxWidth())
-            Text("Background glow", style = MaterialTheme.typography.titleMedium)
-            Slider(value = backgroundGlow, onValueChange = { backgroundGlow = it; FynxConversationPreferences.setChatBackgroundGlow(context, chatUsername, it) }, valueRange = 0.6f..1.4f, steps = 7, modifier = Modifier.fillMaxWidth())
-            Text("Chat wallpaper", style = MaterialTheme.typography.titleMedium)
-            FynxGlassThemeId.entries.map { it.label }.forEach { option ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(option)
-                    RadioButton(
-                        selected = wallpaper == option,
-                        onClick = {
-                            wallpaper = option
-                            FynxConversationPreferences.setChatWallpaper(context, chatUsername, option)
-                        }
-                    )
+            Text("Name color", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("FYNX Blue", "Violet", "Emerald", "Coral", "Gold", "Auto").forEach { option ->
+                    val color = when (option) {
+                        "Violet" -> androidx.compose.ui.graphics.Color(0xFF8B5CF6)
+                        "Emerald" -> androidx.compose.ui.graphics.Color(0xFF059669)
+                        "Coral" -> androidx.compose.ui.graphics.Color(0xFFEF647A)
+                        "Gold" -> androidx.compose.ui.graphics.Color(0xFFD69A20)
+                        "Auto" -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> androidx.compose.ui.graphics.Color(0xFF2695D6)
+                    }
+                    Surface(
+                        onClick = { nameColor = option; FynxConversationPreferences.setChatNameColor(context, chatUsername, option) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (nameColor == option) color.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                        border = if (nameColor == option) androidx.compose.foundation.BorderStroke(1.dp, color) else null
+                    ) { Text(option, modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp), color = color, style = MaterialTheme.typography.labelLarge) }
                 }
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Night mode", style = MaterialTheme.typography.titleMedium)
+                    Text("Use a darker chat appearance for this conversation", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = nightMode, onCheckedChange = { nightMode = it; FynxConversationPreferences.setChatNightMode(context, chatUsername, it) })
+            }
+            Text("Color theme", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FynxGlassThemeId.entries.forEach { option ->
+                    val palette = fynxGlassPalette(option)
+                    Surface(
+                        onClick = { wallpaper = option.label; FynxConversationPreferences.setChatWallpaper(context, chatUsername, option.label) },
+                        modifier = Modifier.width(116.dp).height(116.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.background,
+                        border = if (wallpaper == option.label) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Text(option.label.replace(" Glass", ""), color = palette.messageText, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.fillMaxWidth(0.76f).height(18.dp).clip(RoundedCornerShape(9.dp)).background(palette.incomingGlass))
+                                Box(Modifier.fillMaxWidth(0.66f).height(18.dp).align(Alignment.End).clip(RoundedCornerShape(9.dp)).background(Brush.horizontalGradient(listOf(palette.outgoingStart, palette.outgoingEnd))))
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Chat wallpaper", style = MaterialTheme.typography.titleMedium)
+            Text("Choose a background above. Your choice is saved for this chat only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Bubble transparency", style = MaterialTheme.typography.titleMedium)
+            Text("${(bubbleTransparency * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(value = bubbleTransparency, onValueChange = { bubbleTransparency = it; FynxConversationPreferences.setChatBubbleTransparency(context, chatUsername, it) }, valueRange = 0.70f..1.0f, steps = 5, modifier = Modifier.fillMaxWidth())
+            Text("Bubble lighting", style = MaterialTheme.typography.titleMedium)
+            Text("${(bubbleLighting * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(value = bubbleLighting, onValueChange = { bubbleLighting = it; FynxConversationPreferences.setChatBubbleLighting(context, chatUsername, it) }, valueRange = 0.25f..0.90f, steps = 6, modifier = Modifier.fillMaxWidth())
+            Text("Bubble gradient", style = MaterialTheme.typography.titleMedium)
+            Slider(value = bubbleGradient, onValueChange = { bubbleGradient = it; FynxConversationPreferences.setChatBubbleGradient(context, chatUsername, it) }, valueRange = 0f..1f, steps = 9, modifier = Modifier.fillMaxWidth())
+            Text("Wallpaper effects", style = MaterialTheme.typography.titleMedium)
+            Text("Doodle density", style = MaterialTheme.typography.bodySmall)
+            Slider(value = doodleDensity, onValueChange = { doodleDensity = it; FynxConversationPreferences.setChatDoodleDensity(context, chatUsername, it) }, valueRange = 0.5f..1.5f, steps = 9, modifier = Modifier.fillMaxWidth())
+            Text("Doodle scale", style = MaterialTheme.typography.bodySmall)
+            Slider(value = doodleScale, onValueChange = { doodleScale = it; FynxConversationPreferences.setChatDoodleScale(context, chatUsername, it) }, valueRange = 0.7f..1.3f, steps = 5, modifier = Modifier.fillMaxWidth())
         }
 
         ChatSettingsSection("Chat Management", Icons.Default.DeleteOutline) {
