@@ -28,7 +28,7 @@ internal fun fynxGroupMentionSuggestions(
         .filter { username ->
             username.isNotBlank() &&
                 normalizeFynxMentionUsername(username) != author &&
-                normalizeFynxMentionUsername(username).contains(normalizedQuery)
+                normalizeFynxMentionUsername(username).startsWith(normalizedQuery)
         }
         .distinctBy(::normalizeFynxMentionUsername)
         .take(limit)
