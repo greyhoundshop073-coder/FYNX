@@ -1947,8 +1947,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         }
                         sending = false
                     }
-                }
-                ,onGifSelected = { giphyId, title ->
+                },
+                onGifSelected = { giphyId, title ->
                     showEmojiPanel = false
                     conversationScope.launch {
                         sending = true
