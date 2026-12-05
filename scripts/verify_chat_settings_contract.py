@@ -41,10 +41,11 @@ checks = {
         'message.messageType == "sticker" && message.messagePayload["emoji"]' in conversation,
         'payload["emoji"].isNullOrBlank()' in messaging and "builtInSticker" in server,
     ],
-    "GIF upload path remains explicit and requires an actual uploaded GIF media item": [
+    "private chat has searchable trending GIPHY GIFs and sends provider IDs through the authenticated backend proxy": [
+        'FynxBackendClient.get(context, path)' in emoji and '"/api/gifs?limit=24"' in emoji and '"/api/gifs/media/' in emoji,
+        'onGifSelected = { giphyId, title ->' in conversation and 'mapOf("provider" to "giphy", "giphyId" to giphyId' in conversation,
+        'registerGiphyRoutes({ app, auth, rateLimit })' in server and 'process.env.GIPHY_API_KEY' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
         'mediaPicker.launch(arrayOf("image/gif"))' in conversation,
-        'normalizedType == "gif" && normalizedMediaId == null' in messaging,
-        "messageType === 'gif' && !Number.isInteger(mediaId)" in server,
     ],
     "message preview preference is exposed and applied to notifications": ["chatMessagePreviews" in chat and "ChatSwitchRow(\"Message previews\"" in chat and "setChatMessagePreviews" in chat, "chatMessagePreviews(this, chatUsername)" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxFirebaseMessagingService.kt").read_text(encoding="utf-8")],
     "read receipt preference is exposed and gates remote read acknowledgements": ["chatReadReceipts" in chat and "ChatSwitchRow(\"Read receipts\"" in chat and "setChatReadReceipts" in chat, "chatReadReceipts(context, chat.username)" in (ROOT / "app/src/main/java/com/fynx/app/ui/ConversationPanel.kt").read_text(encoding="utf-8")],
