@@ -2,6 +2,9 @@ package com.fynx.app.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.provider.ContactsContract
 import android.media.AudioManager
 import android.media.MediaRecorder
 import android.media.ToneGenerator
@@ -12,6 +15,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -75,6 +79,12 @@ fun GroupChatPanel(
     var attachmentType by remember { mutableStateOf("image") }
     var attachmentName by remember { mutableStateOf<String?>(null) }
     var showCamera by remember { mutableStateOf(false) }
+    var showAttachmentSheet by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
+    var showContactPreview by remember { mutableStateOf(false) }
+    var pendingContactName by remember { mutableStateOf("") }
+    var pendingContactPhone by remember { mutableStateOf("") }
+    var pendingContactUsername by remember { mutableStateOf("") }
     var cameraInitialMode by remember { mutableStateOf(CameraMode.PHOTO) }
     var videoNoteMode by remember { mutableStateOf(false) }
     var composerVideoMode by remember { mutableStateOf(false) }
@@ -151,6 +161,40 @@ fun GroupChatPanel(
             attachment = uri
             attachmentType = "document"
             attachmentName = uri.lastPathSegment?.substringAfterLast("/")?.takeIf { it.isNotBlank() } ?: "Document"
+        }
+    }
+
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val fine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) showLocationDialog = true else error = "Location permission is needed to share your location. Allow it in Android Settings and try again."
+    }
+    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                var name = "Contact"
+                var phone = ""
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
+                    arrayOf(uri.lastPathSegment),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        name = cursor.getString(0)?.trim().orEmpty().ifBlank { "Contact" }
+                        phone = cursor.getString(1)?.trim().orEmpty()
+                    }
+                }
+                if (phone.isBlank()) throw IllegalArgumentException("This contact has no phone number to share.")
+                pendingContactName = name
+                pendingContactPhone = phone
+                pendingContactUsername = FynxSocialClient.searchUsers(context, FynxPeopleDiscovery.normalizePhone(phone), phoneSearch = true).getOrNull()?.firstOrNull()?.username.orEmpty()
+                showContactPreview = true
+            } catch (failure: Exception) {
+                error = failure.message ?: "Contact could not be selected."
+            }
         }
     }
 
@@ -614,7 +658,39 @@ fun GroupChatPanel(
                                     if (message.messagePayload["deliveryState"] != "failed" && message.attachmentType == "audio") {
                                         FynxRemoteAudio(message.attachmentUri ?: message.voiceUri.orEmpty(), Modifier.fillMaxWidth())
                                     }
-                                    if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
+                                    if (message.messageType == "location") {
+                                        val latitude = message.messagePayload["latitude"].orEmpty()
+                                        val longitude = message.messagePayload["longitude"].orEmpty()
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(10.dp)) {
+                                                Icon(Icons.Default.LocationOn, "Shared location", tint = MaterialTheme.colorScheme.primary)
+                                                Text("Shared location", style = MaterialTheme.typography.titleSmall)
+                                                Text("$latitude, $longitude", style = MaterialTheme.typography.bodySmall)
+                                                TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$latitude,$longitude"))) }.onFailure { error = "Map could not be opened." } }) { Text("Open map") }
+                                            }
+                                        }
+                                    } else if (message.messageType == "contact") {
+                                        val name = message.messagePayload["displayName"].orEmpty().ifBlank { "FYNX contact" }
+                                        val phone = message.messagePayload["phone"].orEmpty()
+                                        val username = message.messagePayload["username"].orEmpty().removePrefix("@")
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(10.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.ContactPage, "Shared contact", tint = MaterialTheme.colorScheme.primary)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(name, style = MaterialTheme.typography.titleSmall)
+                                                        Text(phone, style = MaterialTheme.typography.bodySmall)
+                                                        if (username.isNotBlank()) Text("@$username", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                                    }
+                                                }
+                                                Row {
+                                                    TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone)))) }.onFailure { error = "Phone dialler could not be opened." } }) { Text("Call") }
+                                                    if (username.isNotBlank()) TextButton(onClick = { error = "Open the member profile from the group member list." }) { Text("FYNX member") }
+                                                }
+                                            }
+                                        }
+                                    } else if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
                                     if (message.messagePayload["deliveryState"] == "failed") {
                                         if (message.messagePayload["localFileMissing"] == "true") {
                                             Text("The saved attachment is no longer available on this device. Select it again to resend.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -703,7 +779,7 @@ fun GroupChatPanel(
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Add, "Attachments", tint = glassPalette.messageText)
                             }
                             IconButton(onClick = { documentPicker.launch(arrayOf("application/pdf", "text/plain", "application/zip", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) }, modifier = Modifier.size(48.dp)) {
@@ -906,6 +982,96 @@ fun GroupChatPanel(
         )
     }
 
+    if (showLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationDialog = false },
+            title = { Text("Share location") },
+            text = { Text("Share your current location with this group?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLocationDialog = false
+                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (!fine && !coarse) { error = "Location permission is required."; return@TextButton }
+                    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                    @Suppress("MissingPermission")
+                    val location = runCatching { if (fine) manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null }.getOrNull()
+                        ?: runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
+                    if (location == null) { error = "Current location is not available yet. Turn on device location and try again."; return@TextButton }
+                    val message = ChatMessage(
+                        text = "Location",
+                        fromMe = true,
+                        id = UUID.randomUUID().toString(),
+                        messageType = "location",
+                        messagePayload = mapOf("latitude" to location.latitude.toString(), "longitude" to location.longitude.toString())
+                    )
+                    sendMessage(message)
+                }) { Text("Share") }
+            },
+            dismissButton = { TextButton(onClick = { showLocationDialog = false }) { Text("Cancel") } }
+        )
+    }
+    if (showContactPreview) {
+        AlertDialog(
+            onDismissRequest = { showContactPreview = false },
+            title = { Text("Share contact") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.ContactPage, "Contact", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp))
+                    Text(pendingContactName, style = MaterialTheme.typography.titleMedium)
+                    Text(pendingContactPhone, style = MaterialTheme.typography.bodyMedium)
+                    if (pendingContactUsername.isNotBlank()) Text("@${pendingContactUsername.removePrefix("@")}", style = MaterialTheme.typography.bodySmall)
+                    Text("This contact card will be visible to group members.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showContactPreview = false
+                    val payload = buildMap {
+                        put("displayName", pendingContactName)
+                        put("phone", pendingContactPhone)
+                        if (pendingContactUsername.isNotBlank()) put("username", pendingContactUsername.removePrefix("@"))
+                    }
+                    sendMessage(ChatMessage(
+                        text = "Shared contact",
+                        fromMe = true,
+                        id = UUID.randomUUID().toString(),
+                        messageType = "contact",
+                        messagePayload = payload
+                    ))
+                    pendingContactName = ""; pendingContactPhone = ""; pendingContactUsername = ""
+                }) { Text("Send") }
+            },
+            dismissButton = { TextButton(onClick = { showContactPreview = false }) { Text("Cancel") } }
+        )
+    }
+    if (showAttachmentSheet) {
+        ModalBottomSheet(onDismissRequest = { showAttachmentSheet = false }) {
+            val actions = listOf(
+                Triple("Camera", Icons.Default.CameraAlt) { showAttachmentSheet = false; cameraInitialMode = CameraMode.PHOTO; showCamera = true },
+                Triple("Gallery", Icons.Default.PhotoLibrary) { showAttachmentSheet = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                Triple("Files", Icons.Default.Description) { showAttachmentSheet = false; documentPicker.launch(arrayOf("application/pdf", "text/plain", "application/zip", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) },
+                Triple("Location", Icons.Default.LocationOn) { showAttachmentSheet = false; locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                Triple("Contact", Icons.Default.ContactPage) { showAttachmentSheet = false; contactPicker.launch(null) },
+                Triple("Video note", Icons.Default.Videocam) { showAttachmentSheet = false; videoNoteMode = true; cameraInitialMode = CameraMode.VIDEO; showCamera = true }
+            )
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                actions.chunked(3).forEach { rowActions ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rowActions.forEach { (label, icon, action) ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Surface(onClick = action, modifier = Modifier.size(54.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(icon, label) }
+                                }
+                                Text(label, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        repeat(3-rowActions.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
     if (showCamera) {
         Dialog(
             onDismissRequest = { videoNoteMode = false; showCamera = false },
