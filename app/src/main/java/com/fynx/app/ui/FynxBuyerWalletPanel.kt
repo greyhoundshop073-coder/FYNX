@@ -800,11 +800,10 @@ internal fun fynxWalletCurrencyMoney(amount: Double, currency: String): String {
 
 @Composable
 private fun FynxWalletSellerEarningsCard(summary: FynxWalletSellerSummary) {
-    Card(
+    FynxSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        style = FynxSurfaceStyle.GLASS,
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
