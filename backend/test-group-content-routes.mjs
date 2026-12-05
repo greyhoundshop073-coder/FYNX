@@ -219,6 +219,41 @@ try {
   });
   assert.equal(invalidContact.statusCode, 400, "group contact cards must reject missing phone numbers");
 
+  const gifMessageId = randomUUID();
+  const gifPayload = { provider: "giphy", giphyId: "fYnX_gif123", title: "Celebration GIF" };
+  const gifSend = await call("POST", messagePath, params, adminId, {
+    id: gifMessageId, text: "Celebration GIF", messageType: "gif", messagePayload: gifPayload
+  });
+  assert.equal(gifSend.statusCode, 201, "groups must accept validated GIPHY GIF references without uploaded media");
+  assert.equal(gifSend.body?.message?.messageType, "gif");
+  assert.deepEqual(gifSend.body?.message?.messagePayload, gifPayload);
+  const gifHistory = await call("GET", messagePath, params, memberId, {}, { q: "Celebration GIF" });
+  const restoredGif = gifHistory.body?.messages?.find(item => item.id === gifMessageId);
+  assert.equal(restoredGif?.messageType, "gif", "group history must preserve GIPHY message type");
+  assert.deepEqual(restoredGif?.messagePayload, gifPayload, "group history must preserve provider ID and title");
+
+  const invalidGif = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Invalid GIF", messageType: "gif",
+    messagePayload: { provider: "giphy", giphyId: "../external" }
+  });
+  assert.equal(invalidGif.statusCode, 400, "group messages must reject malformed GIPHY media IDs");
+
+  const stickerMessageId = randomUUID();
+  const stickerPayload = { emoji: "🎉", pack: "FYNX Essentials" };
+  const stickerSend = await call("POST", messagePath, params, adminId, {
+    id: stickerMessageId, text: "Sticker", messageType: "sticker", messagePayload: stickerPayload
+  });
+  assert.equal(stickerSend.statusCode, 201, "groups must preserve structured FYNX Essentials stickers");
+  assert.deepEqual(stickerSend.body?.message?.messagePayload, stickerPayload);
+  const stickerHistory = await call("GET", messagePath, params, memberId, {}, { q: "Sticker" });
+  assert.deepEqual(stickerHistory.body?.messages?.find(item => item.id === stickerMessageId)?.messagePayload, stickerPayload);
+
+  const invalidSticker = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Sticker", messageType: "sticker",
+    messagePayload: { emoji: "🎉", pack: "Untrusted Pack" }
+  });
+  assert.equal(invalidSticker.statusCode, 400, "group sticker messages must reject unsupported packs");
+
   const mentionMessageId = randomUUID();
   const mentionText = `Hi @${memberUsername}. @${adminUsername} and @${outsiderUsername}; email foo@${memberUsername}.example`;
   const mentionSend = await call("POST", messagePath, params, adminId, {
