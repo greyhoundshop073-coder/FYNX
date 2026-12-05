@@ -25,6 +25,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 
+/**
+ * Shared spacing and sizing contract for the FYNX visual refresh.
+ * Keep values semantic so screen migrations do not invent competing layout scales.
+ */
+object FynxVisualMetrics {
+    val pageHorizontalInset = 16.dp
+    val compactPageInset = 12.dp
+    val sectionGap = 16.dp
+    val cardGap = 12.dp
+    val cardContentInset = 16.dp
+    val navigationHorizontalInset = 10.dp
+    val navigationVerticalInset = 6.dp
+    val floatingControlTouchTarget = 48.dp
+}
+
 /** Central visual language for FYNX. */
 enum class FynxAccent(
     val primary: Color,
