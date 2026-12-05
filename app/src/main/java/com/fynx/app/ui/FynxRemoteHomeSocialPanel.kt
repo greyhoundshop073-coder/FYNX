@@ -937,18 +937,12 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
     val marketplaceListingId = Regex("""(?m)^Listing ID:\s*(\d+)\s*$""").find(post.text)?.groupValues?.getOrNull(1)
     val mine = post.authorUsername.equals(currentUsername.removePrefix("@"), true); val marketplaceAd = post.text.startsWith(MARKETPLACE_AD_MARKER); val displayText = if (marketplaceAd) post.text.removePrefix(MARKETPLACE_AD_MARKER).trim() else post.text
     val openMarketplaceTarget: (() -> Unit)? = if (marketplaceAd) { { if (marketplaceListingId.isNullOrBlank()) onOpenMarketplace() else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FynxDeepLinkParser.marketplaceAppLink(marketplaceListingId)))) } } else null
-    Column(
-        Modifier.fillMaxWidth().background(
-            Brush.verticalGradient(
-                listOf(
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.075f),
-                    MaterialTheme.colorScheme.background.copy(alpha = 0.97f),
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.14f),
-                    MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
-                )
-            )
-        )
+    FynxSurface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        style = FynxSurfaceStyle.GLASS,
+        shape = FynxDesign.LargeCardShape
     ) {
+        Column(Modifier.fillMaxWidth()) {
         if (post.isDiscovery) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Explore, "Suggested for you", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(6.dp)); Text("Suggested for you", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
         if (!post.repostedByUsername.isNullOrBlank()) {
             val reposterUsername = post.repostedByUsername.orEmpty()
@@ -1083,6 +1077,7 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
             }
         }
         if (reactionState.total > 0) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) { Text(reactionSummary(reactionState), style = MaterialTheme.typography.labelMedium, color = FynxDesign.TextSecondary, modifier = Modifier.combinedClickable(role = Role.Button, onClickLabel = "Open people who reacted", onClick = onOpenReactionUsers)) }
+        }
     }
 }
 
