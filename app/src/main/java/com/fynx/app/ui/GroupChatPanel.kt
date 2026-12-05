@@ -1163,6 +1163,7 @@ private fun saveGroupMessages(context: Context, groupId: String, messages: List<
             put("voiceDurationMs", message.voiceDurationMs)
             put("senderName", message.senderName ?: "")
             put("senderUsername", message.senderUsername ?: "")
+            put("messageType", message.messageType)
             put("messagePayload", org.json.JSONObject(message.messagePayload))
         })
     }
@@ -1192,6 +1193,7 @@ private fun loadGroupMessages(context: Context, groupId: String): List<ChatMessa
                 senderName = objectValue.optString("senderName").ifBlank { null },
                 senderUsername = objectValue.optString("senderUsername").ifBlank { null },
                 pinned = objectValue.optBoolean("pinned"),
+                messageType = objectValue.optString("messageType", "text").takeIf { it in setOf("text", "location", "contact") } ?: "text",
                 messagePayload = recoverGroupAttachmentRetryPayload(
                     recoverGroupVoiceRetryPayload(
                         objectValue.optJSONObject("messagePayload")?.let { payload ->
