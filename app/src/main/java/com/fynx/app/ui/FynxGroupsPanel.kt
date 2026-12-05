@@ -2011,16 +2011,16 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 }
             )
         }
-        val mentionSuggestions = remember(text, selectedGroup?.members) {
+        val mentionSuggestions = remember(text, selectedGroup?.members, currentUsername) {
             val match = Regex("""(?:^|\s)@([A-Za-z0-9_.-]*)$""").find(text)
             val query = match?.groupValues?.getOrNull(1)?.lowercase()
             mentionQuery = query
             if (query == null || selectedGroup == null) emptyList()
-            else selectedGroup.members
-                .map { it.username.removePrefix("@").trim() }
-                .filter { it.isNotBlank() && it.lowercase().contains(query) }
-                .distinct()
-                .take(6)
+            else fynxGroupMentionSuggestions(
+                selectedGroup.members.map { it.username },
+                currentUsername,
+                query
+            )
         }
         if (canSendMessages && mentionSuggestions.isNotEmpty()) {
             Surface(
