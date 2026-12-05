@@ -809,7 +809,7 @@ fun FynxApp(deepLinkDestination: FynxDeepLinkDestination? = null, deepLinkReques
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = FynxVisualMetrics.navigationHorizontalInset, vertical = FynxVisualMetrics.navigationVerticalInset),
                         contentAlignment = Alignment.Center
                     ) {
                     FynxGlassBottomBar(
