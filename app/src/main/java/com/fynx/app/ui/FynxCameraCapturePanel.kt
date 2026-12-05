@@ -1501,7 +1501,14 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         .padding(5.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    CameraEditorRailAction("Captions", Icons.Default.AutoAwesome, selected = generatingCaptions, enabled = !generatingCaptions && !applyingVideoEffects) { generateCaptionsForVideo() }
+                    CameraEditorRailAction("Captions", Icons.Default.AutoAwesome, selected = showEditorToolOptions && selectedCameraTool == "Captions", enabled = !generatingCaptions && !applyingVideoEffects) {
+                        if (showEditorToolOptions && selectedCameraTool == "Captions") {
+                            showEditorToolOptions = false
+                        } else {
+                            selectedCameraTool = "Captions"
+                            showEditorToolOptions = true
+                        }
+                    }
                     CameraEditorRailAction("Text", Icons.Default.TextFields, selectedCameraTool == "Text") { openCameraTextEditor() }
                 }
             }
@@ -1510,7 +1517,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                     .fillMaxWidth()
                     // When the keyboard is open, keep the large sheet collapsed so the
                     // compact text/timing toolbar remains visible above the IME.
-                    .fillMaxHeight(if (editingTextOverlayId != null && selectedCameraTool == "Text") 0f else if (previewType == "video" || previewType == "video_note") 0.56f else 0.44f)
+                    .fillMaxHeight(if (editingTextOverlayId != null && selectedCameraTool == "Text") 0f else if (!showEditorToolOptions) 0.30f else if (previewType == "video" || previewType == "video_note") 0.56f else 0.44f)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 84.dp)
@@ -1663,7 +1670,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         Text(if (enhancing) "Enhancing…" else "✨ Auto Enhance")
                     }
                 }
-                else if (selectedCameraTool == "Text") {
+                else if (showEditorToolOptions && selectedCameraTool == "Text") {
                     val selectedOverlay = cameraTextOverlays.firstOrNull { it.id == selectedTextOverlayId }
                     CameraTextOverlayTools(
                         selected = selectedOverlay,
@@ -1702,7 +1709,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         }
                     )
                 }
-                else {
+                else if (showEditorToolOptions) {
                     // Keep manual captions first in the editor scroll viewport. On compact
                     // phones, the style carousel must not push the direct-entry field below
                     // the tap-safe area. Optional style presets remain available immediately
