@@ -1,6 +1,7 @@
 import { getFynxDatabasePool } from "./databasePool.js";
 import pg from 'pg';
 import { confirmMarketplacePayment } from './marketplacePaymentState.js';
+import { settleBuyerWalletMarketplaceOrder } from './buyerWalletMarketplace.js';
 
 const { Pool } = pg;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -170,6 +171,7 @@ export async function reconcileTerminalFinancialOperations({ logger = console } 
           await client.query(`UPDATE marketplace_escrows SET status='RELEASED',released_at=COALESCE(released_at,NOW()),updated_at=NOW() WHERE id=$1 AND status='RELEASE_PENDING'`, [escrow.id]);
           await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'seller_payout','RELEASE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, op.order_id, payoutAmount, escrow.currency, `PAYOUT-RELEASE-${op.order_id}`, JSON.stringify({ provider: 'paystack', providerReference: op.provider_reference, source: 'terminal-financial-recovery', providerStatus: status, protectedAmount: escrowAmount, sellerNetAmount: payoutAmount, marketplaceFee })]);
           if (marketplaceFee > 0) await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'fynx_marketplace_fee','FEE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, op.order_id, marketplaceFee, escrow.currency, `MARKETPLACE-FEE-${op.order_id}`, JSON.stringify({ provider: 'paystack', providerReference: op.provider_reference, source: 'terminal-financial-recovery' })]);
+          await settleBuyerWalletMarketplaceOrder(client, op.order_id);
           repaired += 1;
         }
         await client.query('COMMIT');

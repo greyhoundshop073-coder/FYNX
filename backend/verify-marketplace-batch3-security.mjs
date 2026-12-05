@@ -22,6 +22,7 @@ const checks = [
   ['seller resolution does not double-decrement already completed inventory', resolution.includes("String(row.previous_order_status) !== 'COMPLETED'")],
   ['refund webhook validates provider amount and currency', webhook.includes('providerAmount') && webhook.includes('expectedAmount') && webhook.includes('providerCurrency') && webhook.includes('expectedCurrency')],
   ['processed refund moves every non-refunded order to REFUNDED', webhook.includes("status <> 'REFUNDED'")],
+  ['terminal payout recovery settles Wallet-funded orders idempotently', read('./marketplacePaymentExpiry.js').includes("import { settleBuyerWalletMarketplaceOrder } from './buyerWalletMarketplace.js'") && read('./marketplacePaymentExpiry.js').includes('await settleBuyerWalletMarketplaceOrder(client, op.order_id)')],
   ['terminal refund recovery marks completed orders as refunded', read('./marketplacePaymentExpiry.js').includes("SET status='REFUNDED',updated_at=NOW() WHERE id=$1 AND status <> 'REFUNDED'")],
   ['terminal refund recovery closes linked protection cases', read('./marketplacePaymentExpiry.js').includes("UPDATE marketplace_protection_cases SET status='REFUNDED'") && read('./marketplacePaymentExpiry.js').includes("const caseId = op.metadata?.caseId")],
   ['terminal refund recovery releases only still-reserved inventory', read('./marketplacePaymentExpiry.js').includes("['PAID','SHIPPED','DELIVERED','INSPECTION'].includes(previousOrderStatus)") && read('./marketplacePaymentExpiry.js').includes("reserved_quantity=GREATEST(0,reserved_quantity-$1)")],
