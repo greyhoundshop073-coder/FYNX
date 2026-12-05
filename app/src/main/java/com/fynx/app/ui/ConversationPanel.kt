@@ -1610,7 +1610,18 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                         maxDurationMs = message.voiceDurationMs.takeIf { it > 0L }
                                     )
                                 } else {
-                                    if (message.messageType == "location") {
+                                    if (message.messageType == "sticker" && message.messagePayload["emoji"].orEmpty().isNotBlank()) {
+                                        Box(
+                                            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                            contentAlignment = if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart
+                                        ) {
+                                            Text(
+                                                message.messagePayload["emoji"].orEmpty(),
+                                                fontSize = 68.sp,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    } else if (message.messageType == "location") {
                                         val lat = message.messagePayload["latitude"] ?: ""
                                         val lon = message.messagePayload["longitude"] ?: ""
                                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1920,7 +1931,23 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     mediaPickerPurpose = "gif"
                     mediaPicker.launch(arrayOf("image/gif"))
                 },
-                onClose = { showEmojiPanel = false }
+                onClose = { showEmojiPanel = false },
+                onStickerSelected = { sticker ->
+                    showEmojiPanel = false
+                    conversationScope.launch {
+                        sending = true
+                        FynxProductionMessaging.sendStructuredMessage(
+                            context, chat.username, "sticker",
+                            mapOf("emoji" to sticker, "pack" to "FYNX Essentials")
+                        ).onSuccess { remote ->
+                            messages = (messages + FynxProductionMessaging.toChatMessage(remote, currentUserId ?: ""))
+                                .distinctBy { it.id }.sortedBy { it.timestamp }
+                        }.onFailure {
+                            networkError = "Sticker could not be sent yet. Please try again."
+                        }
+                        sending = false
+                    }
+                }
             )
         }
 
