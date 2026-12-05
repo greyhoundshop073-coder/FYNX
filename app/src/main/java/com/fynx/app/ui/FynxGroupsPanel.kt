@@ -110,6 +110,15 @@ internal fun mergeGroupMessageRefresh(
 private fun normalizedFynxGroupUsername(username: String): String =
     username.trim().removePrefix("@").trim().lowercase()
 
+internal fun fynxGroupAttachmentMessageText(type: String): String = when (type) {
+    "video_note" -> ""
+    "audio" -> "Voice message"
+    "document" -> "File"
+    "video" -> "Video"
+    "image" -> "Photo"
+    else -> "Attachment"
+}
+
 @Composable
 fun FynxGroupsPanel(currentUsername: String = "@preview", onOpenGroup: (String) -> Unit = {}) {
     val context = LocalContext.current
@@ -781,7 +790,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         }
         if (sending) return
         val optimistic = ChatMessage(
-            text = when (type) { "audio" -> "Voice message"; "document" -> "File"; "video" -> "Video"; else -> "Photo" },
+            text = fynxGroupAttachmentMessageText(type),
             fromMe = true,
             id = UUID.randomUUID().toString(),
             delivered = false,
