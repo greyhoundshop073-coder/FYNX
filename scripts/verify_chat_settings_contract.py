@@ -35,7 +35,7 @@ checks = {
         "cornerRadius = bubbleCorners" in chat and "widthFraction = bubbleWidth" in chat,
     ],
     "sticker tab contains a built-in selectable pack rather than an empty placeholder": [
-        '"FYNX Essentials · Tap to send"' in emoji and "onStickerSelected?.invoke(sticker)" in emoji,
+        '"FYNX Essentials · Tap to send"' in emoji and "onStickerSelected?.invoke(sticker.second)" in emoji and "stickerPack = listOf(" in emoji,
         'onStickerSelected = { sticker ->' in conversation and 'sendStructuredMessage(' in conversation and
         'mapOf("emoji" to sticker, "pack" to "FYNX Essentials")' in conversation,
         'message.messageType == "sticker" && message.messagePayload["emoji"]' in conversation,
