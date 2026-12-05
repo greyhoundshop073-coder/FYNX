@@ -543,7 +543,8 @@ object FynxProductionMessaging {
                 messageType = normalizedType,
                 messagePayload = normalizedPayload,
                 mediaId = normalizedMediaId,
-                mediaType = normalizedMediaType
+                mediaType = normalizedMediaType,
+                mediaUrl = if (validGiphyGif) "/api/gifs/media/${payload["giphyId"]}" else null
             )
         )
     }
