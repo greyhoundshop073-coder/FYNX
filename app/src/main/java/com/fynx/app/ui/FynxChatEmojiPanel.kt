@@ -15,6 +15,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+import java.net.URLEncoder
+
+private data class FynxGifPickerItem(val id: String, val title: String)
 
 private val FynxEmojiCategories = linkedMapOf(
     "Recent" to listOf("😂","❤️","👍","🙏","🔥","😍","😊","🎉","😭","😮","😢","😡"),
@@ -28,13 +34,41 @@ private val FynxEmojiCategories = linkedMapOf(
 )
 
 @Composable
-fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) -> Unit, onAddSticker: (() -> Unit)? = null, onAddGif: (() -> Unit)? = null, onClose: (() -> Unit)? = null, onStickerSelected: ((String) -> Unit)? = null) {
+fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) -> Unit, onAddSticker: (() -> Unit)? = null, onAddGif: (() -> Unit)? = null, onClose: (() -> Unit)? = null, onStickerSelected: ((String) -> Unit)? = null, onGifSelected: ((String, String) -> Unit)? = null) {
+    val context = LocalContext.current
+    var gifResults by remember { mutableStateOf<List<FynxGifPickerItem>>(emptyList()) }
+    var gifLoading by remember { mutableStateOf(false) }
+    var gifError by remember { mutableStateOf<String?>(null) }
     var mode by remember { mutableStateOf("Emoji") }
     var category by remember { mutableStateOf("Recent") }
     var query by remember { mutableStateOf("") }
     var recent by remember { mutableStateOf(FynxEmojiCategories["Recent"].orEmpty()) }
     val source = if (category == "Recent") recent else FynxEmojiCategories[category].orEmpty()
     val emojis = source.filter { query.isBlank() || it.contains(query, ignoreCase = true) }
+    LaunchedEffect(mode, query, onGifSelected) {
+        if (mode != "GIF" || onGifSelected == null) return@LaunchedEffect
+        delay(350)
+        gifLoading = true
+        gifError = null
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val path = "/api/gifs?limit=24" + if (encoded.isBlank()) "" else "&q=$encoded"
+        FynxBackendClient.get(context, path).onSuccess { raw ->
+            val root = JSONObject(raw)
+            val items = root.optJSONArray("results")
+            gifResults = buildList {
+                if (items != null) for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val id = item.optString("id").trim()
+                    if (id.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) add(FynxGifPickerItem(id, item.optString("title", "GIPHY GIF")))
+                }
+            }
+            if (gifResults.isEmpty()) gifError = if (query.isBlank()) "No trending GIFs are available right now." else "No GIFs matched your search."
+        }.onFailure { error ->
+            gifResults = emptyList()
+            gifError = error.message?.take(120) ?: "GIF search is temporarily unavailable."
+        }
+        gifLoading = false
+    }
     Surface(modifier = modifier.fillMaxWidth(), tonalElevation = 4.dp) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -90,6 +124,24 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
                 TextButton(onClick = { onAddSticker?.invoke() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add a sticker image")
                 }
+            } else if (onGifSelected != null) {
+                Text("Powered by GIPHY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 5.dp))
+                if (gifLoading) {
+                    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
+                } else if (gifResults.isNotEmpty()) {
+                    LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 300.dp), contentPadding = PaddingValues(4.dp)) {
+                        items(gifResults, key = { it.id }) { gif ->
+                            Surface(onClick = { onGifSelected(gif.id, gif.title) }, modifier = Modifier.padding(4.dp).aspectRatio(1.25f), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                                FynxRemoteMedia(mediaUrl = "/api/gifs/media/${gif.id}?preview=1", type = "gif", modifier = Modifier.fillMaxSize(), autoPlay = true, allowImagePreview = false, allowVideoPreview = false)
+                            }
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Text(gifError ?: "Search or browse trending GIFs.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text("GIFs are provided by GIPHY.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Column(Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 260.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Icons.Default.Gif, null, modifier = Modifier.size(44.dp))
