@@ -2,6 +2,24 @@ const GIPHY_API_BASE = "https://api.giphy.com/v1";
 const MAX_LIMIT = 24;
 const MAX_OFFSET = 500;
 const REQUEST_TIMEOUT_MS = 10_000;
+const PROVIDER_HOURLY_BUDGET = 90;
+const SEARCH_CACHE_TTL_MS = 30_000;
+const MEDIA_SOURCE_CACHE_TTL_MS = 60 * 60 * 1000;
+const searchCache = new Map();
+const mediaSourceCache = new Map();
+let providerWindowStartedAt = Date.now();
+let providerRequestCount = 0;
+
+function takeProviderBudget() {
+  const now = Date.now();
+  if (now - providerWindowStartedAt >= 60 * 60 * 1000) {
+    providerWindowStartedAt = now;
+    providerRequestCount = 0;
+  }
+  if (providerRequestCount >= PROVIDER_HOURLY_BUDGET) return false;
+  providerRequestCount += 1;
+  return true;
+}
 
 function normalizeItem(item, kind) {
   const images = item?.images || {};
@@ -36,6 +54,13 @@ export function createGiphySearchHandler({ apiKey = () => process.env.GIPHY_API_
     if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > MAX_LIMIT) return res.status(400).json({ error: "invalid result limit" });
     const collection = kind === "sticker" ? "stickers" : "gifs";
     const action = query ? "search" : "trending";
+    const cacheKey = `${collection}:${action}:${query.toLowerCase()}:${rawOffset}:${rawLimit}`;
+    const cached = searchCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return res.set("Cache-Control", "private, max-age=30").json(cached.value);
+    if (searchCache.size > 500) {
+      for (const [cacheId, entry] of searchCache) if (entry.expiresAt <= Date.now()) searchCache.delete(cacheId);
+    }
+    if (!takeProviderBudget()) return res.status(503).json({ error: "GIF provider quota is temporarily exhausted", code: "GIPHY_QUOTA_EXHAUSTED" });
     const params = new URLSearchParams({
       api_key: key.trim(),
       limit: String(rawLimit),
@@ -56,10 +81,19 @@ export function createGiphySearchHandler({ apiKey = () => process.env.GIPHY_API_
         return res.status(502).json({ error: "GIF provider request failed", code: "GIPHY_UPSTREAM_ERROR" });
       }
       const payload = await response.json();
-      const results = (Array.isArray(payload?.data) ? payload.data : [])
-        .map(item => normalizeItem(item, kind))
-        .filter(Boolean);
-      return res.set("Cache-Control", "private, max-age=60").json({
+      const sourceItems = Array.isArray(payload?.data) ? payload.data : [];
+      for (const item of sourceItems) {
+        const images = item?.images || {};
+        const original = images.original?.url || images.fixed_width?.url || "";
+        const previewUrl = images.fixed_width?.url || images.preview_gif?.url || original;
+        if (item?.id && original) mediaSourceCache.set(String(item.id), {
+          original,
+          preview: previewUrl,
+          expiresAt: Date.now() + MEDIA_SOURCE_CACHE_TTL_MS
+        });
+      }
+      const results = sourceItems.map(item => normalizeItem(item, kind)).filter(Boolean);
+      const value = {
         results,
         pagination: {
           offset: Number(payload?.pagination?.offset) || rawOffset,
@@ -67,7 +101,9 @@ export function createGiphySearchHandler({ apiKey = () => process.env.GIPHY_API_
           totalCount: Math.min(Number(payload?.pagination?.total_count) || results.length, 10_000)
         },
         attribution: "Powered by GIPHY"
-      });
+      };
+      searchCache.set(cacheKey, { value, expiresAt: Date.now() + SEARCH_CACHE_TTL_MS });
+      return res.set("Cache-Control", "private, max-age=30").json(value);
     } catch (error) {
       const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
       console.warn("[giphy] provider request unavailable", { timedOut });
@@ -85,13 +121,22 @@ export function createGiphyMediaHandler({ apiKey = () => process.env.GIPHY_API_K
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return res.status(400).json({ error: "invalid GIPHY media id" });
     const preview = req.query?.preview === "1";
     try {
-      const lookup = await fetchImpl(`${GIPHY_API_BASE}/gifs/${encodeURIComponent(id)}?${new URLSearchParams({ api_key: key.trim() })}`, {
-        headers: { Accept: "application/json" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-      });
-      if (!lookup.ok) return res.status(lookup.status === 404 ? 404 : 502).json({ error: "GIF could not be found" });
-      const payload = await lookup.json();
-      const images = payload?.data?.images || {};
-      const source = preview ? (images.fixed_width?.url || images.preview_gif?.url) : images.original?.url;
+      let cached = mediaSourceCache.get(id);
+      if (!cached || cached.expiresAt <= Date.now()) {
+        if (!takeProviderBudget()) return res.status(503).json({ error: "GIF provider quota is temporarily exhausted", code: "GIPHY_QUOTA_EXHAUSTED" });
+        const lookup = await fetchImpl(`${GIPHY_API_BASE}/gifs/${encodeURIComponent(id)}?${new URLSearchParams({ api_key: key.trim() })}`, {
+          headers: { Accept: "application/json" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        });
+        if (!lookup.ok) return res.status(lookup.status === 404 ? 404 : 502).json({ error: "GIF could not be found" });
+        const payload = await lookup.json();
+        const images = payload?.data?.images || {};
+        const original = images.original?.url || "";
+        const previewUrl = images.fixed_width?.url || images.preview_gif?.url || original;
+        if (!original) return res.status(404).json({ error: "GIF media is unavailable" });
+        cached = { original, preview: previewUrl, expiresAt: Date.now() + MEDIA_SOURCE_CACHE_TTL_MS };
+        mediaSourceCache.set(id, cached);
+      }
+      const source = preview ? cached.preview : cached.original;
       if (!source) return res.status(404).json({ error: "GIF media is unavailable" });
       const parsed = new URL(source);
       if (parsed.protocol !== "https:" || !/(^|\.)giphy\.com$/i.test(parsed.hostname)) return res.status(502).json({ error: "GIF provider returned an invalid media host" });
@@ -135,7 +180,7 @@ export function registerGiphyRoutes({ app, auth, rateLimit }) {
   }
   const handler = createGiphySearchHandler();
   const mediaHandler = createGiphyMediaHandler();
-  const limiter = rateLimit("giphy", 60);
+  const limiter = rateLimit("giphy", 15);
   app.get("/api/gifs", limiter, auth, handler);
   app.get("/api/stickers", limiter, auth, handler);
   app.get("/api/gifs/media/:id", limiter, auth, mediaHandler);
