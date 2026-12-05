@@ -96,7 +96,7 @@ export function createGiphyMediaHandler({ apiKey = () => process.env.GIPHY_API_K
       const source = preview ? (images.fixed_width?.url || images.preview_gif?.url) : images.original?.url;
       if (!source) return res.status(404).json({ error: "GIF media is unavailable" });
       const parsed = new URL(source);
-      if (parsed.protocol !== "https:" || !/(^|\\.)giphy\\.com$/i.test(parsed.hostname)) return res.status(502).json({ error: "GIF provider returned an invalid media host" });
+      if (parsed.protocol !== "https:" || !/(^|\.)giphy\.com$/i.test(parsed.hostname)) return res.status(502).json({ error: "GIF provider returned an invalid media host" });
       const media = await fetchImpl(source, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       if (!media.ok) return res.status(502).json({ error: "GIF media could not be downloaded" });
       const contentType = (media.headers.get("content-type") || "").split(";")[0].toLowerCase();
