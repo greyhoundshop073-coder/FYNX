@@ -911,7 +911,8 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     }
     stopRecordingAction = ::stopRecording
 
-    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
         if (uri == null) return@rememberLauncherForActivityResult
         val expectedAccountKey = currentAccountKey
         val expectedToken = FynxBackendClient.accessToken(context)
@@ -929,13 +930,13 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     var displayName = "Contact"
                     var phone = ""
                     context.contentResolver.query(
-                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        uri,
                         arrayOf(
                             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                             ContactsContract.CommonDataKinds.Phone.NUMBER
                         ),
-                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
-                        arrayOf(uri.lastPathSegment),
+                        null,
+                        null,
                         null
                     )?.use { cursor ->
                         if (cursor.moveToFirst()) {
@@ -2160,7 +2161,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                 Triple("Gallery", Icons.Default.PhotoLibrary) { showAttachmentSheet = false; galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                 Triple("Files", Icons.Default.Description) { showAttachmentSheet = false; mediaPicker.launch(arrayOf("application/pdf", "text/plain", "application/zip", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) },
                 Triple("Location", Icons.Default.LocationOn) { showAttachmentSheet = false; locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-                Triple("Contact", Icons.Default.ContactPage) { showAttachmentSheet = false; contactPicker.launch(null) },
+                Triple("Contact", Icons.Default.ContactPage) { showAttachmentSheet = false; contactPicker.launch(android.content.Intent(android.content.Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) },
                 Triple("Poll", Icons.Default.Poll) { showAttachmentSheet = false; showPollDialog = true },
                 Triple("Video note", Icons.Default.Videocam) { showAttachmentSheet = false; videoNoteMode = true; cameraInitialMode = CameraMode.VIDEO; showCamera = true }
             )
