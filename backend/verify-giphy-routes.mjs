@@ -69,8 +69,9 @@ let stickerLookupUrl = "";
 const stickerMediaHandler = createGiphyMediaHandler({
   apiKey: "test-secret-key",
   fetchImpl: async (url) => {
-    stickerLookupUrl = String(url);
-    if (stickerLookupUrl.includes("/stickers/sticker_proxy_123?")) {
+    const requested = String(url);
+    if (requested.includes("/stickers/sticker_proxy_123?")) {
+      stickerLookupUrl = requested;
       return new Response(JSON.stringify({ data: { images: { original: { url: "https://media.giphy.com/media/sticker_proxy_123/giphy.webp" }, fixed_width: { url: "https://media.giphy.com/media/sticker_proxy_123/200w.webp" } } } }), { status: 200 });
     }
     return new Response(new Uint8Array([82, 73, 70, 70]), { status: 200, headers: { "content-type": "image/webp" } });
