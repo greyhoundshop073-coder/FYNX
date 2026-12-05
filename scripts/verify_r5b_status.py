@@ -12,8 +12,8 @@ def contains_call(source, function, argument):
     return re.search(pattern, source) is not None
 
 def contains_remote_audio_call(source):
-    return re.search(r'FynxRemoteAudio\s*\(\s*it\s*(?:,|\))', source) is not None
-
+    # Accept both positional URL arguments and the explicit named mediaUrl form.
+    return re.search(r'FynxRemoteAudio\s*\(\s*(?:it\s*(?:,|\))|mediaUrl\s*=\s*it\b)', source) is not None
 def contains_remote_audio_renderer(source):
     return (
         'downloadRemoteMedia(context, resolvedUrl, target)' in source
