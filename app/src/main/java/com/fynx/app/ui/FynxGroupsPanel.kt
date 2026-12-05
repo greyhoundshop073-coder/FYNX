@@ -1759,7 +1759,26 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                             )
                                         }
                                     }
-                                if (message.attachmentUri != null) {
+                                if (message.attachmentUri != null && message.attachmentType == "gif") {
+                                    FynxRemoteMedia(
+                                        mediaUrl = message.attachmentUri,
+                                        type = "gif",
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                                        autoPlay = true,
+                                        allowImagePreview = true,
+                                        allowVideoPreview = false,
+                                        expiresAt = message.expiresAt
+                                    )
+                                } else if (message.messageType == "sticker" && message.messagePayload["emoji"] != null) {
+                                    Surface(color = Color.Transparent) {
+                                        Text(
+                                            message.messagePayload["emoji"].orEmpty(),
+                                            style = MaterialTheme.typography.displayMedium,
+                                            modifier = Modifier.padding(vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                                if (message.attachmentUri != null && message.attachmentType != "gif") {
                                     if (message.attachmentType == "audio") FynxRemoteAudio(
                                         message.attachmentUri,
                                         Modifier.fillMaxWidth(),
