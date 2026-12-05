@@ -45,7 +45,7 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
     var recent by remember { mutableStateOf(FynxEmojiCategories["Recent"].orEmpty()) }
     val source = if (category == "Recent") recent else FynxEmojiCategories[category].orEmpty()
     val emojis = source.filter { query.isBlank() || it.contains(query, ignoreCase = true) }
-    LaunchedEffect(mode, query, onGifSelected) {
+    LaunchedEffect(mode, query) {
         if (mode != "GIF" || onGifSelected == null) return@LaunchedEffect
         delay(350)
         gifLoading = true
