@@ -654,7 +654,9 @@ fun FynxRemoteDocument(
                     check(FynxAuthStore.accountStorageKey(context)?.trim() == accountKey) {
                         "Your account changed while the file was opening. Reopen it from the active account."
                     }
-                    val contentType = mime ?: "application/octet-stream"
+                    val contentType = mime
+                        ?: mimeTypeHint?.takeIf { it.contains("/") }
+                        ?: "application/octet-stream"
                     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType) ?: "bin"
                     val openedFile = if (target.extension.isBlank()) {
                         val withExtension = File(directory, "fynx_document_${digest.take(32)}.$extension")
