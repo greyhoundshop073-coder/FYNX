@@ -907,7 +907,7 @@ private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mediaPath = video.mediaId?.let { "/api/social/media/$it" }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 10.dp), shape = FynxDesign.LargeCardShape) {
+    FynxSurface(Modifier.fillMaxWidth().padding(horizontal = 10.dp), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.LargeCardShape) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
