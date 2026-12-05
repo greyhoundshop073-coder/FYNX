@@ -666,7 +666,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         val normalized = content.trim()
         if (!canSendMessages) { syncMessage = "Sending messages is disabled in Group Settings."; return }
         if (normalized.isBlank() || sending || selectedGroup == null) return
-        if (messages.any { it.fromMe && !it.delivered && it.text.trim() == normalized }) {
+        if (messages.any { it.fromMe && !it.delivered && it.messageType == messageType && it.text.trim() == normalized }) {
             syncMessage = "This message is already saved for retry. Use Retry instead of sending it again."
             return
         }
@@ -700,7 +700,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 }
                 return@launch
             }
-            withContext(Dispatchers.IO) { FynxChatDraftStore.save(context, groupDraftKey, normalized) }
+            if (messageType == "text") {
+                withContext(Dispatchers.IO) { FynxChatDraftStore.save(context, groupDraftKey, normalized) }
+            }
             messages = messages.map {
                 if (it.id == message.id) it.copy(messagePayload = it.messagePayload + ("deliveryState" to "sending"))
                 else it
@@ -714,7 +716,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     }
                     if (committed) {
                         messages = messages.map { if (it.id == message.id) serverMessage else it }
-                        if (text.trim() == normalized) {
+                        if (messageType == "text" && text.trim() == normalized) {
                             text = ""
                             withContext(Dispatchers.IO) { FynxChatDraftStore.clear(context, groupDraftKey) }
                         }
