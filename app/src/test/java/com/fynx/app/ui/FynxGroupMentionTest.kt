@@ -12,7 +12,7 @@ class FynxGroupMentionTest {
             fynxGroupMentionSuggestions(
                 listOf("@FYNXOwner", "Alice", "Alex", "Mallory"),
                 "fynxowner",
-                "al"
+                "a"
             )
         )
     }
