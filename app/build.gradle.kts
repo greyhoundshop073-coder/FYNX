@@ -8,7 +8,7 @@ plugins {
 }
 
 // Release builds must receive an explicitly approved production API URL.
-// Debug builds continue to use the isolated Neon testing endpoint in FynxBackendClient.
+// Debug builds use the Railway testing API; release builds must use a separate production host.
 val fynxProductionBackendUrl = providers.gradleProperty("fynxProductionBackendUrl")
     .orElse(providers.environmentVariable("FYNX_PRODUCTION_BACKEND_URL"))
     .getOrElse("")
@@ -18,8 +18,15 @@ require(fynxProductionBackendUrl.isBlank() || fynxProductionBackendUrl.startsWit
     "FYNX_PRODUCTION_BACKEND_URL must be an HTTPS URL."
 }
 val fynxProductionBackendHost = runCatching { URL(fynxProductionBackendUrl).host }.getOrNull()
-require(!fynxProductionBackendHost.equals("br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech", ignoreCase = true)) {
-    "The Neon testing host cannot be used as the production backend URL."
+val isReleaseTask = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+require(!isReleaseTask || fynxProductionBackendUrl.isNotBlank()) {
+    "FYNX_PRODUCTION_BACKEND_URL is required for release builds."
+}
+require(
+    !fynxProductionBackendHost.equals("br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech", ignoreCase = true) &&
+        !fynxProductionBackendHost.equals("fynx-backend-testing-testing.up.railway.app", ignoreCase = true)
+) {
+    "A testing backend host cannot be used as the production backend URL."
 }
 
 android {
