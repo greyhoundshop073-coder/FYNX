@@ -14,6 +14,26 @@ private fun normalizeFynxMentionUsername(value: String): String =
  * Finds only complete @mentions of current group members. Email addresses,
  * embedded handles and non-member lookalikes are deliberately not treated as mentions.
  */
+internal fun fynxGroupMentionSuggestions(
+    memberUsernames: Collection<String>,
+    authorUsername: String,
+    query: String,
+    limit: Int = 6
+): List<String> {
+    val author = normalizeFynxMentionUsername(authorUsername)
+    val normalizedQuery = query.trim().lowercase()
+    if (limit <= 0) return emptyList()
+    return memberUsernames
+        .map { it.trim().removePrefix("@").trim() }
+        .filter { username ->
+            username.isNotBlank() &&
+                normalizeFynxMentionUsername(username) != author &&
+                normalizeFynxMentionUsername(username).contains(normalizedQuery)
+        }
+        .distinctBy(::normalizeFynxMentionUsername)
+        .take(limit)
+}
+
 internal fun fynxGroupMentionRanges(
     text: String,
     memberUsernames: Collection<String>
