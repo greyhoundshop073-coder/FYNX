@@ -1796,7 +1796,20 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         )
                                     } else FynxRemoteMedia(message.attachmentUri, message.attachmentType ?: "image", Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe, expiresAt = message.expiresAt)
                                 }
-                                if (message.messageType == "location") {
+                                if (message.messageType == "gif" && message.messagePayload["provider"] == "giphy") {
+                                    val giphyId = message.messagePayload["giphyId"].orEmpty()
+                                    if (giphyId.matches(Regex("^[A-Za-z0-9_-]{1,80}$")) && message.attachmentUri == null) {
+                                        FynxRemoteMedia(
+                                            mediaUrl = "/api/gifs/media/$giphyId",
+                                            type = "gif",
+                                            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                                            autoPlay = true,
+                                            allowImagePreview = true,
+                                            allowVideoPreview = false,
+                                            expiresAt = message.expiresAt
+                                        )
+                                    }
+                                } else if (message.messageType == "location") {
                                     val latitude = message.messagePayload["latitude"]?.toDoubleOrNull()
                                     val longitude = message.messagePayload["longitude"]?.toDoubleOrNull()
                                     Surface(
