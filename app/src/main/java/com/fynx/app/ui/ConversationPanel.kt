@@ -73,6 +73,7 @@ import java.util.Locale
 @Composable
 fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}, onVoiceCall: () -> Unit = {}, onVideoCall: () -> Unit = {}, externalMessageListState: LazyListState? = null, externalInitialPositionHandled: MutableState<Boolean>? = null) {
     val context = LocalContext.current
+    val currentAccountKey = FynxAuthStore.accountStorageKey(context)
     val screenWidthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
     val messageBubbleMaxWidth = (screenWidthDp.dp * 0.82f).coerceAtMost(360.dp)
     val voiceNoteMaxWidth = (screenWidthDp.dp * 0.68f).coerceAtMost(300.dp)
@@ -172,10 +173,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var showEmojiPanel by remember { mutableStateOf(false) }
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
-    var showContactPreview by remember { mutableStateOf(false) }
-    var pendingContactName by remember { mutableStateOf("") }
-    var pendingContactPhone by remember { mutableStateOf("") }
-    var pendingContactUsername by remember { mutableStateOf("") }
+    var showContactPreview by remember(chat.username, currentAccountKey) { mutableStateOf(false) }
+    var pendingContactName by remember(chat.username, currentAccountKey) { mutableStateOf("") }
+    var pendingContactPhone by remember(chat.username, currentAccountKey) { mutableStateOf("") }
+    var pendingContactUsername by remember(chat.username, currentAccountKey) { mutableStateOf("") }
     var cameraInitialMode by remember { mutableStateOf(CameraMode.PHOTO) }
     var videoNoteMode by remember { mutableStateOf(false) }
     var reactionMessageId by remember { mutableStateOf<String?>(null) }
@@ -186,13 +187,12 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     var isOnline by remember(chat.username) { mutableStateOf(chat.online) }
     var otherIsTyping by remember(chat.username) { mutableStateOf(false) }
     var realtimeState by remember(chat.username) { mutableStateOf(FynxRealtimeClient.State.DISCONNECTED) }
-    var networkError by remember { mutableStateOf<String?>(null) }
-    var sending by remember { mutableStateOf(false) }
+    var networkError by remember(chat.username, currentAccountKey) { mutableStateOf<String?>(null) }
+    var sending by remember(chat.username, currentAccountKey) { mutableStateOf(false) }
     var newConversationRelation by remember(chat.username) { mutableStateOf("loading") }
     var newConversationRequestId by remember(chat.username) { mutableStateOf<String?>(null) }
     var relationshipRefresh by remember(chat.username) { mutableIntStateOf(0) }
     var uploadedAttachmentCache by remember(chat.username) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
-    val currentAccountKey = FynxAuthStore.accountStorageKey(context)
     var pendingVoiceRetry by remember(chat.username, currentAccountKey) { mutableStateOf<Pair<File, Long>?>(null) }
     var uploadedVoiceCache by remember(chat.username, currentAccountKey) { mutableStateOf<Pair<String, FynxProductionMessaging.RemoteMedia>?>(null) }
     var voiceDraftAccountKey by remember(chat.username) { mutableStateOf(currentAccountKey) }
@@ -913,38 +913,55 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
 
     val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val expectedAccountKey = currentAccountKey
+        val expectedToken = FynxBackendClient.accessToken(context)
+        fun contactSessionIsCurrent(): Boolean = FynxBackendClient.isRequestSessionCurrent(
+            expectedAccountKey,
+            FynxAuthStore.accountStorageKey(context),
+            expectedToken,
+            FynxBackendClient.accessToken(context)
+        )
         conversationScope.launch {
+            if (!contactSessionIsCurrent()) return@launch
             sending = true
             try {
-                var displayName = "Contact"
-                var phone = ""
-                context.contentResolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    arrayOf(
-                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                        ContactsContract.CommonDataKinds.Phone.NUMBER
-                    ),
-                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
-                    arrayOf(uri.lastPathSegment),
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        displayName = cursor.getString(0)?.trim().orEmpty().ifBlank { "Contact" }
-                        phone = cursor.getString(1)?.trim().orEmpty()
+                val contact = withContext(Dispatchers.IO) {
+                    var displayName = "Contact"
+                    var phone = ""
+                    context.contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                            ContactsContract.CommonDataKinds.Phone.NUMBER
+                        ),
+                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
+                        arrayOf(uri.lastPathSegment),
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            displayName = cursor.getString(0)?.trim().orEmpty().ifBlank { "Contact" }
+                            phone = cursor.getString(1)?.trim().orEmpty()
+                        }
                     }
+                    displayName to phone
                 }
-                if (phone.isBlank()) throw IllegalArgumentException("This contact has no phone number to share.")
+                if (!contactSessionIsCurrent()) return@launch
+                val (displayName, phone) = contact
+                require(phone.isNotBlank()) { "No phone number" }
                 val normalized = FynxPeopleDiscovery.normalizePhone(phone)
                 val matchedUsername = FynxSocialClient.searchUsers(context, normalized, phoneSearch = true)
                     .getOrNull()?.firstOrNull()?.username.orEmpty()
+                if (!contactSessionIsCurrent()) return@launch
                 pendingContactName = displayName
                 pendingContactPhone = phone
                 pendingContactUsername = matchedUsername
                 showContactPreview = true
-            } catch (e: Exception) {
-                networkError = e.message ?: "Contact could not be selected"
+            } catch (_: Exception) {
+                if (contactSessionIsCurrent()) {
+                    networkError = "Contact could not be selected. Check that it has a phone number and try again."
+                }
             } finally {
-                sending = false
+                if (contactSessionIsCurrent()) sending = false
             }
         }
     }
