@@ -11,6 +11,12 @@ class FynxRemoteMediaPresentationTest {
     }
 
     @Test
+    fun documentMimeIgnoresContentTypeParameters() {
+        assertEquals("application/pdf", resolveFynxDocumentMimeType(null, "application/pdf; charset=binary"))
+        assertEquals("text/plain", resolveFynxDocumentMimeType("text/plain; charset=utf-8", "application/pdf"))
+    }
+
+    @Test
     fun cachedDocumentMimeTakesPriorityAndRejectsMalformedValues() {
         assertEquals("image/png", resolveFynxDocumentMimeType("image/png", "application/pdf"))
         assertEquals("application/octet-stream", resolveFynxDocumentMimeType("not-a-mime", "bad/hint/with/slashes"))
