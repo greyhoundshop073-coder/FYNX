@@ -679,7 +679,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     ) {
         val normalized = content.trim()
         if (!canSendMessages) { syncMessage = "Sending messages is disabled in Group Settings."; return }
-        if (messageType == "gif" && !canSendMedia) { syncMessage = "Sending GIFs is disabled in Group Settings."; return }
+        if ((messageType == "gif" || (messageType == "sticker" && messagePayload["provider"] == "giphy")) && !canSendMedia) { syncMessage = "Sending GIFs and GIPHY stickers is disabled in Group Settings."; return }
         if (normalized.isBlank() || sending || selectedGroup == null) return
         if (messages.any {
                 it.fromMe && !it.delivered && it.messageType == messageType && it.text.trim() == normalized &&
@@ -1763,7 +1763,20 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                             )
                                         }
                                     }
-                                if (message.attachmentUri != null && message.attachmentType == "gif") {
+                                if (message.messageType == "gif" && message.messagePayload["provider"] == "giphy") {
+                                    val giphyId = message.messagePayload["giphyId"].orEmpty()
+                                    if (giphyId.matches(Regex("^[A-Za-z0-9_-]{1,80}$")) && message.attachmentUri == null) {
+                                        FynxRemoteMedia(
+                                            mediaUrl = "/api/gifs/media/$giphyId",
+                                            type = "gif",
+                                            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                                            autoPlay = true,
+                                            allowImagePreview = false,
+                                            allowVideoPreview = false,
+                                            expiresAt = message.expiresAt
+                                        )
+                                    }
+                                } else if (message.attachmentUri != null && message.attachmentType == "gif") {
                                     FynxRemoteMedia(
                                         mediaUrl = message.attachmentUri,
                                         type = "gif",
@@ -1773,6 +1786,19 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         allowVideoPreview = false,
                                         expiresAt = message.expiresAt
                                     )
+                                } else if (message.messageType == "sticker" && message.messagePayload["provider"] == "giphy" && message.messagePayload["mediaKind"] == "sticker") {
+                                    val stickerId = message.messagePayload["giphyId"].orEmpty()
+                                    if (stickerId.matches(Regex("^[A-Za-z0-9_-]{1,80}$")) && message.attachmentUri == null) {
+                                        FynxRemoteMedia(
+                                            mediaUrl = "/api/stickers/media/$stickerId",
+                                            type = "gif",
+                                            modifier = Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp),
+                                            autoPlay = true,
+                                            allowImagePreview = false,
+                                            allowVideoPreview = false,
+                                            expiresAt = message.expiresAt
+                                        )
+                                    }
                                 } else if (message.messageType == "sticker" && message.messagePayload["emoji"] != null) {
                                     Surface(color = Color.Transparent) {
                                         Text(
@@ -2007,6 +2033,15 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         replyTarget = replyToId,
                         messageType = "gif",
                         messagePayload = mapOf("provider" to "giphy", "giphyId" to giphyId, "title" to title.take(120))
+                    )
+                },
+                onGiphyStickerSelected = { stickerId, title ->
+                    showEmojiPanel = false
+                    shareGroupTextMessage(
+                        "Sticker",
+                        replyTarget = replyToId,
+                        messageType = "sticker",
+                        messagePayload = mapOf("provider" to "giphy", "mediaKind" to "sticker", "giphyId" to stickerId, "title" to title.take(120))
                     )
                 }
             )
