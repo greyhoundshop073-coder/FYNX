@@ -6,6 +6,32 @@ import org.junit.Test
 
 class FynxGroupMentionTest {
     @Test
+    fun composerSuggestionsExcludeAuthorAndOnlyMatchCurrentGroupMembers() {
+        assertEquals(
+            listOf("Alice", "Alex"),
+            fynxGroupMentionSuggestions(
+                listOf("@FYNXOwner", "Alice", "Alex", "Mallory"),
+                "fynxowner",
+                "al"
+            )
+        )
+    }
+
+    @Test
+    fun composerSuggestionsAreCaseInsensitiveDistinctAndBounded() {
+        assertEquals(
+            listOf("Alice", "Alex"),
+            fynxGroupMentionSuggestions(
+                listOf("Alice", "ALICE", "Alex", "Allan"),
+                "self",
+                "a",
+                limit = 2
+            )
+        )
+    }
+
+
+    @Test
     fun recognizesOnlyCurrentGroupMembersAndIgnoresCase() {
         val ranges = fynxGroupMentionRanges(
             "Hello @Ada and @BOB, welcome!",
