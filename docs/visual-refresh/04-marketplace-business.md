@@ -22,3 +22,7 @@ Preserve listing ownership and visibility, inventory, cart calculations, checkou
 - Exercise checkout with safe test fixtures and verify payment status handling.
 - Verify seller listing management, order lifecycle and delivery tracking.
 - Verify empty/loading/offline states and role-based visibility.
+
+## Implementation progress
+
+Migrated category selectors to shared clickable surfaces, retaining selected-state colours, borders and the existing category callback. Product, checkout and seller runtime certification remain pending.
