@@ -26,3 +26,7 @@ No navigation destination, back-stack rule, deep link, auth/session transition, 
 - Verify small width, large font scale, gesture navigation and three-button navigation.
 - Capture screenshots of Home, navigation, dialogs, menus and representative loading/error states.
 - Confirm all controls remain accessible and tappable.
+
+## Implementation progress
+
+Implemented the shared semantic surface component, theme-driven background, semantic spacing tokens, and floating navigation inset adoption in FynxApp.kt. Runtime appearance certification remains pending.
