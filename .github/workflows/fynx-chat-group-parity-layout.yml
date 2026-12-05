@@ -2,7 +2,7 @@ name: FYNX Chat Group Parity + Layout Safety
 
 on:
   push:
-    branches: ["main", "integration/fynx-single-apk-20261013"]
+    branches: ["main", "integration/fynx-single-apk-20261013", "feat/chat-groups-professional-layout-20261203"]
   pull_request:
     branches: ["main", "integration/fynx-single-apk-20261013"]
 
