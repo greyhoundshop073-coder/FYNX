@@ -1088,11 +1088,18 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
 
 @Composable
 private fun PostMediaGrid(items: List<FynxHomePostMediaClient.PostMediaItem>, playbackActive: Boolean, onOpenMedia: (Int) -> Unit, onOpenVideoDiscovery: (() -> Unit)?, postId: String, musicMediaId: String?, musicTitle: String, musicArtist: String, musicDurationMs: Long) {
-    val visual = items.filter { it.mediaType.equals("image", true) || it.mediaType.equals("video", true) }.take(4)
+    val visualItems = items.filter { it.mediaType.equals("image", true) || it.mediaType.equals("video", true) }
+    val visual = visualItems.take(4)
+    val totalVisualCount = visualItems.size
     if (visual.isEmpty()) return
-    @Composable fun Cell(item: FynxHomePostMediaClient.PostMediaItem, index: Int, modifier: Modifier = Modifier) {
+    @Composable fun Cell(item: FynxHomePostMediaClient.PostMediaItem, index: Int, modifier: Modifier = Modifier, overflowCount: Int = 0) {
         Box(modifier.clip(RoundedCornerShape(4.dp)).clickable { onOpenMedia(index) }) {
             RemoteSocialMedia(item.mediaUrl, item.mediaType, onOpenMedia = { onOpenMedia(index) }, playbackActive = playbackActive && index == visual.indexOfFirst { it.mediaType.equals("video", true) }, soundtrackPostId = postId.takeIf { index == 0 }, soundtrackMediaId = musicMediaId.takeIf { index == 0 }, soundtrackTitle = musicTitle, soundtrackArtist = musicArtist, soundtrackDurationMs = musicDurationMs)
+            if (overflowCount > 0) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)), contentAlignment = Alignment.Center) {
+                    Text("+$overflowCount", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                }
+            }
         }
     }
     when (visual.size) {
@@ -1102,9 +1109,9 @@ private fun PostMediaGrid(items: List<FynxHomePostMediaClient.PostMediaItem>, pl
             Cell(visual[1], 1, Modifier.weight(1f))
         }
         3 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Cell(visual[1], 1); Cell(visual[2], 2) } }
-        else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Box(Modifier.weight(1f)) { Cell(visual[1], 1) } }; Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[2], 2) }; Box(Modifier.weight(1f)) { Cell(visual[3], 3) } } }
+        else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Box(Modifier.weight(1f)) { Cell(visual[1], 1) } }; Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[2], 2) }; Box(Modifier.weight(1f)) { Cell(visual[3], 3, overflowCount = (totalVisualCount - 4).coerceAtLeast(0)) } } }
     }
-    if (visual.size > 1) Text(visual.size.toString() + " media", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
+    if (totalVisualCount > 1) Text(totalVisualCount.toString() + " media", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
 }
 
 @Composable

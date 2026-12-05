@@ -17,7 +17,7 @@ checks = [
     ("Camera uses the existing single capture implementation", 'FynxCameraCapturePanel(' in composer and 'FynxCameraCapturePanel' in camera),
     ("Voice recording uses the existing voice recorder path", 'FynxVoicePostRecorder(' in composer and 'Voice posts use one audio recording' in client),
     ("Voice posts cannot be mixed with visual media", 'hasAudio && (selected.size != 1 || index != 0)' in client),
-    ("Media count and byte limits are enforced before upload", 'MAX_MEDIA = 4' in client and 'MAX_SINGLE_MEDIA_BYTES' in client and 'MAX_TOTAL_MEDIA_BYTES' in client),
+    ("Media count and byte limits are enforced before upload", 'FYNX_MAX_POST_MEDIA_ITEMS = 10' in client and 'MAX_SINGLE_MEDIA_BYTES' in client and 'MAX_TOTAL_MEDIA_BYTES' in client and 'MAX_SINGLE_MEDIA_BYTES' in client and 'MAX_TOTAL_MEDIA_BYTES' in client),
     ("Post publishing rejects offline state in the composer", 'FynxNetworkQuality.Level.OFFLINE' in composer and 'Reconnect before publishing' in composer),
     ("Post creation returns and requires a real server post ID", 'optString("postId")' in client and 'server did not return its post ID' in client),
     ("Successful publish clears the composer state", 'finishComposerAfterSuccess()' in composer and 'capturedUris = emptyList()' in composer and 'selectedCatalogueMusic = null' in composer),

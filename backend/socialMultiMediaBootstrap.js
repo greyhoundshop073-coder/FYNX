@@ -7,6 +7,8 @@ import path from "node:path";
  * Keeps legacy social_posts.media_id/media_type populated with the first item
  * while storing the complete ordered media set in a normalized relation.
  */
+const MAX_POST_MEDIA_ITEMS = 10;
+
 export async function installSocialMultiMedia() {
   const backendDir = path.dirname(fileURLToPath(import.meta.url));
   const socialPath = path.join(backendDir, "socialRoutes.js");
@@ -139,7 +141,13 @@ export async function installSocialMultiMedia() {
   if (!source.includes(schemaNeedle)) {
     throw new Error("FYNX multi-media bootstrap could not locate social post schema marker");
   }
-  source = source.replace(schemaNeedle, `${schemaNeedle}\n      CREATE TABLE IF NOT EXISTS social_post_media (\n        post_id BIGINT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,\n        media_id BIGINT NOT NULL REFERENCES message_media(id) ON DELETE CASCADE,\n        media_type TEXT NOT NULL CHECK (media_type IN ('image','video','audio')),\n        position INTEGER NOT NULL CHECK (position >= 0 AND position < 4),\n        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n        PRIMARY KEY (post_id, media_id),\n        UNIQUE (post_id, position)\n      );\n      CREATE INDEX IF NOT EXISTS social_post_media_post_idx ON social_post_media(post_id, position);\n      CREATE INDEX IF NOT EXISTS social_post_media_media_idx ON social_post_media(media_id);
+  source = source.replace(schemaNeedle, `${schemaNeedle}\n      CREATE TABLE IF NOT EXISTS social_post_media (\n        post_id BIGINT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,\n        media_id BIGINT NOT NULL REFERENCES message_media(id) ON DELETE CASCADE,\n        media_type TEXT NOT NULL CHECK (media_type IN ('image','video','audio')),\n        position INTEGER NOT NULL CHECK (position >= 0),\n        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n        PRIMARY KEY (post_id, media_id),\n        UNIQUE (post_id, position)\n      );\n      ALTER TABLE social_post_media DROP CONSTRAINT IF EXISTS social_post_media_position_check;
+      DO $fynx$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fynx_social_post_media_position_limit_check' AND conrelid = 'social_post_media'::regclass) THEN
+          ALTER TABLE social_post_media ADD CONSTRAINT fynx_social_post_media_position_limit_check CHECK (position >= 0 AND position < 10);
+        END IF;
+      END $fynx$;
+      CREATE INDEX IF NOT EXISTS social_post_media_post_idx ON social_post_media(post_id, position);\n      CREATE INDEX IF NOT EXISTS social_post_media_media_idx ON social_post_media(media_id);
       ALTER TABLE social_posts DROP CONSTRAINT IF EXISTS social_posts_visibility_check;
       ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS text_background TEXT NOT NULL DEFAULT '';
       ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS text_background_color BIGINT;
@@ -150,7 +158,7 @@ export async function installSocialMultiMedia() {
       ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS location TEXT;`);
 
   const routes = `
-  // fynxHomeMultiMediaPosts: one real post can own an ordered set of up to four visual assets.
+  // fynxHomeMultiMediaPosts: one real post can own an ordered set of up to ten visual assets.
   app.post('/api/social/posts/multi', auth, async (req, res) => {
     const client = await pool.connect();
     try {
@@ -178,8 +186,8 @@ export async function installSocialMultiMedia() {
       const mediaIds = rawIds.map(Number);
       const mediaTypes = rawTypes.map((value) => String(value || '').toLowerCase());
 
-      if (mediaIds.length < 1 || mediaIds.length > 4 || mediaIds.length !== mediaTypes.length) {
-        return res.status(400).json({ error: 'a post must contain 1-4 media items' });
+      if (mediaIds.length < 1 || mediaIds.length > MAX_POST_MEDIA_ITEMS || mediaIds.length !== mediaTypes.length) {
+        return res.status(400).json({ error: 'a post must contain 1-10 media items' });
       }
       if (new Set(mediaIds).size !== mediaIds.length || mediaIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
         return res.status(400).json({ error: 'invalid media selection' });

@@ -36,6 +36,6 @@ object FynxHomePostMediaClient {
                     )
                 )
             }
-        }.sortedBy { it.position }.take(4)
+        }.sortedBy { it.position }
     }
 }

@@ -194,12 +194,12 @@ fun FynxHomeSocialHubPanel(
     }
 
     val gallery = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(4)
+        ActivityResultContracts.PickMultipleVisualMedia(FYNX_MAX_POST_MEDIA_ITEMS)
     ) { uris ->
         if (uris.isNotEmpty()) {
             // Preserve media already attached to this draft and append only what fits.
             val selected = uris.distinct().filterNot { it in capturedUris }
-            val availableSlots = (4 - capturedUris.size).coerceAtLeast(0)
+            val availableSlots = (FYNX_MAX_POST_MEDIA_ITEMS - capturedUris.size).coerceAtLeast(0)
             val accepted = selected.take(availableSlots)
             accepted.forEach { uri ->
                 runCatching {
@@ -210,7 +210,7 @@ fun FynxHomeSocialHubPanel(
                 }
             }
             if (accepted.isNotEmpty()) {
-                val nextUris = (capturedUris + accepted).take(4)
+                val nextUris = (capturedUris + accepted).take(FYNX_MAX_POST_MEDIA_ITEMS)
                 capturedUris = nextUris
                 capturedTypes = nextUris.map { uri -> FynxMultiMediaPostClient.mediaKind(context, uri) }
                 selectedVisualIndex = nextUris.size - accepted.size
@@ -218,9 +218,9 @@ fun FynxHomeSocialHubPanel(
             }
             if (selected.size > accepted.size) {
                 notice = if (availableSlots == 0) {
-                    "A post can contain up to four photos or videos. Remove an item before adding more."
+                    "A post can contain up to $FYNX_MAX_POST_MEDIA_ITEMS photos or videos. Remove an item before adding more."
                 } else {
-                    "A post can contain up to four photos or videos. Added ${accepted.size}; ${selected.size - accepted.size} selected item(s) were not added."
+                    "A post can contain up to $FYNX_MAX_POST_MEDIA_ITEMS photos or videos. Added ${accepted.size}; ${selected.size - accepted.size} selected item(s) were not added."
                 }
             }
         }
@@ -1384,7 +1384,7 @@ fun FynxHomeSocialHubPanel(
                             showMorePostOptions = false
                             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         },
-                        enabled = !posting && postingAllowed && capturedUris.size < 4,
+                        enabled = !posting && postingAllowed && capturedUris.size < FYNX_MAX_POST_MEDIA_ITEMS,
                         modifier = Modifier.fillMaxWidth()
                     ) { Icon(Icons.Default.Image, null); Spacer(Modifier.width(10.dp)); Text("Add photo or video") }
                     TextButton(
@@ -1399,7 +1399,7 @@ fun FynxHomeSocialHubPanel(
                                 notice = null
                             }
                         },
-                        enabled = !posting && postingAllowed && capturedUris.size < 4,
+                        enabled = !posting && postingAllowed && capturedUris.size < FYNX_MAX_POST_MEDIA_ITEMS,
                         modifier = Modifier.fillMaxWidth()
                     ) { Icon(Icons.Default.CameraAlt, null); Spacer(Modifier.width(10.dp)); Text("Take photo or video") }
                     TextButton(
@@ -1635,7 +1635,7 @@ fun FynxHomeSocialHubPanel(
     if (showVoiceRecorder) {
         FynxVoicePostRecorder(
             onRecorded = { uri ->
-                capturedUris = (capturedUris.filterNot { it == uri } + uri).take(4)
+                capturedUris = (capturedUris.filterNot { it == uri } + uri).take(FYNX_MAX_POST_MEDIA_ITEMS)
                 recomputeTypes()
                 showVoiceRecorder = false
                 showComposer = true
@@ -1684,7 +1684,7 @@ fun FynxHomeSocialHubPanel(
                             val editTarget = cameraEditingMediaUri
                             val nextUris = if (editTarget != null) {
                                 capturedUris.map { if (it == editTarget) uri else it }
-                            } else (capturedUris + uri).distinct().take(4)
+                            } else (capturedUris + uri).distinct().take(FYNX_MAX_POST_MEDIA_ITEMS)
                             cameraMediaEdits = cameraMediaEdits - (editTarget?.toString().orEmpty())
                             capturedUris = nextUris
                             recomputeTypes(nextUris)
@@ -1698,7 +1698,7 @@ fun FynxHomeSocialHubPanel(
                             val editTarget = cameraEditingMediaUri
                             val nextUris = if (editTarget != null) {
                                 capturedUris.map { if (it == editTarget) uri else it }
-                            } else (capturedUris + uri).distinct().take(4)
+                            } else (capturedUris + uri).distinct().take(FYNX_MAX_POST_MEDIA_ITEMS)
                             var nextEdits = cameraMediaEdits - (editTarget?.toString().orEmpty())
                             val hasEditableState = overlays.isNotEmpty() || videoStyle != "NATURAL" || captionText.isNotBlank()
                             if (hasEditableState) {
