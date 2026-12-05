@@ -38,7 +38,7 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
     Surface(modifier = modifier.fillMaxWidth(), tonalElevation = 4.dp) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), singleLine = true, placeholder = { Text("Search emoji") }, leadingIcon = { Icon(Icons.Default.Search, "Search emoji") })
+                OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), singleLine = true, placeholder = { Text(if (mode == "Stickers") "Search stickers" else if (mode == "GIF") "Search GIFs" else "Search emoji") }, leadingIcon = { Icon(Icons.Default.Search, "Search emoji") })
                 if (onClose != null) IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close emoji panel") }
             }
             Spacer(Modifier.height(6.dp))
@@ -61,18 +61,28 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
                     }
                 }
             } else if (mode == "Stickers") {
-                val stickerPack = listOf("😂","🥰","😍","😘","😭","😎","🤔","🥳","😡","😴","🤗","🫡","❤️","💖","💯","🔥","👏","🙏","👍","👎","🎉","✨","💔","🫶","🐱","🐶","🦊","🐼","🐸","🦄","🍕","🚀","⚽","🎮","🌈","💎")
+                val stickerPack = listOf(
+                    "Laugh" to "😂", "Love" to "🥰", "Heart eyes" to "😍", "Kiss" to "😘", "Crying" to "😭", "Cool" to "😎",
+                    "Thinking" to "🤔", "Party" to "🥳", "Angry" to "😡", "Sleepy" to "😴", "Hug" to "🤗", "Salute" to "🫡",
+                    "Red heart" to "❤️", "Sparkle heart" to "💖", "Hundred" to "💯", "Fire" to "🔥", "Clap" to "👏", "Pray" to "🙏",
+                    "Thumbs up" to "👍", "Thumbs down" to "👎", "Celebrate" to "🎉", "Sparkles" to "✨", "Broken heart" to "💔",
+                    "Love hands" to "🫶", "Cat" to "🐱", "Dog" to "🐶", "Fox" to "🦊", "Panda" to "🐼", "Frog" to "🐸",
+                    "Unicorn" to "🦄", "Pizza" to "🍕", "Rocket" to "🚀", "Football" to "⚽", "Gaming" to "🎮", "Rainbow" to "🌈", "Diamond" to "💎"
+                ).filter { query.isBlank() || it.first.contains(query, ignoreCase = true) || it.second.contains(query) }
                 Text("FYNX Essentials · Tap to send", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 5.dp))
                 LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 280.dp), contentPadding = PaddingValues(4.dp)) {
                     items(stickerPack) { sticker ->
                         Surface(
-                            onClick = { onStickerSelected?.invoke(sticker) },
+                            onClick = { onStickerSelected?.invoke(sticker.second) },
                             modifier = Modifier.padding(3.dp).aspectRatio(1f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                Text(sticker, style = MaterialTheme.typography.headlineLarge)
+                                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Text(sticker.second, style = MaterialTheme.typography.headlineMedium)
+                                    Text(sticker.first, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
                             }
                         }
                     }
