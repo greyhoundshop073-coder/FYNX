@@ -137,6 +137,7 @@ jobs:
           node --check verify-stage15d-jobs.mjs
       - name: Verify backend startup and tester login preservation
         run: |
+          node test-deployment-readiness.mjs
           node verify-runtime-bootstrap.mjs
           node verify-auth-token-contract.mjs
       - name: Verify persisted Admin Owner and session invalidation
