@@ -70,6 +70,7 @@ jobs:
       - name: Check backend JavaScript
         run: |
           node --check server.js
+          node --check giphyRoutes.js
           node --check emailAuthRoutes.js
           node --check socialRoutes.js
           node --check verify-marketplace-price-watch.mjs
@@ -135,6 +136,8 @@ jobs:
           node --check verify-stage15h-admin.mjs
           node --check verify-stage15d-advanced.mjs
           node --check verify-stage15d-jobs.mjs
+      - name: Test authenticated GIPHY search, trending and media proxy contracts
+        run: node verify-giphy-routes.mjs
       - name: Verify backend startup and tester login preservation
         run: |
           node verify-runtime-bootstrap.mjs
