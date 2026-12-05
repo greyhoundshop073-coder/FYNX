@@ -38,11 +38,17 @@ checks = {
         "cornerRadius = bubbleCorners" in chat and "widthFraction = bubbleWidth" in chat,
     ],
     "sticker tab contains a built-in selectable pack rather than an empty placeholder": [
-        '"FYNX Essentials · Tap to send"' in emoji and "onStickerSelected?.invoke(sticker.second)" in emoji and "stickerPack = listOf(" in emoji,
+        '"FYNX Essentials"' in emoji and "onStickerSelected?.invoke(sticker.second)" in emoji and "stickerPack = listOf(" in emoji,
         'onStickerSelected = { sticker ->' in conversation and 'sendStructuredMessage(' in conversation and
         'mapOf("emoji" to sticker, "pack" to "FYNX Essentials")' in conversation,
         'message.messageType == "sticker" && message.messagePayload["emoji"]' in conversation,
         'payload["emoji"].isNullOrBlank()' in messaging and "builtInSticker" in server,
+    ],
+    "private chat exposes searchable GIPHY stickers and sends typed sticker IDs through the authenticated backend proxy": [
+        'onGiphyStickerSelected = { stickerId, title ->' in conversation and '"mediaKind" to "sticker"' in conversation,
+        '"/api/stickers/media/$stickerId"' in conversation and 'messagePayload["mediaKind"] == "sticker"' in conversation,
+        '"/api/stickers"' in emoji and '"/api/stickers/media/${sticker.id}?preview=1"' in emoji,
+        'app.get("/api/stickers/media/:id"' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
     ],
     "private chat has searchable trending GIPHY GIFs and sends provider IDs through the authenticated backend proxy": [
         'FynxBackendClient.get(context, path)' in emoji and '"/api/gifs?limit=24"' in emoji and '"/api/gifs/media/' in emoji,
@@ -63,6 +69,12 @@ checks = {
         "messageType==='gif')&&!groupSettings.send_media" in group_routes and "GROUP_SEND_MEDIA_DISABLED" in group_routes,
         'groupHistory' in group_routes and 'ON CONFLICT(id) DO NOTHING' in group_routes,
         'messageType: "gif"' in group_tests and "messageType: \"sticker\"" in group_tests and "malformed GIPHY media IDs" in group_tests,
+    ],
+    "Group Chat sends and renders GIPHY sticker media through the durable structured message path": [
+        'onGiphyStickerSelected = { stickerId, title ->' in groups and '"mediaKind" to "sticker"' in groups,
+        'message.messagePayload["mediaKind"] == "sticker"' in groups and '"/api/stickers/media/$stickerId"' in groups,
+        '"mediaKind"' in group_remote and "messagePayload.mediaKind==='sticker'" in group_routes,
+        'giphyStickerPayload' in group_tests and 'GIPHY stickers' in group_tests,
     ],
     "Group Chat sends and renders FYNX Essentials stickers as structured messages": [
         'messageType = "sticker"' in groups and 'messagePayload = mapOf("emoji" to sticker, "pack" to "FYNX Essentials")' in groups,
