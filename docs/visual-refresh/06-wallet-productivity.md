@@ -22,3 +22,7 @@ Do not change ledger/accounting, balance sources, transaction state, payment ini
 - Verify Money Planner, calendar/task create/edit/reminder flows.
 - Verify AI prompt/history/voice and music queue/player controls.
 - Check numeric alignment, large text and contrast.
+
+## Implementation progress
+
+Migrated the wallet explanatory guidance panel to the shared subtle surface. Ledger, payment, payout and account behaviour were not changed. Wallet runtime certification remains pending.
