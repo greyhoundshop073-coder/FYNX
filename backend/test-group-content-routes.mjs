@@ -13,6 +13,9 @@ process.env.DATABASE_URL ||= "postgresql://" + encodeURIComponent(user) + ":" + 
 process.env.JWT_SECRET ||= "fynx-group-content-test-secret";
 
 const { registerGroupContentRoutes } = await import("./groupContentRoutes.js");
+const { ensureNotificationSchema } = await import("./notificationPush.js");
+await ensureNotificationSchema(getFynxDatabasePool());
+
 const { registerGroupRoutes } = await import("./groupRoutes.js");
 const { registerTrustSafetyRoutes } = await import("./trustSafety.js");
 const { getFynxDatabasePool } = await import("./databasePool.js");
