@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -26,27 +27,32 @@ internal fun FynxSharedContactActions(
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         if (phone.isNotBlank()) {
-            TextButton(onClick = {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
-                }.onFailure { onError("A dialer app could not open this phone number.") }
-            }) { Text("Call") }
-            TextButton(onClick = {
-                val saveContact = Intent(Intent.ACTION_INSERT_OR_EDIT)
-                    .setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
-                    .putExtra(ContactsContract.Intents.Insert.NAME, displayName)
-                    .putExtra(ContactsContract.Intents.Insert.PHONE, phone)
-                runCatching { context.startActivity(saveContact) }
-                    .onFailure { onError("A contacts app could not save this contact.") }
-            }) { Text("Save contact") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
+                    }.onFailure { onError("A dialer app could not open this phone number.") }
+                }) { Text("Call") }
+                TextButton(onClick = {
+                    val saveContact = Intent(Intent.ACTION_INSERT_OR_EDIT)
+                        .setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+                        .putExtra(ContactsContract.Intents.Insert.NAME, displayName)
+                        .putExtra(ContactsContract.Intents.Insert.PHONE, phone)
+                    runCatching { context.startActivity(saveContact) }
+                        .onFailure { onError("A contacts app could not save this contact.") }
+                }) { Text("Save contact") }
+            }
         }
         if (username.isNotBlank()) {
-            TextButton(onClick = { onOpenProfile(username.removePrefix("@").trim()) }) {
+            TextButton(
+                onClick = { onOpenProfile(username.removePrefix("@").trim()) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text("View FYNX profile")
             }
         }
