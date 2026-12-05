@@ -13,8 +13,6 @@ function normalizeItem(item, kind) {
   return {
     id: String(item.id),
     title: String(item.title || (kind === "sticker" ? "GIPHY sticker" : "GIPHY GIF")).slice(0, 160),
-    url: mediaUrl,
-    previewUrl,
     width: Math.min(Number(original?.width) || 0, 4096),
     height: Math.min(Number(original?.height) || 0, 4096),
     source: "GIPHY",
