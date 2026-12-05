@@ -7488,8 +7488,8 @@ if not FAILURES:
                                                 private_stickers, ["Close emoji panel"], "private-chat-sticker-picker-close",
                                                 ["Message composer"]
                                             )
-                            else:
-                                FAILURES.append("private Chat Settings did not open from the conversation menu")
+                        else:
+                            FAILURES.append("private Chat Settings did not open from the conversation menu")
                     else:
                         FAILURES.append("private chat More menu did not expose Chat settings")
 
