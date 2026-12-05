@@ -1057,8 +1057,10 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         if (pageHistoryScope != "UNKNOWN") authorizedGroupHistoryScope = pageHistoryScope
                         val authorizedIdsIncludingCurrentPage = authorizedIdsForScope + remoteMessages.map { it.id }
                         authorizedOlderGroupMessageIds = authorizedIdsIncludingCurrentPage
+                        // This effect outlives multiple recompositions. Read the latest
+                        // snapshot so an in-flight refresh cannot drop a newly queued message.
                         val mergedMessages = mergeGroupMessageRefresh(
-                            messages,
+                            latestMessages,
                             remoteMessages,
                             authorizedIdsIncludingCurrentPage
                         )
@@ -1068,7 +1070,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                         if (page.supportsReadReceipts && incomingIds.isNotEmpty()) {
                             FynxGroupRemoteClient.markMessagesRead(context, groupId, incomingIds).onSuccess { readUpdates ->
                                 if (!isCurrentGroupAccount(groupAccountKey)) return@onSuccess
-                                val withReceipts = applyGroupReadReceiptUpdates(messages, readUpdates.associate { it.id to it.readBy })
+                                val withReceipts = applyGroupReadReceiptUpdates(latestMessages, readUpdates.associate { it.id to it.readBy })
                                 messages = withReceipts
                                 withContext(Dispatchers.IO) { if (isCurrentGroupAccount(groupAccountKey)) FynxChatStore.save(context, "group_$groupId", withReceipts) }
                             }
