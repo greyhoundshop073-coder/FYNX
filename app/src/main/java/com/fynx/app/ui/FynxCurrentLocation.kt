@@ -67,12 +67,12 @@ suspend fun getFynxCurrentLocation(
                     continuation.invokeOnCancellation { signal.cancel() }
                     try {
                         manager.getCurrentLocation(provider, signal, executor) { location ->
-                            if (continuation.isActive) continuation.resume(location)
+                            if (continuation.isActive) runCatching { continuation.resume(location) }
                             signal.cancel()
                         }
                     } catch (_: SecurityException) {
                         signal.cancel()
-                        if (continuation.isActive) continuation.resume(null)
+                        if (continuation.isActive) runCatching { continuation.resume(null) }
                     } catch (_: IllegalArgumentException) {
                         signal.cancel()
                         if (continuation.isActive) continuation.resume(null)
