@@ -33,6 +33,19 @@ class FynxGroupStructuredMessageTest {
     }
 
     @Test
+    fun groupVideoNotesUseNoTextCaptionSoTheCircleRemainsMediaOnly() {
+        assertEquals("", fynxGroupAttachmentMessageText("video_note"))
+        assertEquals("Video", fynxGroupAttachmentMessageText("video"))
+    }
+
+    @Test
+    fun groupAttachmentLabelsRemainCorrectForOtherMedia() {
+        assertEquals("Photo", fynxGroupAttachmentMessageText("image"))
+        assertEquals("Voice message", fynxGroupAttachmentMessageText("audio"))
+        assertEquals("File", fynxGroupAttachmentMessageText("document"))
+    }
+
+    @Test
     fun oldGroupMessagesRemainOrdinaryTextMessages() {
         val remote = FynxGroupRemoteClient.fromRealtimeMessage(
             """{"id":"plain-12345678","text":"Hello","senderUsername":"alice","timestamp":1700000000000}"""
