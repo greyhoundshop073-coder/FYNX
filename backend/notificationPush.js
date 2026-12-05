@@ -157,6 +157,17 @@ export async function queueFynxNotification(pool, {
     const devices = (await pool.query(`SELECT provider,token FROM notification_devices WHERE user_id=$1 AND enabled=TRUE AND provider='fcm'`, [userId])).rows;
     let delivered = 0;
     for (const device of devices) {
+      const priorDelivery = await pool.query(
+        `SELECT status FROM fynx_notification_delivery
+          WHERE notification_id=$1 AND user_id=$2 AND provider=$3 AND token=$4`,
+        [id, userId, device.provider, device.token]
+      );
+      // A message retry may re-queue the same stable notification ID. Do not
+      // send a second push to devices that already acknowledged this ID.
+      if (priorDelivery.rows.some(row => row.status === "SENT")) {
+        delivered += 1;
+        continue;
+      }
       const result = await sendFcm(pool, { userId, device, notificationId: id, type, title: safeTitle, message: safeMessage, route });
       if (result) delivered += 1;
     }
