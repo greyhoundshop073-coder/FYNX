@@ -47,7 +47,7 @@ checks = {
     "private chat exposes searchable GIPHY stickers and sends typed sticker IDs through the authenticated backend proxy": [
         'onGiphyStickerSelected = { stickerId, title ->' in conversation and '"mediaKind" to "sticker"' in conversation,
         '"/api/stickers/media/$stickerId"' in conversation and 'message.messagePayload["mediaKind"] == "sticker"' in conversation,
-        '"/api/stickers"' in emoji and '"/api/stickers/media/${sticker.id}?preview=1"' in emoji,
+        '"/api/stickers?limit=24"' in emoji and '"/api/stickers/media/${sticker.id}?preview=1"' in emoji,
         'app.get("/api/stickers/media/:id"' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
     ],
     "private chat has searchable trending GIPHY GIFs and sends provider IDs through the authenticated backend proxy": [
