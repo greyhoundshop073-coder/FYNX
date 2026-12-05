@@ -28,7 +28,8 @@ export function createGiphySearchHandler({ apiKey = () => process.env.GIPHY_API_
     if (!key || typeof key !== "string" || key.trim().length < 8) {
       return res.status(503).json({ error: "GIF search is not configured", code: "GIPHY_NOT_CONFIGURED" });
     }
-    const kind = req.path?.startsWith("/stickers") ? "sticker" : "gif";
+    const requestPath = String(req.originalUrl || req.path || "");
+    const kind = requestPath.startsWith("/api/stickers") || requestPath.startsWith("/stickers") ? "sticker" : "gif";
     const query = typeof req.query?.q === "string" ? req.query.q.trim().replace(/\\s+/g, " ") : "";
     if (query.length > 80) return res.status(400).json({ error: "search query is too long" });
     const rawOffset = req.query?.offset == null ? 0 : Number(req.query.offset);
