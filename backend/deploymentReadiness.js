@@ -12,7 +12,8 @@ export function assessFynxBackendReadiness({
   mediaStorageProvider = "unknown"
 } = {}) {
   const database = VALID_DATABASE_STATES.has(databaseStatus) ? databaseStatus : "unavailable";
-  const provider = VALID_MEDIA_PROVIDERS.has(mediaStorageProvider) ? mediaStorageProvider : "unknown";
+  const providerConfigured = VALID_MEDIA_PROVIDERS.has(mediaStorageProvider);
+  const provider = providerConfigured ? mediaStorageProvider : "unknown";
   const checks = {
     database,
     authentication: jwtSecretConfigured === true ? "ready" : "not-configured",
@@ -21,6 +22,6 @@ export function assessFynxBackendReadiness({
   };
   const ready = checks.database === "ready" &&
     checks.authentication === "ready" &&
-    checks.mediaStorage === "ready";
+    checks.mediaStorage === "ready" && providerConfigured;
   return Object.freeze({ ready, checks: Object.freeze(checks) });
 }
