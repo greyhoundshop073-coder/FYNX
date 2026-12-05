@@ -220,17 +220,23 @@ try {
   assert.equal(invalidContact.statusCode, 400, "group contact cards must reject missing phone numbers");
 
   const gifMessageId = randomUUID();
-  const gifPayload = { provider: "giphy", giphyId: "fYnX_gif123", title: "Celebration GIF" };
+  const gifPayload = { provider: "giphy", giphyId: "fYnX_gif123", title: `Celebration @${memberUsername}` };
   const gifSend = await call("POST", messagePath, params, adminId, {
-    id: gifMessageId, text: "Celebration GIF", messageType: "gif", messagePayload: gifPayload
+    id: gifMessageId, text: gifPayload.title, messageType: "gif", messagePayload: gifPayload
   });
   assert.equal(gifSend.statusCode, 201, "groups must accept validated GIPHY GIF references without uploaded media");
   assert.equal(gifSend.body?.message?.messageType, "gif");
   assert.deepEqual(gifSend.body?.message?.messagePayload, gifPayload);
-  const gifHistory = await call("GET", messagePath, params, memberId, {}, { q: "Celebration GIF" });
+  const gifHistory = await call("GET", messagePath, params, memberId, {}, { q: "Celebration" });
   const restoredGif = gifHistory.body?.messages?.find(item => item.id === gifMessageId);
   assert.equal(restoredGif?.messageType, "gif", "group history must preserve GIPHY message type");
   assert.deepEqual(restoredGif?.messagePayload, gifPayload, "group history must preserve provider ID and title");
+
+  const gifTitleMentionNotification = await client.query(
+    "SELECT id FROM fynx_notifications WHERE id=$1 AND user_id=$2",
+    [`group-mention-${gifMessageId}-${memberId}`, memberId]
+  );
+  assert.equal(gifTitleMentionNotification.rowCount, 0, "provider-supplied GIF titles must not trigger group @mention notifications");
 
   await client.query("UPDATE fynx_groups SET send_media=FALSE WHERE id=$1", [groupId]);
   const blockedGifSend = await call("POST", messagePath, params, memberId, {
