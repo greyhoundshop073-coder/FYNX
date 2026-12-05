@@ -191,7 +191,7 @@ checks = [
         and "Not interested in this video" in discovery
         and "NOT_INTERESTED" in discovery
         and "onOpenAuthorProfile(video.authorUsername.removePrefix" in discovery
-        and "onOpenAuthorProfile = onOpenAuthorProfile" in remote_home,
+        and "onOpenAuthorProfile = onOpenAuthorProfile" in home,
     ),
     (
         "runtime navigation scrolls Home fully to its first sections before tapping the collapsing header",
