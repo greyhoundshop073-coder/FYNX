@@ -57,6 +57,7 @@ checks = {
         'messageType = "gif"' in groups and 'mapOf("provider" to "giphy", "giphyId" to giphyId' in groups,
         'message.messageType == "gif" && message.messagePayload["provider"] == "giphy"' in groups and '"/api/gifs/media/$giphyId"' in groups,
         'if (messageType == "gif" && !canSendMedia)' in groups and 'FynxGroupRemoteClient.sendMessage(context, groupId, message' in groups,
+        '(messageType == "text" || it.messagePayload.filterKeys { key -> key != "deliveryState" } == messagePayload)' in groups,
         'if (message.messageType in setOf("location", "contact", "gif", "sticker"))' in group_remote,
         "messageType==='gif'" in group_routes and "messagePayload.giphyId" in group_routes and "messageType==='sticker'" in group_routes,
         "messageType==='gif')&&!groupSettings.send_media" in group_routes and "GROUP_SEND_MEDIA_DISABLED" in group_routes,
