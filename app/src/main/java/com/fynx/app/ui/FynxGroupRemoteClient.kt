@@ -11,7 +11,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 object FynxGroupRemoteClient {
-    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null,val voiceDurationMs:Long=0L,val attachmentMetadata:Map<String,String> = emptyMap())
+    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null,val voiceDurationMs:Long=0L,val attachmentMetadata:Map<String,String> = emptyMap(),val messageType:String="text",val messagePayload:Map<String,String> = emptyMap())
     data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN",val supportsReadReceipts:Boolean=false)
     data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?,val expiresAt:Long?=null)
     data class RemoteSharedPage(val items:List<RemoteSharedItem>,val hasMore:Boolean,val page:Int,val category:String,val historyScope:String)
@@ -291,6 +291,7 @@ object FynxGroupRemoteClient {
                 if (mediaType != null) put("attachmentType", mediaType)
                 if (message.replyToId != null) put("replyToId", message.replyToId)
                 if (message.voiceDurationMs > 0L) put("voiceDurationMs", message.voiceDurationMs)
+                if (message.messageType in setOf("location", "contact")) { put("messageType", message.messageType); put("messagePayload", JSONObject(message.messagePayload)) }
                 val metadata = message.messagePayload.filterKeys { it in setOf("attachmentFileName", "attachmentMimeType", "attachmentByteSize") }
                 if (metadata.isNotEmpty()) put("attachmentMetadata", JSONObject(metadata))
             }
@@ -590,6 +591,7 @@ object FynxGroupRemoteClient {
     private fun toRemoteMessage(o:JSONObject):RemoteMessage {
         val rawId=o.optString("id").trim()
         val safeId=rawId.ifBlank { "group-response-" + o.optLong("timestamp") + "-" + o.optString("senderUsername").hashCode() }
+        val messagePayload = o.optJSONObject("messagePayload")?.let { payload -> buildMap { val keys=payload.keys(); while(keys.hasNext()){ val key=keys.next(); val value=payload.opt(key); if(key in setOf("latitude","longitude","displayName","phone","username") && value!=null && value!=JSONObject.NULL) put(key,value.toString()) } } } ?: emptyMap()
         val attachmentMetadata = o.optJSONObject("attachmentMetadata")?.let { metadata ->
             buildMap {
                 val keys = metadata.keys()
@@ -626,7 +628,8 @@ object FynxGroupRemoteClient {
             deleted = m.deleted,
             readBy = m.readBy,
             expiresAt = m.expiresAt,
-            messagePayload = payload + m.attachmentMetadata
+            messageType = m.messageType,
+            messagePayload = payload + m.attachmentMetadata + m.messagePayload
         )
     }
 }
