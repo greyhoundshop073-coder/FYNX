@@ -77,12 +77,51 @@ export function createGiphySearchHandler({ apiKey = () => process.env.GIPHY_API_
   };
 }
 
+
+export function createGiphyMediaHandler({ apiKey = () => process.env.GIPHY_API_KEY, fetchImpl = globalThis.fetch } = {}) {
+  return async function giphyMedia(req, res) {
+    const key = typeof apiKey === "function" ? apiKey() : apiKey;
+    const id = String(req.params?.id || "");
+    if (!key || typeof key !== "string" || key.trim().length < 8) return res.status(503).json({ error: "GIF search is not configured", code: "GIPHY_NOT_CONFIGURED" });
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return res.status(400).json({ error: "invalid GIPHY media id" });
+    const preview = req.query?.preview === "1";
+    try {
+      const lookup = await fetchImpl(`${GIPHY_API_BASE}/gifs/${encodeURIComponent(id)}?${new URLSearchParams({ api_key: key.trim() })}`, {
+        headers: { Accept: "application/json" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
+      if (!lookup.ok) return res.status(lookup.status === 404 ? 404 : 502).json({ error: "GIF could not be found" });
+      const payload = await lookup.json();
+      const images = payload?.data?.images || {};
+      const source = preview ? (images.fixed_width?.url || images.preview_gif?.url) : images.original?.url;
+      if (!source) return res.status(404).json({ error: "GIF media is unavailable" });
+      const parsed = new URL(source);
+      if (parsed.protocol !== "https:" || !/(^|\\.)giphy\\.com$/i.test(parsed.hostname)) return res.status(502).json({ error: "GIF provider returned an invalid media host" });
+      const media = await fetchImpl(source, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      if (!media.ok) return res.status(502).json({ error: "GIF media could not be downloaded" });
+      const contentType = (media.headers.get("content-type") || "").split(";")[0].toLowerCase();
+      if (contentType !== "image/gif" && contentType !== "image/webp") return res.status(502).json({ error: "GIF provider returned unsupported media" });
+      const bytes = Buffer.from(await media.arrayBuffer());
+      if (!bytes.length || bytes.length > 12 * 1024 * 1024) return res.status(413).json({ error: "GIF media exceeds the supported size" });
+      res.set("Content-Type", contentType);
+      res.set("Content-Length", String(bytes.length));
+      res.set("Cache-Control", "private, max-age=3600");
+      res.set("X-Content-Type-Options", "nosniff");
+      return res.status(200).send(bytes);
+    } catch (error) {
+      console.warn("[giphy] media proxy unavailable", { timeout: error?.name === "TimeoutError" });
+      return res.status(503).json({ error: "GIF media is temporarily unavailable" });
+    }
+  };
+}
+
 export function registerGiphyRoutes({ app, auth, rateLimit }) {
   if (!app || typeof auth !== "function" || typeof rateLimit !== "function") {
     throw new TypeError("GIPHY routes require app, auth and rateLimit");
   }
   const handler = createGiphySearchHandler();
+  const mediaHandler = createGiphyMediaHandler();
   const limiter = rateLimit("giphy", 60);
   app.get("/api/gifs", limiter, auth, handler);
   app.get("/api/stickers", limiter, auth, handler);
+  app.get("/api/gifs/media/:id", limiter, auth, mediaHandler);
 }
