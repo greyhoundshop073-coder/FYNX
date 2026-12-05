@@ -54,7 +54,7 @@ assert.equal(missingKey.body.code, "GIPHY_NOT_CONFIGURED");
 const mediaHandler = createGiphyMediaHandler({
   apiKey: "test-secret-key",
   fetchImpl: async (url) => {
-    if (String(url).includes("/gifs/bad_host_123?")) {
+    if (String(url).includes("/gifs/proxy_123?")) {
       return new Response(JSON.stringify({ data: { images: { original: { url: "https://media.giphy.com/media/proxy_123/giphy.gif" } } } }), { status: 200 });
     }
     return new Response(new Uint8Array([71, 73, 70, 56, 57, 97]), { status: 200, headers: { "content-type": "image/gif" } });
