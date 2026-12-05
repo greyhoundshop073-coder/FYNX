@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
@@ -276,7 +277,8 @@ fun FynxHomeDiscoveryViewer(
     videos: List<FynxDiscoveryClient.TrendingPost>,
     initialIndex: Int,
     onLoadMore: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenAuthorProfile: (String) -> Unit = {}
 ) {
     var viewerVideos by remember { mutableStateOf(videos) }
     LaunchedEffect(videos) {
@@ -463,6 +465,28 @@ fun FynxHomeDiscoveryViewer(
                         count = video.shareCount,
                         onClick = { share(video) }
                     )
+                    DiscoveryActionButton(
+                        icon = Icons.Default.ThumbDown,
+                        label = "Not interested in this video",
+                        count = null,
+                        enabled = video.id !in busyPostIds,
+                        onClick = {
+                            busyPostIds = busyPostIds + video.id
+                            scope.launch {
+                                FynxDiscoveryClient.recordEngagement(context, "NOT_INTERESTED", video.id)
+                                    .onSuccess {
+                                        viewerVideos = viewerVideos.filterNot { it.id == video.id }
+                                        expandedCaptionId = null
+                                        if (viewerVideos.isEmpty()) onDismiss()
+                                        else pagerState.scrollToPage(pagerState.currentPage.coerceAtMost(viewerVideos.lastIndex))
+                                    }
+                                    .onFailure { failure ->
+                                        actionNotice = failure.message ?: "Unable to update your recommendations."
+                                    }
+                                busyPostIds = busyPostIds - video.id
+                            }
+                        }
+                    )
                 }
                 Column(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -473,7 +497,11 @@ fun FynxHomeDiscoveryViewer(
                     Text(
                         video.authorDisplayName.ifBlank { video.authorUsername },
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
+                        color = Color.White,
+                        modifier = Modifier.clickable(role = Role.Button) {
+                            onOpenAuthorProfile(video.authorUsername.removePrefix("@").trim())
+                            scope.launch { FynxDiscoveryClient.recordEngagement(context, "PROFILE_VIEW", video.id) }
+                        }.semantics { contentDescription = "Open @${video.authorUsername} profile" }
                     )
                     if (video.text.isNotBlank()) {
                         Text(
