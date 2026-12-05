@@ -19,7 +19,7 @@ const checks = [
   ['duplicate charge confirmation is idempotent', webhook.includes("source: 'webhook'") && payment.includes("idempotent: true")],
   ['refund completion finalizes only refund-pending or disputed escrow', webhook.includes("status IN ('REFUND_PENDING','DISPUTED')") && webhook.includes("status='REFUNDED'")],
   ['failed refund protects funds as disputed', webhook.includes("eventName === 'refund.failed'") && webhook.includes("status='DISPUTED'")],
-  ['successful transfer requires release-pending escrow', webhook.includes("escrow?.status === 'RELEASE_PENDING'") && webhook.includes("status='RELEASED'")],
+  ['successful transfer requires release-pending escrow', webhook.includes("if (!escrow || escrow.status !== 'RELEASE_PENDING')") && webhook.includes("status='BLOCKED'") && webhook.includes("status='RELEASED'")],
   ['failed transfer returns release eligibility', webhook.includes("eventName === 'transfer.failed' || eventName === 'transfer.reversed'") && webhook.includes("status='RELEASE_ELIGIBLE'")],
   ['payout worker requires release-pending escrow', worker.includes("escrow.status !== 'RELEASE_PENDING'")],
   ['inspection expiry cannot complete disputed orders', inspection.includes('marketplace_order_disputes') && inspection.includes('marketplace_protection_cases')],
