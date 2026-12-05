@@ -1,8 +1,25 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.gms.google-services")
+}
+
+// Release builds must receive an explicitly approved production API URL.
+// Debug builds continue to use the isolated Neon testing endpoint in FynxBackendClient.
+val fynxProductionBackendUrl = providers.gradleProperty("fynxProductionBackendUrl")
+    .orElse(providers.environmentVariable("FYNX_PRODUCTION_BACKEND_URL"))
+    .getOrElse("")
+    .trim()
+    .trimEnd('/')
+require(fynxProductionBackendUrl.isBlank() || fynxProductionBackendUrl.startsWith("https://")) {
+    "FYNX_PRODUCTION_BACKEND_URL must be an HTTPS URL."
+}
+val fynxProductionBackendHost = runCatching { URL(fynxProductionBackendUrl).host }.getOrNull()
+require(!fynxProductionBackendHost.equals("br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech", ignoreCase = true)) {
+    "The Neon testing host cannot be used as the production backend URL."
 }
 
 android {
@@ -16,6 +33,7 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "local"}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "FYNX_PRODUCTION_BASE_URL", "\"$fynxProductionBackendUrl\"")
     }
 
     compileOptions {

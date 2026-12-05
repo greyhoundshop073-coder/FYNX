@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -49,7 +50,8 @@ internal data class FynxMarketplaceCheckoutQuote(
     val marketplaceFeeBuyer: Double,
     val discountAmount: Double,
     val total: Double,
-    val protectionText: String
+    val protectionText: String,
+    val deliveryRouteText: String = ""
 )
 
 internal fun marketplaceQuoteExpired(expiresAt: String, now: Instant = Instant.now()): Boolean = runCatching { !Instant.parse(expiresAt).isAfter(now) }.getOrDefault(true)
@@ -112,7 +114,8 @@ internal fun marketplaceCheckoutIntentFingerprint(
     listingId: String,
     quantity: Int,
     fulfillmentMethod: String,
-    address: FynxMarketplaceCheckoutAddress?
+    address: FynxMarketplaceCheckoutAddress?,
+    quoteId: String = ""
 ): String {
     require(accessToken.isNotBlank()) { "A signed-in account is required for checkout." }
     require(listingId.isNotBlank()) { "A product is required for checkout." }
@@ -126,6 +129,7 @@ internal fun marketplaceCheckoutIntentFingerprint(
         put("listingId", listingId.trim())
         put("quantity", quantity)
         put("fulfillmentMethod", method)
+        if (quoteId.isNotBlank()) put("quoteId", quoteId.trim())
         if (method == "DELIVERY") {
             val value = requireNotNull(address)
             // Match the backend's existing input bounds before hashing the intent.
@@ -298,7 +302,18 @@ internal fun parseMarketplaceCheckoutQuoteResponse(
         marketplaceFeeBuyer = marketplaceFeeBuyer,
         discountAmount = discountAmount,
         total = total,
-        protectionText = quote.optJSONObject("protection")?.optString("payout").orEmpty()
+        protectionText = quote.optJSONObject("protection")?.optString("payout").orEmpty(),
+        deliveryRouteText = if (method == "DELIVERY") {
+            fun place(key: String): String {
+                val value = quote.optJSONObject(key) ?: return ""
+                val city = value.optString("city").trim()
+                val state = value.optString("state").trim()
+                return listOf(city, state).filter { it.isNotBlank() }.joinToString(", ")
+            }
+            val origin = place("shippingOrigin")
+            val destination = place("shippingDestination")
+            if (origin.isNotBlank() && destination.isNotBlank()) "$origin → $destination" else ""
+        } else ""
     )
 }
 
@@ -471,6 +486,7 @@ internal suspend fun createProtectedMarketplaceCheckoutOrder(
         put("quantity", quantity)
         put("fulfillmentMethod", method)
         put("orderId", orderId)
+        put("quoteId", expectedQuote.id)
         if (method == "DELIVERY") {
             val a = address ?: return Result.failure(IllegalArgumentException("Delivery address is required."))
             put("name", a.name.trim())
@@ -600,15 +616,24 @@ internal fun FynxMarketplaceCheckoutDialog(
                 quantityError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (listing.deliveryAvailable) FilterChip(selected = fulfillment == "DELIVERY", onClick = { fulfillment = "DELIVERY"; invalidateQuote() }, label = { Text("Delivery") }, enabled = !busy, colors = fynxMarketplaceSelectedChipColors())
-                    if (listing.pickupAvailable) FilterChip(selected = fulfillment == "PICKUP", onClick = { fulfillment = "PICKUP"; invalidateQuote() }, label = { Text("Pickup") }, enabled = !busy, colors = fynxMarketplaceSelectedChipColors())
+                    if (listing.pickupAvailable) FilterChip(selected = fulfillment == "PICKUP", onClick = { fulfillment = "PICKUP"; invalidateQuote() }, label = { Text("Meet / collect") }, enabled = !busy, colors = fynxMarketplaceSelectedChipColors())
+                }
+                if (fulfillment == "PICKUP") {
+                    Text("No driver is needed. Agree on a safe nearby meeting point with the seller, or collect from the seller. No delivery fee is added.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (fulfillment == "DELIVERY") {
-                    OutlinedTextField(name, { name = it; invalidateQuote() }, label = { Text("Full name") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(phone, { phone = it; invalidateQuote() }, label = { Text("Phone") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(address, { address = it; invalidateQuote() }, label = { Text("Delivery address") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it; invalidateQuote() }, label = { Text("Full name") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("marketplace-checkout-name"))
+                    OutlinedTextField(phone, { phone = it; invalidateQuote() }, label = { Text("Phone") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("marketplace-checkout-phone"))
+                    OutlinedTextField(address, { address = it; invalidateQuote() }, label = { Text("Delivery address") }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("marketplace-checkout-address"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(city, { city = it; invalidateQuote() }, label = { Text("City") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
-                        OutlinedTextField(state, { state = it; invalidateQuote() }, label = { Text("State") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
+                        OutlinedTextField(city, { city = it; invalidateQuote() }, label = { Text("City") }, singleLine = true, enabled = !busy, modifier = Modifier.weight(1f).testTag("marketplace-checkout-city"))
+                        NigerianStatePicker(
+                            value = state,
+                            label = "State",
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onValueChange = { state = it; invalidateQuote() }
+                        )
                     }
                 }
                 Button(onClick = { refreshQuote() }, enabled = !busy && quantityError == null, modifier = Modifier.fillMaxWidth()) {
@@ -619,6 +644,9 @@ internal fun FynxMarketplaceCheckoutDialog(
                     Text("Order summary", style = MaterialTheme.typography.titleSmall)
                     Text("Subtotal: ${q.currency} ${String.format(Locale.US, "%,.2f", q.subtotal)}")
                     Text("Delivery: ${q.currency} ${String.format(Locale.US, "%,.2f", q.deliveryFee)}")
+                    if (q.deliveryRouteText.isNotBlank()) {
+                        Text("Delivery route: ${q.deliveryRouteText}", style = MaterialTheme.typography.bodySmall)
+                    }
                     Text("FYNX fee: ${q.currency} ${String.format(Locale.US, "%,.2f", q.marketplaceFeeBuyer)}")
                     Text("Discount: ${q.currency} ${String.format(Locale.US, "%,.2f", q.discountAmount)}")
                     Text("Total: ${q.currency} ${String.format(Locale.US, "%,.2f", q.total)}", style = MaterialTheme.typography.titleLarge)
@@ -653,7 +681,8 @@ internal fun FynxMarketplaceCheckoutDialog(
                             listing.id,
                             q.quantity,
                             q.fulfillmentMethod,
-                            checkoutAddress
+                            checkoutAddress,
+                            quoteId = q.id
                         )
                     }
                     val stableOrderId = intentFingerprint?.let { marketplaceCheckoutOrderId(context, it) }

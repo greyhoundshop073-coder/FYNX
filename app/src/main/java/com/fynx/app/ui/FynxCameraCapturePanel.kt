@@ -188,13 +188,15 @@ private fun CameraEditorRailAction(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    Surface(
+    FynxClickableSurface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.width(58.dp),
+        modifier = Modifier.width(58.dp).semantics(mergeDescendants = true) { contentDescription = label },
+        style = if (selected) FynxSurfaceStyle.SELECTED else FynxSurfaceStyle.GLASS,
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) Color(0xFF007FFF).copy(alpha = 0.82f) else Color(0xFF25364A).copy(alpha = 0.38f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+        containerColor = if (selected) Color(0xFF007FFF).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.12f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        contentColor = Color.White
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
@@ -224,7 +226,7 @@ private fun CameraMusicChip(
         onClick = onChooseMusic,
         modifier = modifier,
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xFF25364A).copy(alpha = 0.46f),
+        color = Color.White.copy(alpha = 0.12f),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.26f))
     ) {
         Row(
@@ -674,8 +676,6 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasAudio = granted || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
-    LaunchedEffect(initialMediaUri) { if (!hasCamera && initialMediaUri == null) permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA)) }
-
     var lens by remember { mutableStateOf(CameraSelector.LENS_FACING_FRONT) }
     var mode by remember(initialMode, videoNoteMode) { mutableStateOf(if (videoNoteMode) CameraMode.VIDEO else initialMode) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
@@ -729,6 +729,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
     var enhancing by remember { mutableStateOf(false) }
     var applyingFilter by remember { mutableStateOf(false) }
     var showCaptureControls by remember { mutableStateOf(true) }
+    var showCameraTools by remember { mutableStateOf(false) }
     var showEffectTray by remember { mutableStateOf(false) }
     var captureTimerSeconds by remember { mutableIntStateOf(0) }
     var timerCountingDown by remember { mutableIntStateOf(0) }
@@ -737,7 +738,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
     val timerCaptureGeneration = remember { AtomicInteger(0) }
     var showGrid by remember { mutableStateOf(false) }
     var selectedCameraTool by remember { mutableStateOf("Looks") }
-    var showEditorToolOptions by remember { mutableStateOf(true) }
+    var showEditorToolOptions by remember { mutableStateOf(false) }
     var showAdjustments by remember { mutableStateOf(false) }
     // Permission changes made in Android Settings do not return through the
     // ActivityResult callback. Re-read the OS grant state whenever FYNX resumes;
@@ -1259,6 +1260,10 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                     } else {
                         statusShareChecking = false
                         recordingNotice = null
+                        // The Status composer now owns this URI. Keep an imported Gallery
+                        // working copy alive after the camera dialog leaves composition.
+                        releaseUnneededInitialMediaCopies(setOf(finalUri))
+                        initialMediaHandedOff = true
                         onShareToStatus(finalUri, if (mediaType == "video_note") "video" else mediaType)
                     }
                 } else {
@@ -1359,9 +1364,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
             ) {
                 Text("FYNX needs camera access to capture photos and videos.")
                 Button(onClick = {
-                    permissionLauncher.launch(
-                        arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-                    )
+                    permissionLauncher.launch(FynxCameraPermissionPolicy.entryPermissions())
                 }) { Text("Allow camera") }
                 TextButton(onClick = {
                     val settingsIntent = Intent(
@@ -1471,8 +1474,6 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         .padding(top = 56.dp, end = 8.dp)
                         .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.40f)
                         .verticalScroll(rememberScrollState())
-                        .background(Color(0xFF172438).copy(alpha = 0.48f), RoundedCornerShape(24.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(24.dp))
                         .padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
@@ -1499,12 +1500,17 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                     modifier = Modifier.align(Alignment.CenterEnd)
                         .offset(y = (-70).dp)
                         .padding(end = 8.dp)
-                        .background(Color(0xFF172438).copy(alpha = 0.42f), RoundedCornerShape(24.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(24.dp))
                         .padding(5.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    CameraEditorRailAction("Captions", Icons.Default.AutoAwesome, selected = generatingCaptions, enabled = !generatingCaptions && !applyingVideoEffects) { generateCaptionsForVideo() }
+                    CameraEditorRailAction("Captions", Icons.Default.AutoAwesome, selected = showEditorToolOptions && selectedCameraTool == "Captions", enabled = !generatingCaptions && !applyingVideoEffects) {
+                        if (showEditorToolOptions && selectedCameraTool == "Captions") {
+                            showEditorToolOptions = false
+                        } else {
+                            selectedCameraTool = "Captions"
+                            showEditorToolOptions = true
+                        }
+                    }
                     CameraEditorRailAction("Text", Icons.Default.TextFields, selectedCameraTool == "Text") { openCameraTextEditor() }
                 }
             }
@@ -1513,11 +1519,9 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                     .fillMaxWidth()
                     // When the keyboard is open, keep the large sheet collapsed so the
                     // compact text/timing toolbar remains visible above the IME.
-                    .fillMaxHeight(if (editingTextOverlayId != null && selectedCameraTool == "Text") 0f else if (previewType == "video" || previewType == "video_note") 0.56f else 0.44f)
+                    .fillMaxHeight(if (editingTextOverlayId != null && selectedCameraTool == "Text") 0f else if (!showEditorToolOptions) 0.30f else if (previewType == "video" || previewType == "video_note") 0.56f else 0.44f)
                     .navigationBarsPadding()
                     .imePadding()
-                    .background(Color(0xFF172438).copy(alpha = 0.62f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 84.dp)
             ) {
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(bottom=8.dp))};recordingNotice?.let{Text(it,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(bottom=8.dp))}
@@ -1555,6 +1559,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                             onDone = {
                                 finishCameraTextEditing()
                                 selectedCameraTool = "Looks"
+                                showEditorToolOptions = false
                                 if (cameraTextOverlays.none { it.text.isNotBlank() }) {
                                     cameraTextOverlays = emptyList()
                                     selectedTextOverlayId = null
@@ -1668,7 +1673,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         Text(if (enhancing) "Enhancing…" else "✨ Auto Enhance")
                     }
                 }
-                else if (selectedCameraTool == "Text") {
+                else if (showEditorToolOptions && selectedCameraTool == "Text") {
                     val selectedOverlay = cameraTextOverlays.firstOrNull { it.id == selectedTextOverlayId }
                     CameraTextOverlayTools(
                         selected = selectedOverlay,
@@ -1700,6 +1705,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         onDone = {
                             finishCameraTextEditing()
                             selectedCameraTool = "Captions"
+                            showEditorToolOptions = false
                             if (cameraTextOverlays.none { it.text.isNotBlank() }) {
                                 cameraTextOverlays = emptyList()
                                 selectedTextOverlayId = null
@@ -1707,7 +1713,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         }
                     )
                 }
-                else {
+                else if (showEditorToolOptions) {
                     // Keep manual captions first in the editor scroll viewport. On compact
                     // phones, the style carousel must not push the direct-entry field below
                     // the tap-safe area. Optional style presets remain available immediately
@@ -1860,8 +1866,6 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
-                        .background(Color(0xFF172438).copy(alpha = 0.76f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     CameraTextOverlayTools(
@@ -1893,6 +1897,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         onDone = {
                             finishCameraTextEditing()
                             selectedCameraTool = if (previewType == "image") "Looks" else "Captions"
+                            showEditorToolOptions = false
                             if (cameraTextOverlays.none { it.text.isNotBlank() }) {
                                 cameraTextOverlays = emptyList()
                                 selectedTextOverlayId = null
@@ -2039,12 +2044,27 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
         }
 
         if (pendingUri == null && !fastCapture && recording == null) {
+            IconButton(
+                onClick = { showCameraTools = !showCameraTools },
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 8.dp, top = 4.dp)
+                    .background(Color(0xFF25364A).copy(alpha = 0.18f), androidx.compose.foundation.shape.CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
+            ) {
+                Icon(
+                    if (showCameraTools) Icons.Default.Close else Icons.Default.Tune,
+                    contentDescription = if (showCameraTools) "Hide camera tools" else "Show camera tools",
+                    tint = Color.White
+                )
+            }
+        }
+
+        if (pendingUri == null && !fastCapture && recording == null && showCameraTools) {
             Column(
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding()
                     .padding(end = 8.dp, top = 64.dp)
                     .width(58.dp)
-                    .background(Color(0xFF25364A).copy(alpha = 0.32f), RoundedCornerShape(24.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
                     .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -2055,6 +2075,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                             error = null
                             lens = if (lens == CameraSelector.LENS_FACING_BACK) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
                             showCaptureControls = true
+                            showCameraTools = false
                         },
                         modifier = Modifier.size(42.dp)
                     ) { Icon(Icons.Default.Cameraswitch, "Switch front/back camera", tint = Color.White) }
@@ -2068,6 +2089,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                                 cameraControl?.enableTorch(torchEnabled)
                             } else error = "Flash is not available on this camera."
                             showCaptureControls = true
+                            showCameraTools = false
                         },
                         modifier = Modifier.size(42.dp)
                     ) { Icon(Icons.Default.FlashOn, if (torchEnabled) "Turn flash off" else "Turn flash on", tint = if (torchEnabled) Color(0xFFFFD76A) else Color.White) }
@@ -2075,14 +2097,14 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { showGrid = !showGrid; showCaptureControls = true },
+                        onClick = { showGrid = !showGrid; showCaptureControls = true; showCameraTools = false },
                         modifier = Modifier.size(42.dp)
                     ) { Icon(if (showGrid) Icons.Default.GridOff else Icons.Default.GridOn, if (showGrid) "Hide grid" else "Show grid", tint = Color.White) }
                     Text("Grid", color = Color.White, style = MaterialTheme.typography.labelSmall)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { showAdjustments = !showAdjustments; showCaptureControls = true },
+                        onClick = { showAdjustments = !showAdjustments; showCaptureControls = true; showCameraTools = false },
                         modifier = Modifier.size(42.dp)
                     ) {
                         Icon(Icons.Default.Timer, contentDescription = "Set capture timer", tint = Color.White)
@@ -2099,8 +2121,6 @@ if (showCaptureControls || recording != null) Column(
                 .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.68f)
                     .navigationBarsPadding()
                 .imePadding()
-                .background(Color(0xFF172438).copy(alpha = 0.62f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                 .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 84.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -2339,7 +2359,7 @@ if (showCaptureControls || recording != null) Column(
                     } else {
                         val active = recording
                         if (active != null) active.stop() else {
-                            if (!hasAudio) {
+                            if (FynxCameraPermissionPolicy.shouldRequestMicrophoneForVideo(hasAudio)) {
                                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 return@FilledIconButton
                             }
@@ -2468,7 +2488,7 @@ private fun CameraEffectTile(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 112.dp),
+        modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) { contentDescription = label },
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent
     ) {

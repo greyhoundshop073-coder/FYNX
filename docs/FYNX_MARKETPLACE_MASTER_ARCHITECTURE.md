@@ -142,6 +142,8 @@ Buyer total
 
 The exact fee policy is configurable and must be snapshotted for a paid order so later fee-policy changes cannot rewrite an existing transaction.
 
+**No-driver fulfilment is a first-class choice.** The existing `PICKUP` order method also covers a buyer and seller agreeing to meet at a safe nearby public handover point. It carries zero delivery fee and does not create a driver assignment. The buyer must see this option whenever the seller enables pickup; do not force a driver or add a delivery charge for nearby orders. Keep the stored `PICKUP` contract stable for existing orders and clients.
+
 Every financial amount must be traceable through the financial ledger and operation records.
 
 ## 5. FYNX fee model
@@ -273,6 +275,19 @@ Delivery should support shipping/tracking evidence when available.
 Pickup should have an explicit handover/confirmation event rather than pretending pickup is identical to delivery.
 
 The seller must not be able to manufacture a buyer receipt/confirmation event.
+
+### 10.1 Nigeria route pricing and accepted-quote integrity
+
+- Nigerian delivery pricing is configured per listing because a seller may dispatch different products from different locations.
+- Each listing has one structured seller dispatch city/LGA and state (including FCT), plus seller-entered destination rates.
+- A rate may target a destination state generally, or a specific city/LGA within that state. An exact city/LGA rate takes precedence over the state-wide rate.
+- Route prices use the listing currency (NGN or USD), and may include an additional-item fee and a seller-defined cap.
+- Delivery within Nigeria must not fall back to an unqualified flat fee or an invented estimate. If the seller has not configured a matching destination route, delivery checkout is blocked with a clear explanation; the buyer may choose pickup where available or contact the seller.
+- FYNX does not operate a delivery fleet in this flow. The seller and buyer arrange the actual handover/dispatch; the Marketplace records the agreed seller-arranged method and financial terms.
+- Before order creation, the backend stores a short-lived, buyer-bound quote containing the exact item amount, route fee, Marketplace fees, currency, fulfillment method and route snapshot. Street address data is bound by a hash rather than copied into the quote record.
+- Single-item and multi-seller order creation must consume the corresponding saved quote and use its stored amounts. They must not silently recalculate delivery or Marketplace charges from live listing settings.
+- The created order, receipt, refund and dispute paths use the immutable order financial fields and route snapshot. A later seller edit to dispatch origin or route prices applies only to future quotes, never to an already accepted order.
+- Pickup remains zero-delivery-fee. Multi-seller checkout still creates separate protected child orders under the existing aggregate checkout; route pricing does not create a second checkout workflow.
 
 ## 11. Buyer protection
 

@@ -10,6 +10,7 @@ client = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMultiMediaPostClient.kt"
 refresh = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxHomeLifecycle.kt").read_text(encoding="utf-8")
 backend = (ROOT / "backend/socialMultiMediaBootstrap.js").read_text(encoding="utf-8")
 runtime = (ROOT / "scripts/verify_authenticated_runtime_navigation.py").read_text(encoding="utf-8")
+runtime_runner = (ROOT / "scripts/run_android_runtime_certification.sh").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
 storage = (ROOT / "scripts/configure_android_emulator_storage.sh").read_text(encoding="utf-8")
 status_hub = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusHubPanel.kt").read_text(encoding="utf-8")
@@ -110,15 +111,19 @@ checks = [
      and "https://fynx.test/camera" in runtime
      and "camera-post-more-options-open" in runtime
      and "saved post draft did not restore its inserted https link" in runtime),
-    ("Camera photo editor tool options toggle closed on a second tap and reopen or switch cleanly",
-     'var showEditorToolOptions by remember { mutableStateOf(true) }' in camera
+     ("Camera photo editor tools start collapsed, toggle closed on a second tap, and reopen or switch cleanly",
+      'var showEditorToolOptions by remember { mutableStateOf(false) }' in camera
      and all(f'if (selectedCameraTool == "{tool}") showEditorToolOptions = !showEditorToolOptions' in camera for tool in ["Looks", "Face FX", "Background", "AI Studio"])
      and all(f'selectedCameraTool = "{tool}"; showEditorToolOptions = true' in camera for tool in ["Looks", "Face FX", "Background", "AI Studio"])
      and "if (showEditorToolOptions) {" in camera
+      and 'else if (showEditorToolOptions && selectedCameraTool == "Text") {' in camera
      and "showEditorToolOptions && selectedCameraTool == \"Looks\"" in camera
      and "showEditorToolOptions && selectedCameraTool == \"Face FX\"" in camera
      and "showEditorToolOptions && selectedCameraTool == \"Background\"" in camera
-     and "showEditorToolOptions && selectedCameraTool == \"AI Studio\"" in camera),
+     and "showEditorToolOptions && selectedCameraTool == \"AI Studio\"" in camera
+      and 'selectedCameraTool = "Looks"\n                                showEditorToolOptions = false' in camera
+      and 'selectedCameraTool = "Captions"\n                            showEditorToolOptions = false' in camera
+      and 'selectedCameraTool = if (previewType == "image") "Looks" else "Captions"\n                            showEditorToolOptions = false' in camera),
     ("Captured photo preview fills the portrait editor from the top instead of vertically letterboxing the image",
      "scaleType=android.widget.ImageView.ScaleType.CENTER_CROP" in camera
      and "scaleType=android.widget.ImageView.ScaleType.FIT_CENTER" not in camera),
@@ -152,10 +157,13 @@ checks = [
      and "window.setBackgroundDrawable(ColorDrawable(cameraBackdrop))" in camera
      and "isAppearanceLightStatusBars = false" in camera
      and "previousStatusBarColor" in camera and "window.setBackgroundDrawable(previousBackground)" in camera),
-    ("Camera cards and control trays use a visibly translucent glass tint",
-     "Color(0xFF172438).copy(alpha = 0.62f)" in camera
-     and "Color(0xFF25364A).copy(alpha = 0.32f)" in camera
-     and "Color.White.copy(alpha = 0.25f)" in camera),
+     ("Camera controls use restrained translucency without permanent dark dock slabs",
+      "Color.White.copy(alpha = 0.12f)" in camera
+      and "Color.White.copy(alpha = 0.22f)" in camera
+      and "var showCameraTools by remember { mutableStateOf(false) }" in camera
+      and "showEditorToolOptions by remember { mutableStateOf(false) }" in camera
+      and ".background(Color(0xFF172438).copy(alpha = 0.62f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))" not in camera
+      and ".background(Color(0xFF172438).copy(alpha = 0.62f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))" not in camera),
     ("Camera preview label is replaced by the Add music action in the same centered top position",
      "CameraMusicChip(" in camera and "selectedMusic: FynxMusicCatalogueTrack?" in camera
      and "onChooseMusic = onChooseMusic" in camera
@@ -169,9 +177,10 @@ checks = [
     ("Immersive Status media composer hides the app bottom navigation so caption and Send controls remain reachable",
      'visible = !statusComposerImmersive && ((selected != "Home" && selected != "Marketplace") || statusCreatorRequested || !homeChromeHidden)' in app_source
      and "onComposerVisibilityChange = { statusComposerImmersive = it }" in app_source),
-    ("One shared CameraX editor proceeds through its single Next action to New post",
-     "showYourStoryAction = false" in home
-     and "onShareToStatus =" not in home
+    ("One shared CameraX editor exposes separate Status — Your Story and Next publishing routes",
+     "showYourStoryAction = cameraEditingMediaUri == null" in home
+     and "onShareToStatus = { uri, type ->" in home
+     and "onOpenStatusWithMedia(uri, type)" in home
      and 'Text("Next")' in camera
      and 'onClick = { finishCameraMedia(toStatus = false) }' in camera
      and "onCaptured(finalUri, mediaType)" in camera),
@@ -182,12 +191,14 @@ checks = [
      and "FynxCameraCapturePanel(" not in status_hub
       and "cameraInitialMode = homeCameraInitialMode" in app_source
       and "initialMode = activeCameraInitialMode" in home
-     and 'onOpenUnifiedCamera = { mode -> homeCameraInitialMode = mode; selected = "Home"; homeCameraRequest += 1 }' in app_source),
-    ("Shared composer exposes all destinations and uses the existing Status publisher",
-     all(f'Text("{label}")' in home for label in ["Home Feed", "Status", "Both"])
-     and "FynxSharedStatusPublisher.publish(" in home
-     and "FynxStatusClient.create" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxSharedStatusPublisher.kt").read_text(encoding="utf-8")
-     and "statusMediaCandidates.size <= 1" in home),
+     and "pendingStatusCameraMode = mode" in app_source and "withFrameNanos { }" in app_source and "initialMediaUri = statusInitialMediaUri" in app_source and "initialMediaType = statusInitialMediaType" in app_source),
+    ("Camera Status handoff uses the existing authenticated Status publisher without auto-publishing",
+     "showYourStoryAction = cameraEditingMediaUri == null" in home
+     and "onOpenStatusWithMedia(uri, type)" in home
+     and "initialMediaUri = statusInitialMediaUri" in app_source
+     and "initialMediaType = statusInitialMediaType" in app_source
+     and "FynxStatusClient.create" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+     and "Accept media handed off from the Home camera" in status_hub),
     ("Camera editor exposes Next and preserves the existing captured-media callback",
      'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("Next details composer shows media preview, description, tag helpers, privacy and publish destinations",
@@ -217,6 +228,11 @@ checks = [
      and "pre-emulator-launch-script: bash scripts/configure_android_emulator_storage.sh" in workflow
      and "disk.dataPartition.size=2G" in storage
      and "hw.ramSize=3072" in storage and "vm.heapSize=512" in storage and "hw.cpu.ncore=4" in storage),
+    ("Home camera runtime handles the in-app and Android permission prompts before requiring live CameraX controls",
+     'camera_xml = tap_control_permission_aware(' in runtime
+     and 'camera_permission = find_control(latest, ["Allow camera"]) if "camera" in name.lower() else None' in runtime
+     and 'latest, ["While using the app", "While using app", "Only this time"]' in runtime
+     and '["Switch front/back camera"]' in runtime),
     ("Home camera opens the real camera panel", "showCamera = true" in home and "FynxCameraCapturePanel(" in home),
     ("Runtime UI hierarchies preserve XML terminators for live/photo/video editor captures",
      runtime.count("write_text(camera_xml + chr(10)") >= 1
@@ -343,7 +359,11 @@ checks = [
     ("Camera preview supports retake or cancel-edit before handoff", 'Text(if (initialMediaUri != null) "Cancel edit" else "Retake")' in camera and "fun retake()" in camera),
     ("Camera preview sends the captured asset to the composer", 'Text("Next")' in camera and 'onClick = { finishCameraMedia(toStatus = false) }' in camera and "onCaptured(finalUri, mediaType)" in camera),
     ("Captured media uses the authoritative media type resolver", "FynxMultiMediaPostClient.mediaKind(context, it)" in home),
-    ("Gallery media is deduplicated and capped at four", "uris.distinct().take(4)" in home and ".take(4)" in home),
+    ("Gallery selection preserves existing media, deduplicates new picks and enforces the four-item cap",
+     "uris.distinct().filterNot { it in capturedUris }" in home
+     and "selected.take(availableSlots)" in home
+     and "val nextUris = (capturedUris + accepted).take(4)" in home
+     and "capturedTypes = nextUris.map" in home),
     ("Combined camera and gallery media remains capped at four", "(capturedUris + uri).distinct().take(4)" in home),
     ("Composer camera returns to the same draft when cancelled", "cameraOpenedFromComposer = true" in home and "showComposer = true" in home),
     ("Publish button is locked while a post is being submitted", "enabled = !posting" in home and "posting = true" in home),
@@ -376,9 +396,11 @@ checks = [
      and "FynxStatusStore.save" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxSharedStatusPublisher.kt").read_text(encoding="utf-8")
      and "onCamera = { onOpenUnifiedCamera(CameraMode.PHOTO) }" in status_hub
      and "FynxCameraCapturePanel(" not in status_hub),
-    ("Recorded video keeps the same Next and Home Feed/Status/Both destination choice as photo media",
+    ("Recorded video editor exposes separate Status and Next actions; Next opens post details",
      'onClick = { finishCameraMedia(toStatus = false) }' in camera
      and 'Text("Next")' in camera
+     and "showYourStoryAction = cameraEditingMediaUri == null" in home
+     and "onShareToStatus = { uri, type ->" in home
      and all(f'Text("{label}")' in home for label in ["Home Feed", "Status", "Both"])),
 ]
 
@@ -401,7 +423,7 @@ checks.extend([
      and "Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())" in overlay),
     ("Unified camera routing preserves the supported rear lens and returns Status camera requests to Home",
      "-camera-front none" in workflow
-     and 'onOpenUnifiedCamera = { mode -> homeCameraInitialMode = mode; selected = "Home"; homeCameraRequest += 1 }' in app_source
+     and "pendingStatusCameraMode = mode" in app_source and "withFrameNanos { }" in app_source and "initialMediaUri = statusInitialMediaUri" in app_source and "initialMediaType = statusInitialMediaType" in app_source
      and "camera-video-destination-options.png" in runtime
      and 'lens_switch = find_control(fresh_camera_xml, ["Switch front/back camera"])' not in runtime),
     ("Reopening the camera Text tool edits the selected overlay instead of stacking a duplicate",
@@ -527,6 +549,44 @@ checks.extend([
      'contentDescription = "More options"' in home
      and "camera_scroll_until_control" in runtime
      and "camera-post-more-options-row" in runtime),
+    ("More options runtime scrolls its bounded action list to verify the lower voice-post action",
+     'required_visible_more = ["Add music", "Tag people", "Feeling / Activity", "Add photo or video", "Take photo or video", "Done"]' in runtime
+     and 'more_options_xml, ["Record voice post"], f"{prefix}-camera-post-more-options-voice"' in runtime
+     and 'voice_options_xml, ["Done"]' in runtime),
+])
+
+
+checks.extend([
+    ("video Text tool and effect tiles expose accessible tappable labels",
+     'modifier = Modifier.width(58.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
+     and 'modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) { contentDescription = label }' in camera
+     and 'CameraEditorRailAction("Text"' in camera),
+    ("camera permissions are contextual and microphone permission is deferred until video recording",
+     "FynxCameraPermissionPolicy.entryPermissions()" in camera
+     and "FynxCameraPermissionPolicy.shouldRequestMicrophoneForVideo(hasAudio)" in camera
+     and "openingCameraRequestsOnlyCameraPermission" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")
+     and "microphoneIsRequestedOnlyWhenVideoRecordingNeedsIt" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxCameraPermissionPolicyTest.kt").read_text(encoding="utf-8")),
+])
+
+
+checks.extend([
+    ("Home/Camera runtime certification still runs after an unrelated instrumentation failure",
+     "FYNX_CAMERA_VISUALS_ONLY:" in workflow
+     and "github.event.pull_request.head.ref == 'feat/home-camera-status-consolidated-20261203'" in workflow
+     and "if CAMERA_VISUALS_ONLY:" in runtime
+     and runtime.index("if CAMERA_VISUALS_ONLY:") < runtime.index('if os.environ.get("FYNX_MARKETPLACE_VISUALS_ONLY") == "1":')
+     and 'FYNX_LOCAL_VISUALS_ONLY=1 FYNX_MARKETPLACE_VISUALS_ONLY=1 python3 scripts/verify_authenticated_runtime_navigation.py' in runtime_runner
+     and 'capture_camera_post_journey(xml, "camera-runtime")' in runtime),
+])
+
+checks.extend([
+    ("this delivery runs the full emulator/UI certification and uploads its screenshots",
+     "feat/home-camera-status-consolidated-20261203" in workflow
+     and "Full build, test and lint" in workflow
+     and "Run Android instrumentation tests and capture the real FYNX UI" in workflow
+     and "Upload FYNX runtime screenshots and UI hierarchies" in workflow
+     and "Ensure FFmpeg for isolated Home Feed visual fixtures" in workflow
+     and "Install Python image-analysis dependency for runtime certification" in workflow),
 ])
 
 failed = [name for name, ok in checks if not ok]
@@ -549,3 +609,4 @@ if failed:
     (report_dir / "camera-to-post-source-gate.txt").write_text(chr(10).join(report) + chr(10), encoding="utf-8")
     raise SystemExit("Camera -> Post journey verification failed: " + ", ".join(failed))
 print(f"Camera -> Post journey verification GREEN ({len(checks)} checks)")
+

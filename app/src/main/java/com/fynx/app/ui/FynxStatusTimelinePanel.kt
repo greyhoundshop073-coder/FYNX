@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -742,18 +743,31 @@ private fun FynxStatusStoryViewer(
                         FynxStatusType.MUSIC -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(horizontal = 28.dp)) { Surface(shape = CircleShape, color = Color.White.copy(alpha = .12f), modifier = Modifier.size(132.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, "Music Status", tint = Color.White, modifier = Modifier.size(64.dp)) } }; Text(status.musicTitle?.ifBlank { "FYNX Music" } ?: "FYNX Music", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold); Text(status.musicArtist?.ifBlank { "FYNX" } ?: "FYNX", color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.titleMedium); status.musicCatalogueId?.let { FynxRemoteAudio("/api/social/music/catalogue/$it/media", Modifier.fillMaxWidth(), status.musicDurationMs.coerceAtLeast(1_000L)) } }
                         FynxStatusType.VOICE -> status.contentUri?.let {
                             Surface(
-                                shape = RoundedCornerShape(28.dp),
-                                color = Color.White.copy(alpha = 0.10f),
-                                modifier = Modifier.padding(horizontal = 28.dp)
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color(0xFF202A36),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp)
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    StatusAvatar(status.ownerUsername, status.ownerDisplayName, status = status, unseen = false)
-                                    Text("Voice status", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                    FynxRemoteAudio(it, Modifier.fillMaxWidth())
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        StatusAvatar(status.ownerUsername, status.ownerDisplayName, status = status, unseen = false, modifier = Modifier.size(42.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(status.ownerDisplayName.ifBlank { status.ownerUsername }, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Text("Voice message", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Text(formatVoiceStatusDuration(status.voiceDurationMs), color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    FynxStatusVoiceWaveform()
+                                    FynxRemoteAudio(
+                                        mediaUrl = it,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        maxDurationMs = status.voiceDurationMs.takeIf { duration -> duration > 0L },
+                                        onPlaybackCompleted = { moveNext() },
+                                        audioLabel = "Voice message"
+                                    )
                                 }
                             }
                         }
@@ -1160,27 +1174,56 @@ private fun StatusViewerText(status: FynxStatus) {
     ) {
         val baseSize = (maxWidth.value * 0.085f).coerceIn(24f, 42f)
         val scale = when {
+            visibleText.length > 900 -> 0.66f
             visibleText.length > 420 -> 0.72f
             visibleText.length > 240 -> 0.84f
             else -> 1f
         }
+        val textScroll = rememberScrollState()
         Text(
             visibleText,
             color = Color(status.textStyle.foregroundColor),
             fontFamily = family,
             fontWeight = weight,
             textAlign = textAlign,
+            softWrap = true,
             style = MaterialTheme.typography.headlineLarge.copy(fontSize = (baseSize * scale).sp, lineHeight = (baseSize * 1.18f * scale).sp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 20.dp)
+            modifier = Modifier.fillMaxWidth().verticalScroll(textScroll).padding(horizontal = 30.dp, vertical = 20.dp)
         )
     }
 }
 
+
+@Composable
+private fun FynxStatusVoiceWaveform() {
+    val heights = listOf(10, 18, 13, 25, 16, 30, 20, 12, 24, 17, 28, 14, 21, 11, 26, 16, 22, 12, 19, 27, 14, 23, 10)
+    Row(
+        Modifier.fillMaxWidth().height(32.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        heights.forEach { height ->
+            Box(
+                Modifier.weight(1f).height(height.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF8CB8E8).copy(alpha = .9f))
+            )
+        }
+    }
+}
+
+private fun formatVoiceStatusDuration(durationMs: Long): String {
+    val seconds = (durationMs.coerceAtLeast(0L) / 1_000L).toInt()
+    return "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
 private fun statusViewerAutoAdvanceMs(status: FynxStatus): Long {
     val base = when (status.type) {
-        FynxStatusType.TEXT -> 7_000L
+        FynxStatusType.TEXT -> (7_000L + (status.text?.length ?: 0).coerceAtMost(2_000) * 45L).coerceAtMost(30_000L)
         FynxStatusType.PHOTO -> 7_000L
-        FynxStatusType.VOICE -> status.voiceDurationMs.coerceIn(1_000L, FYNX_STATUS_MAX_VOICE_DURATION_MS)
+        // Voice advances only when the actual audio player completes. Metadata duration
+        // is not a reliable clock while a remote recording is downloading or buffering.
+        FynxStatusType.VOICE -> 0L
         FynxStatusType.VIDEO -> 0L
         FynxStatusType.MUSIC -> status.musicDurationMs.coerceAtLeast(1_000L)
     }

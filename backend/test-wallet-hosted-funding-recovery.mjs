@@ -36,6 +36,7 @@ for (const url of [
 
 const approvedSpendingEnvironment = {
   FYNX_WALLET_TEST_MODE_ENABLED: 'false',
+  FYNX_WALLET_LIVE_MONEY_APPROVED: 'true',
   FYNX_WALLET_PROVIDER_APPROVED: 'true',
   FYNX_WALLET_CUSTODY_APPROVED: 'true',
   FYNX_WALLET_COMPLIANCE_APPROVED: 'true',
@@ -43,6 +44,13 @@ const approvedSpendingEnvironment = {
   PAYSTACK_SECRET_KEY: 'sk_live_unit_test_only'
 };
 assert.equal(walletMarketplaceSpendingApproved(approvedSpendingEnvironment), true);
+assert.equal(walletMarketplaceSpendingApproved({
+  ...approvedSpendingEnvironment,
+  FYNX_WALLET_LIVE_MONEY_APPROVED: 'false'
+}), false);
+const legacySpendingEnvironment = { ...approvedSpendingEnvironment };
+delete legacySpendingEnvironment.FYNX_WALLET_LIVE_MONEY_APPROVED;
+assert.equal(walletMarketplaceSpendingApproved(legacySpendingEnvironment), false);
 assert.equal(walletMarketplaceSpendingApproved({
   ...approvedSpendingEnvironment,
   FYNX_WALLET_TEST_MODE_ENABLED: 'true'

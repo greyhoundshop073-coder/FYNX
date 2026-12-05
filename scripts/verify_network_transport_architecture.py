@@ -20,13 +20,20 @@ for path in ROOT.rglob("*.kt"):
 backend = Path("app/src/main/java/com/fynx/app/ui/FynxBackendClient.kt").read_text(encoding="utf-8")
 currency = Path("app/src/main/java/com/fynx/app/ui/CurrencyConverterPanel.kt").read_text(encoding="utf-8")
 required = [
-    'PRODUCTION_BASE_URL = "https://fynx-backend-testing-testing.up.railway.app"',
+    'DEBUG_TEST_BASE_URL = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech"',
+    'BuildConfig.FYNX_PRODUCTION_BASE_URL',
+    'takeUnless(::isNeonTestingBackendUrl)',
+
     'val requestToken = if (useRequestTokenOverride) requestTokenOverride else if (isPublicAuthPath(path)) null else accessToken(context)',
     'FynxSecureTokenStore',
 ]
 for needle in required:
     if needle not in backend:
         violations.append(f"central transport invariant missing: {needle}")
+gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+for needle in ['FYNX_PRODUCTION_BACKEND_URL', 'startsWith("https://")']:
+    if needle not in gradle:
+        violations.append(f"production backend build configuration invariant missing: {needle}")
 request_start = backend.find("private suspend fun request(")
 request_end = backend.find("internal fun shouldClearRejectedAccessToken", request_start)
 request_body = backend[request_start:request_end] if request_start >= 0 and request_end > request_start else ""

@@ -191,8 +191,8 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
             )
             Spacer(Modifier.height(14.dp))
             if (visibleChats.isEmpty()) {
-                Card(Modifier.fillMaxWidth(), shape = FynxDesign.CardShape) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FynxSurface(Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
+                    Column(Modifier.fillMaxWidth().padding(FynxVisualMetrics.cardContentInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (showArchived) "No archived chats" else if (normalizedChatSearch.isNotBlank()) "No matching chats" else "Messages", style = MaterialTheme.typography.titleLarge)
                         Text(if (showArchived) "Chats you archive will stay here until you restore them." else if (normalizedChatSearch.isNotBlank()) "Try another name, username or latest message." else "Your private conversations will appear here. Start one with a real FYNX user.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -344,9 +344,10 @@ fun ChatsPanel(onOpenChat: (ChatPreview) -> Unit, onOpenGroup: (String) -> Unit 
                             )
                         }
                         items(groups, key = { "group:" + it.id }) { group ->
-                            Card(
+                            FynxClickableSurface(
                                 onClick = { onOpenGroup(group.id) },
                                 modifier = Modifier.fillMaxWidth(),
+                                style = FynxSurfaceStyle.GLASS,
                                 shape = FynxDesign.CardShape,
                             ) {
                                 ListItem(

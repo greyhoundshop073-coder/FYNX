@@ -32,7 +32,8 @@ function auth(req, res, next) {
 export function walletMarketplaceSpendingApproved(env = process.env) {
   // A test-mode balance is simulated and must never be debited for a real order.
   if (env.FYNX_WALLET_TEST_MODE_ENABLED === 'true') return false;
-  return env.FYNX_WALLET_PROVIDER_APPROVED === 'true' &&
+  return env.FYNX_WALLET_LIVE_MONEY_APPROVED === 'true' &&
+    env.FYNX_WALLET_PROVIDER_APPROVED === 'true' &&
     env.FYNX_WALLET_CUSTODY_APPROVED === 'true' &&
     env.FYNX_WALLET_COMPLIANCE_APPROVED === 'true' &&
     env.FYNX_WALLET_SPENDING_ENABLED === 'true' &&

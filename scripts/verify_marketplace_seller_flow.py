@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +40,8 @@ social_routes = (ROOT / "backend/socialRoutes.js").read_text()
 marketplace_checkout_route = (ROOT / "backend/marketplaceCheckout.js").read_text()
 settlement_routes = (ROOT / "backend/marketplaceSettlement.js").read_text()
 shop_profile_routes = (ROOT / "backend/marketplaceShopProfiles.js").read_text()
+presence_privacy = (ROOT / "backend/presencePrivacy.js").read_text()
+backend_server = (ROOT / "backend/server.js").read_text()
 
 import re
 
@@ -340,7 +343,7 @@ checks.extend([
     ("failed inventory refresh preserves prior seller rows and labels the inventory as stale", "Inventory is not current. Retry refresh before relying on listing availability." in seller_center and "Previously loaded listings are shown" in seller_center and "Could not refresh your inventory." in seller_center and 'Listing count unavailable until refresh succeeds' in seller_center and 'listings = emptyList()\n                    archivedListings = emptyList()' not in seller_center),
     ("failed or malformed payout-account refresh clears previous account and verification state", "payoutAccounts = emptyList()" in seller_center and "payoutAccount = null" in seller_center and 'accountMessage = marketplaceSafeError(failure, "Payout account status could not load.")' in seller_center),
     ("My Shop refresh button is disabled while the refresh is active", 'IconButton(onClick = { refresh() }, enabled = !loading) { Icon(Icons.Default.Refresh, "Refresh My Shop") }' in seller_center),
-    ("shop-profile save parses the response inside mapCatching so malformed success cannot strand the save spinner", 'FynxBackendClient.patchJson(context, "/api/marketplace/my-shop", payload.toString())\n                                    .mapCatching { raw ->' in seller_center and 'shopSaving = false' in seller_center),
+    ("shop-profile save parses the response inside mapCatching so malformed success cannot strand the save spinner", re.search(r'FynxBackendClient\.patchJson\(context, "/api/marketplace/my-shop", payload\.toString\(\)\)\s*\.mapCatching\s*\{\s*raw\s*->', seller_center) is not None and 'shopSaving = false' in seller_center),
     ("seller orders JSON parsing is contained by mapCatching and rejects malformed order payloads", 'FynxBackendClient.get(context, "/api/marketplace/seller/orders")\n                .mapCatching { raw ->' in seller_orders and 'Seller orders response was incomplete.' in seller_orders and 'Seller orders response contains an invalid order.' in seller_orders),
     ("seller order requests reject stale responses and always clear loading for the current request", "var orderLoadGeneration by remember { mutableIntStateOf(0) }" in seller_orders and "if (requestGeneration != orderLoadGeneration) return@launch" in seller_orders and "loading = false" in seller_orders),
     ("seller-order read-only refresh avoids duplicate parent My Shop refresh and is disabled in flight", 'confirmButton = { TextButton(enabled = !loading, onClick = { load() }) { Text("Refresh") } }' in seller_orders and 'onClick = { load(); onChanged() }' not in seller_orders),
@@ -635,6 +638,31 @@ checks.append(
      and 'Text(if (!marketplacePayoutsEnabled) "Not enabled"' in seller_center
      and "payoutReadinessNotice" in seller_center),
 )
+
+checks.extend([
+    ("Marketplace posted-age label uses the server listing timestamp and fails closed for missing/future dates",
+     "marketplacePostedTimeLabel(listing.createdAtEpochMs, System.currentTimeMillis())" in product_card
+     and "nowEpochMs < createdAtEpochMs" in product_card
+     and "Posted 2 hours ago" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxMarketplaceProductCardPresentationTest.kt").read_text()),
+    ("Marketplace seller online indicators use realtime presence state on product and seller cards",
+     "MarketplaceSellerPresenceAvatar(" in product_card
+     and "MarketplaceSellerOnlineLabel(listing.sellerId)" in product_card
+     and "MarketplaceSellerPresenceAvatar(listing.sellerId" in marketplace
+     and "FynxOnlinePresenceStore.setOnline(event.userId, event.online)" in app_shell),
+    ("Marketplace online snapshot is authenticated and filtered by each seller's online privacy setting and blocks",
+     'app.get("/api/presence", auth' in backend_server
+     and "visiblePresenceUserIds(String(req.user.sub), connectedUserIds)" in backend_server
+     and "COALESCE(p.online_visibility, \'My friends\')" in presence_privacy
+     and "f.status = \'accepted\'" in presence_privacy
+     and "FROM blocks b" in presence_privacy
+     and "COALESCE(p.online_visibility, 'My friends') = 'Everyone'" in presence_privacy
+     and "COALESCE(p.online_visibility, 'My friends') = 'My friends'" in presence_privacy),
+    ("Marketplace storefront exposes Active now only for a currently online seller profile",
+     "sellerUserId = profile.id.takeIf { it.isNotBlank() }" in storefront
+     and "MarketplaceSellerOnlineLabel(sellerUserId)" in storefront),
+    ("Wallet header icon instrumentation uses its accessible label instead of removed visible text",
+     'compose.onNodeWithContentDescription("Wallet").performClick()' in (ROOT / "app/src/androidTest/java/com/fynx/app/ui/FynxMarketplaceScreensComposeTest.kt").read_text()),
+])
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:

@@ -45,6 +45,8 @@ import androidx.compose.material.icons.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Videocam
@@ -946,8 +948,8 @@ private fun FynxLocalStatusAudioPreview(uri: Uri, durationMs: Long) {
                 val current = player
                 if (current != null) {
                     if (playing) {
-                        runCatching { current.pause(); current.seekTo(0) }
-                        positionMs = 0L
+                        // Pause in place so users can resume the same voice recording.
+                        runCatching { current.pause() }
                         playing = false
                     } else {
                         if (actualDurationMs > 0L && positionMs >= actualDurationMs) {
@@ -1006,8 +1008,8 @@ private fun FynxLocalStatusAudioPreview(uri: Uri, durationMs: Long) {
             modifier = Modifier.size(42.dp)
         ) {
             Icon(
-                if (playing) Icons.Default.Stop else Icons.Default.Mic,
-                contentDescription = if (playing) "Stop voice preview" else "Play voice preview"
+                if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (playing) "Pause voice preview" else "Play voice preview"
             )
         }
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
@@ -1020,7 +1022,7 @@ private fun FynxLocalStatusAudioPreview(uri: Uri, durationMs: Long) {
             Text(
                 error ?: when {
                     loading -> "Preparing voice preview…"
-                    playing -> "Playing voice Status"
+                    playing -> "Playing voice Status · ${formatMatureTime(positionMs)} / ${formatMatureTime(actualDurationMs)}"
                     else -> "Voice recording · ${formatMatureTime(actualDurationMs)}"
                 },
                 style = MaterialTheme.typography.labelSmall,

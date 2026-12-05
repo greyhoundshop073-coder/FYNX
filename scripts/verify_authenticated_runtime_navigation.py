@@ -24,6 +24,10 @@ HOME_FEED_FIXTURES_SEEDED=False
 VISUALS_ONLY=os.environ.get("FYNX_MARKETPLACE_VISUALS_ONLY") == "1" or AI_VISUALS_ONLY or HOME_FEED_VISUALS_ONLY or CAMERA_VISUALS_ONLY or MUSIC_VISUALS_ONLY or CHAT_GROUPS_VISUALS_ONLY
 FAILURES=[]
 BLOCKED=[]
+# Defined for every capture mode. It was previously assigned only inside the
+# Chat-and-Groups-only branch, so every other mode (AI, Home Feed, Camera, Marketplace)
+# raised NameError when it built its "## Result" line.
+GROUP_RUNTIME_BLOCKED=False
 MESSAGE_TAP_SKIPPED=False
 LOGIN_MODE="server credential login"
 
@@ -204,8 +208,8 @@ DIAGNOSTIC_MARKERS = (
     "FYNX Features", "Search FYNX tools", "FYNX Wallet", "Understand your money", "Balance details", "Reserved", "Withdrawal pending", "Marketplace", "Search products, sellers or categories", "Cart", "Sell something", "Switch front/back camera", "Recording",
     "Video preview", "Play video full screen", "Pause full-screen video", "Play full-screen video", "Unmute full-screen video", "Mute full-screen video", "Close media viewer", "Open Discovery video", "Like video", "Unlike video", "Open comments", "Share video", "Unmute Discovery video", "Mute Discovery video", "Pause Discovery video", "Play Discovery video", "Close Discovery",
     "Welcome back", "Sign In", "Signing in", "Create a new account", "Username", "Password",
-    "Your communities in one place", "Open create group dialog", "Create group dialog",
-    "Group name input", "Description input"
+    "Your communities in one place", "Open create group dialog", "Create group dialog", "New group", "No groups yet",
+    "Group name", "Description"
 )
 
 def visible_marker_summary(xml_text:str)->str:
@@ -848,7 +852,7 @@ def capture_camera_post_journey(home_xml: str, prefix: str) -> str:
     # "More options" action here: those controls belong to a later destination.
     # Require the real live-camera switch control before proceeding so a wrong
     # screen or a broken route remains a genuine runtime failure.
-    camera_xml = tap_control(
+    camera_xml = tap_control_permission_aware(
         home, ["Open FYNX camera"], f"{prefix}-home-camera-preview",
         ["Switch front/back camera"]
     )
@@ -1882,12 +1886,19 @@ def capture_camera_post_journey(home_xml: str, prefix: str) -> str:
                     ["Tag people", "Feeling / Activity"]
                 )
                 if more_options_xml:
-                    required_more = ["Add music", "Tag people", "Feeling / Activity", "Add photo or video", "Take photo or video", "Record voice post", "Done"]
-                    missing_more = [label for label in required_more if not find_control(more_options_xml, [label])]
+                    # The dialog bounds its action list and scrolls it; verify the visible
+                    # actions first, then scroll the dialog itself to expose the lower voice action.
+                    required_visible_more = ["Add music", "Tag people", "Feeling / Activity", "Add photo or video", "Take photo or video", "Done"]
+                    missing_more = [label for label in required_visible_more if not find_control(more_options_xml, [label])]
+                    voice_options_xml = camera_scroll_until_control(
+                        more_options_xml, ["Record voice post"], f"{prefix}-camera-post-more-options-voice"
+                    )
+                    if not find_control(voice_options_xml, ["Record voice post"]):
+                        missing_more.append("Record voice post")
                     if missing_more:
                         FAILURES.append(prefix + ": More options dialog is missing " + ", ".join(missing_more))
                     done_options = tap_control(
-                        more_options_xml, ["Done"], f"{prefix}-camera-post-more-options-close",
+                        voice_options_xml, ["Done"], f"{prefix}-camera-post-more-options-close",
                         ["More options", "Drafts"]
                     )
                     if done_options:
@@ -3054,12 +3065,12 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
     if not run_suffix:
         run_suffix = str(int(time.time()))
     group_name = "FYNX CI Group " + run_suffix
-    # The Groups section's unique "Create group" action opens the dedicated
-    # Groups manager. Require its unique subtitle before locating the manager's
-    # separate plus button, which opens the actual creation dialog.
+    # The ChatsPanel Groups section exposes the "New group" action. Its callback
+    # navigates to the dedicated Groups manager; that screen then exposes the
+    # separate "Create group" icon button which opens the actual form.
     manager_xml = tap_control(
         groups_xml,
-        ["Create group"],
+        ["New group"],
         "chat-groups-open-groups-manager",
         ["Your communities in one place"],
     )
@@ -3067,12 +3078,12 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
         FAILURES.append("Chat -> Groups -> New group did not open the dedicated Groups manager.")
         return ""
     # Match the actual accessibility label on FynxGroupsPanel's plus button.
-    # The Group name input is required before this counts as an opened dialog.
+    # The Group name field is required before this counts as an opened dialog.
     dialog = tap_control(
         manager_xml,
         ["Create group"],
         "chat-groups-open-create-dialog",
-        ["Group name input"],
+        ["Group name"],
     )
     if not dialog:
         FAILURES.append("The dedicated Groups manager did not open its real create-group dialog.")
@@ -3087,8 +3098,8 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
         FAILURES.append("The Create action was enabled while both required group fields were empty.")
         return ""
     report.append("- PASS: the blank group form keeps Create disabled until valid name and description are supplied.")
-    name_field = find_control(dialog, ["Group name input"], exact_only=True)
-    description_field = find_control(dialog, ["Description input"], exact_only=True)
+    name_field = find_control(dialog, ["Group name"], exact_only=True)
+    description_field = find_control(dialog, ["Description"], exact_only=True)
     if not name_field or not description_field:
         FAILURES.append(
             "The real group creation dialog did not expose distinct accessible Group name and Description inputs; "
@@ -3103,7 +3114,7 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
         return ""
     time.sleep(0.35)
     after_name = dismiss_ime_if_visible("chat-groups-create-fixture-name.xml")
-    description_field = find_control(after_name, ["Description input"], exact_only=True)
+    description_field = find_control(after_name, ["Description"], exact_only=True)
     if not description_field:
         FAILURES.append("The group creation dialog lost its named Description input after entering the group name.")
         screenshot("chat-groups-create-description-missing.png")
@@ -3127,10 +3138,10 @@ def create_local_group_fixture_through_ui(groups_xml: str) -> str:
     latest = ""
     while time.monotonic() < deadline:
         latest = dump_ui("chat-groups-created-local-fixture.xml")
-        if find_control(latest, [f"Open group {group_name}"]):
+        if find_control(latest, [group_name]):
             break
         time.sleep(0.4)
-    if not find_control(latest, [f"Open group {group_name}"]):
+    if not find_control(latest, [group_name]):
         FAILURES.append("The app did not show the newly created group in its Groups list.")
         return ""
     screenshot("chat-groups-created-fixture.png")
@@ -3179,15 +3190,15 @@ def send_and_reopen_local_group_fixture(group_xml: str, group_name: str) -> str:
     deadline = time.monotonic() + 10.0
     while time.monotonic() < deadline:
         groups_again = dump_ui("chat-groups-groups-after-conversation.xml")
-        if find_control(groups_again, [f"Open group {group_name}"]):
+        if find_control(groups_again, [group_name]):
             break
         time.sleep(0.4)
-    if not find_control(groups_again, [f"Open group {group_name}"]):
+    if not find_control(groups_again, [group_name]):
         FAILURES.append("Back navigation did not return to the Groups list with the persisted fixture.")
         return ""
     reopened = tap_control(
         groups_again,
-        [f"Open group {group_name}"],
+        [group_name],
         "chat-groups-reopen-persisted-fixture",
         [group_name, "Message..."],
     )
@@ -4334,7 +4345,7 @@ def is_home_feed_runtime_surface(xml_text: str) -> bool:
     # These markers identify a different modal/viewer route rather than the feed.
     if any(find_control(xml_text, [label]) for label in (
         "Write a comment", "Close comments", "Close media viewer",
-        "Close viewer", "Like video", "Open comments",
+        "Close viewer",
     )):
         return False
     # Home intentionally hides its floating navigation after a meaningful scroll.
@@ -4496,7 +4507,11 @@ def _home_content_scroll_point(xml_text: str, width: int, height: int, direction
                 if node.attrib.get("visible-to-user", "true").lower() == "false":
                     continue
                 value = (node.attrib.get("text") or "").strip()
-                if len(value) < 14:
+                description = (node.attrib.get("content-desc") or "").strip()
+                fixture_caption = HOME_FEED_FIXTURES_SEEDED and "ci test fixture" in (value + " " + description).casefold()
+                if not value and fixture_caption:
+                    value = description
+                if len(value) < (10 if fixture_caption else 14):
                     continue
                 bounds = node.attrib.get("bounds", "")
                 try:
@@ -4507,7 +4522,7 @@ def _home_content_scroll_point(xml_text: str, width: int, height: int, direction
                     continue
                 node_width, node_height = right - left, bottom - top
                 center_y = (top + bottom) // 2
-                if node_width < width * 0.45 or node_height < 44:
+                if node_width < width * 0.45 or node_height < (18 if fixture_caption else 44):
                     continue
                 if top < height * 0.30 or bottom > height * 0.88:
                     continue
@@ -4518,18 +4533,23 @@ def _home_content_scroll_point(xml_text: str, width: int, height: int, direction
                         clickable_parent = True
                         break
                     ancestor = parents.get(id(ancestor))
-                if clickable_parent:
+                if clickable_parent and not fixture_caption:
                     continue
-                # Prefer a substantial post caption in the middle of the feed,
-                # away from the header controls, bottom navigation and media tile.
+                # Prefer a substantial production caption; explicitly-labelled
+                # local fixture captions are the safest anchor for fixture-only scans.
                 score = abs(center_y - height * 0.64) - min(node_height, 280) * 0.20 - min(len(value), 180) * 0.08
+                if fixture_caption:
+                    score -= 500.0
                 x = max(20, min(width - 20, left + min(28, max(8, node_width // 16))))
                 if direction == "up":
-                    # Start on the safe, non-clickable caption, but drag well above
-                    # its short text bounds so a tall portrait video can clear the
-                    # bottom navigation in one measured scroll step.
-                    start_y = min(bottom - 8, int(height * 0.82))
-                    end_y = max(int(height * 0.25), top - 480)
+                    # Start inside the fixture caption and drag vertically; this
+                    # cancels the card click and scrolls the feed itself.
+                    start_y = min(bottom - 2, int(height * 0.82))
+                    if fixture_caption:
+                        start_y = max(top + 1, min(bottom - 1, start_y))
+                        end_y = max(int(height * 0.25), start_y - int(height * 0.48))
+                    else:
+                        end_y = max(int(height * 0.25), top - 480)
                     if start_y - end_y < 300:
                         end_y = max(int(height * 0.25), start_y - 480)
                 else:
@@ -4862,6 +4882,29 @@ def seed_offline_home_feed_visual_fixtures(username: str) -> bool:
         report.append("- NOTE: unable to enable the local Discovery fixture preference in the disposable emulator.")
         return False
 
+    # Discovery is a For You insertion. A previously persisted Following selection
+    # must not hide the local Discovery fixture during this disposable test run.
+    feed_view_prefs = FixtureET.Element("map")
+    FixtureET.SubElement(feed_view_prefs, "string", {"name": "mode"}).text = "FOR_YOU"
+    feed_view_prefs_file = ROOT / "ci-home-feed-view.xml"
+    FixtureET.ElementTree(feed_view_prefs).write(
+        feed_view_prefs_file, encoding="utf-8", xml_declaration=True
+    )
+    staged_feed_view_prefs = "/data/local/tmp/fynx-home-feed-view.xml"
+    pushed_feed_view_prefs = run(
+        "adb", "push", str(feed_view_prefs_file), staged_feed_view_prefs, timeout=30
+    )
+    if pushed_feed_view_prefs.returncode != 0:
+        report.append("- NOTE: unable to stage the explicit For You-only Home visual fixture preference.")
+        return False
+    copied_feed_view_prefs = run(
+        "adb", "shell", "run-as", PACKAGE, "cp", staged_feed_view_prefs,
+        "shared_prefs/fynx_home_feed_view.xml"
+    )
+    if copied_feed_view_prefs.returncode != 0:
+        report.append("- NOTE: unable to seed the Home For You view in the disposable emulator.")
+        return False
+
     feed_payload = {"posts": posts, "hasMore": False, "nextCursor": None}
     prefs = FixtureET.Element("map")
     cache_key = "fynx_feed_cache_v1_" + account
@@ -4897,8 +4940,15 @@ def seed_offline_home_feed_visual_fixtures(username: str) -> bool:
         report.append("- NOTE: local fixture cache was written, but Home did not expose its feed after relaunch.")
         return False
 
+    persisted_feed_mode = run(
+        "adb", "shell", "run-as", PACKAGE, "cat", "shared_prefs/fynx_home_feed_view.xml"
+    )
+    if persisted_feed_mode.returncode != 0 or "FOR_YOU" not in persisted_feed_mode.stdout:
+        report.append("- NOTE: Home Feed mode fixture was not verifiably persisted as For You.")
+        return False
+
     HOME_FEED_FIXTURES_SEEDED = True
-    report.append("- PASS: seeded 3 clearly labelled local CI videos (portrait 360x640, landscape 640x360, square 480x480) in the disposable emulator's account-scoped cache only; nothing was posted or uploaded.")
+    report.append("- PASS: seeded 3 clearly labelled local CI videos (portrait 360x640, landscape 640x360, square 480x480) in the disposable emulator's account-scoped cache only; forced the disposable fixture to For You mode; nothing was posted or uploaded.")
     return True
 
 
@@ -5145,7 +5195,14 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                     report.append(
                         "- PASS: opened a real, prepared Discovery video and captured its viewer with playback, mute, Like, Comments and Share controls; no interaction or post was submitted."
                     )
-                run("adb", "shell", "input", "keyevent", "4")
+                # Prefer the visible in-app close affordance so this journey proves
+                # the button itself works; Android Back remains a bounded recovery path.
+                close_control = find_control(viewer_xml, ["Close Discovery"])
+                if close_control:
+                    _, close_x, close_y = close_control
+                    run("adb", "shell", "input", "tap", str(close_x), str(close_y))
+                else:
+                    run("adb", "shell", "input", "keyevent", "4")
                 return_deadline = time.monotonic() + 15.0
                 discovery_home = ""
                 while time.monotonic() < return_deadline:
@@ -5154,6 +5211,17 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                         discovery_home = candidate
                         break
                     time.sleep(0.5)
+                if not discovery_home:
+                    # Retry once through platform Back before declaring a navigation
+                    # failure; the Home-surface assertion remains mandatory.
+                    run("adb", "shell", "input", "keyevent", "4")
+                    recovery_deadline = time.monotonic() + 8.0
+                    while time.monotonic() < recovery_deadline:
+                        candidate = dump_ui("authenticated-discovery-return-home-back-recovery.xml")
+                        if candidate and is_home_feed_runtime_surface(candidate):
+                            discovery_home = candidate
+                            break
+                        time.sleep(0.5)
                 if not discovery_home:
                     FAILURES.append("Discovery video viewer did not return to the Home feed safely.")
                     return dump_ui("authenticated-discovery-return-home-timeout.xml") or viewer_xml
@@ -5165,7 +5233,12 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                 # Even a viewer that fails readiness must be dismissed. Leaving
                 # it open hides the Home navigation and corrupts every later
                 # cross-destination check in this runtime journey.
-                run("adb", "shell", "input", "keyevent", "4")
+                close_control = find_control(latest_viewer_probe, ["Close Discovery"])
+                if close_control:
+                    _, close_x, close_y = close_control
+                    run("adb", "shell", "input", "tap", str(close_x), str(close_y))
+                else:
+                    run("adb", "shell", "input", "keyevent", "4")
                 return_deadline = time.monotonic() + 15.0
                 discovery_home = ""
                 while time.monotonic() < return_deadline:
@@ -5174,6 +5247,15 @@ def capture_home_feed_visuals(home_xml: str, *, require_real_media: bool = True)
                         discovery_home = candidate
                         break
                     time.sleep(0.5)
+                if not discovery_home:
+                    run("adb", "shell", "input", "keyevent", "4")
+                    recovery_deadline = time.monotonic() + 8.0
+                    while time.monotonic() < recovery_deadline:
+                        candidate = dump_ui("authenticated-discovery-return-home-after-readiness-failure-back-recovery.xml")
+                        if candidate and is_home_feed_runtime_surface(candidate):
+                            discovery_home = candidate
+                            break
+                        time.sleep(0.5)
                 if discovery_home:
                     current = discovery_home
                 else:
@@ -5745,7 +5827,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
         chat_again = tap_control(home_again, ["Chat"], "chat-groups-reopen-chat", ["Messages and groups in one place"])
     else:
         chat_again = ""
-    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["Create group"])
+    groups_xml = tap_control(chat_again, ["Groups"], "chat-groups-groups-tab", ["New group"])
     if not groups_xml:
         FAILURES.append("Chat -> Groups did not expose the real Groups list.")
     else:
@@ -5765,7 +5847,7 @@ if CHAT_GROUPS_VISUALS_ONLY:
                     created_groups_xml = dump_ui("chat-groups-created-fixture-list.xml")
                     group_xml = tap_control(
                         created_groups_xml,
-                        [f"Open group {group_name}"],
+                        [group_name],
                         "chat-groups-open-created-fixture",
                         [group_name, "Message..."],
                     )
@@ -6170,36 +6252,45 @@ def find_wallet_feature_entry(xml_text:str):
     return None
 
 
-def wallet_destination_ready(xml_text: str) -> bool:
-    """Require the Wallet page and its visible balance buckets, not below-fold copy."""
+def wallet_balance_details_ready(xml_text: str) -> bool:
+    """Require the balance-detail heading and both metric labels on the same viewport."""
     return bool(
-        find_control(xml_text, ["FYNX Wallet"])
-        and find_control(xml_text, ["Balance details"])
-        and find_control(xml_text, ["Reserved"])
-        and find_control(xml_text, ["Withdrawal pending"])
+        has_accessibility_label(xml_text, ["Balance details"])
+        and has_accessibility_label(xml_text, ["Reserved"])
+        and has_accessibility_label(xml_text, ["Withdrawal pending"])
+    )
+
+
+def wallet_destination_ready(xml_text: str) -> bool:
+    """Require title and balance buckets when they genuinely share one viewport."""
+    return bool(
+        has_accessibility_label(xml_text, ["FYNX Wallet"])
+        and wallet_balance_details_ready(xml_text)
     )
 
 
 def wallet_destination_ready_scrolling(xml_text: str, name: str) -> bool:
-    """Find the Wallet title and real balance buckets even when they start below the fold."""
-    if not xml_text:
-        return False
-    if wallet_destination_ready(xml_text):
-        return True
-    if not find_control(xml_text, ["FYNX Wallet"]):
+    """Verify Wallet title first, then exact balance labels at their real scroll position."""
+    # These are vertically separated sections in the Wallet LazyColumn. Requiring them
+    # together made the old three-swipe probe pass the metrics and land on copy below,
+    # then incorrectly report that the title itself was missing.
+    if not has_accessibility_label(xml_text, ["FYNX Wallet"]):
         return False
     probe_xml = xml_text
     swipes = 0
-    ready = False
-    for _ in range(3):
+    ready = wallet_balance_details_ready(probe_xml)
+    while not ready and swipes < 5:
         next_xml = swipe_vertical_scroll_container(probe_xml, name + ".xml")
         if not next_xml:
             break
         swipes += 1
         probe_xml = next_xml
-        if wallet_destination_ready(probe_xml):
-            ready = True
-            break
+        ready = wallet_balance_details_ready(probe_xml)
+    if ready:
+        screenshot(name + "-balance-details.png")
+        (ROOT / (name + "-balance-details.xml")).write_text(
+            probe_xml + chr(10), encoding="utf-8"
+        )
     for _ in range(swipes):
         probe_xml = swipe_vertical_scroll_container(
             probe_xml, name + "-return.xml", reverse=True
@@ -6243,7 +6334,7 @@ def capture_wallet_root_from_marketplace(marketplace_xml:str, prefix:str)->tuple
     run("adb","shell","input","keyevent","KEYCODE_BACK")
     time.sleep(0.7)
     back_xml=dump_ui(prefix+"-marketplace-return-after-timeout.xml")
-    return False, "Marketplace Wallet shortcut opened, but Wallet summary sections did not settle within 20 seconds.", back_xml or marketplace_xml
+    return False, "Marketplace Wallet opened, but the Balance details, Reserved and Withdrawal pending labels were not found during a bounded scroll.", back_xml or marketplace_xml
 
 
 def capture_wallet_from_features(prefix:str):
@@ -6256,7 +6347,7 @@ def capture_wallet_from_features(prefix:str):
     # that navigation surface is unavailable in this runtime state, use the
     # already-visible authenticated Marketplace -> Wallet shortcut instead.
     feature_xml=tap_control(
-        home_xml, ["More","Features"], prefix+"-features", ["FYNX Features"]
+        home_xml, ["More","Features"], prefix+"-features", ["Search FYNX tools"]
     )
     wallet_entry_opened=False
     if feature_xml:
@@ -6337,7 +6428,7 @@ def capture_wallet_from_features(prefix:str):
         if wallet_shell_opened:
             result_message="Wallet sections rendered, but summary or activity was still loading after 30 seconds."
         else:
-            result_message="Wallet result opened, but its title and visible balance-detail cards did not appear."
+            result_message="Wallet title opened, but its balance-detail labels were not found in the scrolled Wallet content."
 
     action_screens_captured = False
     if wallet_opened:
@@ -6403,7 +6494,7 @@ def capture_wallet_from_features(prefix:str):
     # this function. Restore Home on both pass and fail so Wallet/keyboard state
     # cannot contaminate the next journey.
     home_after=restore_home_after_restart(prefix+"-return-home")
-    if not home_after or find_control(home_after, ["FYNX Features"]):
+    if not home_after or find_control(home_after, ["Search FYNX tools"]):
         return False, result_message+" Home could not be restored after Wallet capture."
     if not wallet_opened:
         return False, result_message
@@ -6459,7 +6550,7 @@ def capture_ai_assistant_surface(prefix: str) -> tuple[bool, str]:
     home = restore_home_after_restart(prefix + "-home") or dump_ui(prefix + "-home-current.xml")
     if not home or not find_control(home, ["Chat"]) or not find_control(home, ["Friends"]):
         return False, "Home could not be restored before opening FYNX Assistant."
-    features = tap_control(home, ["More", "Features"], prefix + "-features", ["FYNX Features"])
+    features = tap_control(home, ["More", "Features"], prefix + "-features", ["Search FYNX tools"])
     if not features:
         return False, "Home -> Features did not open for the AI screen capture."
     search = find_control(features, ["Search FYNX tools"])
@@ -6547,7 +6638,7 @@ def capture_ai_assistant_surface(prefix: str) -> tuple[bool, str]:
         run("adb", "shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(0.4)
     home_after = restore_home_after_restart(prefix + "-return-home")
-    if not home_after or find_control(home_after, ["FYNX Features"]):
+    if not home_after or find_control(home_after, ["Search FYNX tools"]):
         return False, "FYNX Assistant rendered, but the runtime navigator could not return to Home."
     if not menu_captured:
         return False, "FYNX Assistant rendered, but its real image-attachment menu did not expose Add an image."
@@ -7402,7 +7493,7 @@ def find_feature_entry(xml_text:str, labels:list[str]):
 
 def open_features(target_labels:list[str]|None=None):
     home_xml=restore_home_after_restart("authenticated-home-features") or xml
-    feature_xml=tap_control(home_xml,["More","Features"],"features",["FYNX Features"])
+    feature_xml=tap_control(home_xml,["More","Features"],"features",["Search FYNX tools"])
     if not feature_xml: return ""
     if target_labels is None: return feature_xml
 
@@ -7490,7 +7581,7 @@ if features:
             else:
                 FAILURES.append("FYNX Assistant attachment menu did not expose Add an image")
             home_after_ai = restore_home_after_restart("authenticated-ai-return-home")
-            if not home_after_ai or find_control(home_after_ai, ["FYNX Features"]):
+            if not home_after_ai or find_control(home_after_ai, ["Search FYNX tools"]):
                 FAILURES.append("FYNX Assistant runtime capture could not return to Home")
         else:
             time.sleep(1.2)

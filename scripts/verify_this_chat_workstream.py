@@ -42,7 +42,7 @@ comments_panel = read('app/src/main/java/com/fynx/app/ui/FynxHomeCommentsPanel.k
 
 check('remote media uses the authenticated central downloader', 'FynxBackendClient.downloadToFile' in remote_media and 'MAX_REMOTE_MEDIA_BYTES' in remote_media)
 check('remote media is account scoped', 'FynxAuthStore.accountStorageKey(context)' in remote_media and 'FynxBackendClient.hasAccessToken(context)' in remote_media)
-check('Status timeline uses the shared remote audio renderer', re.search(r'FynxRemoteAudio\s*\(\s*it\s*(?:,|\))', timeline) is not None)
+check('Status timeline uses the shared remote audio renderer', re.search(r'FynxRemoteAudio\s*\(\s*(?:it\s*(?:,|\))|mediaUrl\s*=\s*it\b)', timeline) is not None)
 check('Status circles use the shared remote avatar resolver for authoritative identity and invalidation', 'FynxRemoteProfileAvatar(' in timeline and 'ownerUsername = avatarOwnerUsername' in timeline and 'val avatarOwnerUsername = status?.ownerUsername' in timeline)
 check('profile cold start hydrates the cached remote avatar', 'cachedProfilePhotoId(context, it)' in profile and 'remotePhotoId = remote.profilePhotoMediaId' in profile and 'remoteProfileLoaded = true' in profile)
 check('remote profile success persists authoritative avatar identity', 'saveRemoteProfilePhotoId(context, normalized, profile.profilePhotoMediaId)' in profile_client)

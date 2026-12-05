@@ -453,6 +453,27 @@ internal fun FynxBuyerWalletPanel(
                 }
             }
         }
+        item {
+            Text("Balance details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FynxWalletMetric(
+                    label = "Reserved",
+                    amount = wallet?.reservedBalance,
+                    explanation = "Held for an order or an active review.",
+                    visible = balanceVisible,
+                    currency = wallet?.currency ?: "NGN",
+                    modifier = Modifier.weight(1f)
+                )
+                FynxWalletMetric(
+                    label = "Withdrawal pending",
+                    amount = wallet?.withdrawalPendingBalance,
+                    explanation = "Sent for withdrawal and awaiting final confirmation.",
+                    visible = balanceVisible,
+                    currency = wallet?.currency ?: "NGN",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
         if (summaryLoading || activityLoading) {
             item {
                 Row(
@@ -525,27 +546,6 @@ internal fun FynxBuyerWalletPanel(
                 Text("Wallet security & PIN")
             }
         }
-        item {
-            Text("Balance details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FynxWalletMetric(
-                    label = "Reserved",
-                    amount = wallet?.reservedBalance,
-                    explanation = "Held for an order or an active review.",
-                    visible = balanceVisible,
-                    currency = wallet?.currency ?: "NGN",
-                    modifier = Modifier.weight(1f)
-                )
-                FynxWalletMetric(
-                    label = "Withdrawal pending",
-                    amount = wallet?.withdrawalPendingBalance,
-                    explanation = "Sent for withdrawal and awaiting final confirmation.",
-                    visible = balanceVisible,
-                    currency = wallet?.currency ?: "NGN",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
         if (sellerSummaryLoading) {
             item {
                 Row(
@@ -595,10 +595,10 @@ internal fun FynxBuyerWalletPanel(
             }
         }
         item {
-            Surface(
+            FynxSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                style = FynxSurfaceStyle.SUBTLE,
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Understand your money", fontWeight = FontWeight.SemiBold)

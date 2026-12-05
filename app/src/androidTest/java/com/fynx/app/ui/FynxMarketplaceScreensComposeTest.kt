@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,7 +96,7 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("My Shop").performClick()
         compose.runOnIdle { assertEquals(1, shopOpened) }
 
-        compose.onNodeWithText("Wallet").performClick()
+        compose.onNodeWithContentDescription("Wallet").performClick()
         compose.runOnIdle { assertEquals(1, walletOpened) }
 
         compose.onNodeWithText("Local businesses").performClick()
@@ -124,6 +125,11 @@ class FynxMarketplaceScreensComposeTest {
             }
         }
 
+        scrollMarketplaceToRecommendedProducts()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Product details").assertIsDisplayed()
         compose.onNodeWithText("Product reviews").performScrollTo().assertIsDisplayed()
@@ -166,14 +172,22 @@ class FynxMarketplaceScreensComposeTest {
                 )
             }
         }
+        scrollMarketplaceToRecommendedProducts()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        compose.onNodeWithText("Full name").performTextInput("FYNX Test Buyer")
-        compose.onNodeWithText("Phone").performTextInput("08000000000")
-        compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
-        compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        compose.onNodeWithText("State").performTextInput("Rivers")
+        // Stable tags target the actual editable fields, never their visible labels.
+        compose.onNodeWithTag("marketplace-checkout-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        compose.onNodeWithTag("marketplace-checkout-city").performTextInput("Port Harcourt")
+        // State is a dropdown picker, so choose a real option instead of typing into its label.
+        compose.onNodeWithTag("marketplace-state-picker-open").performClick()
+        compose.onNodeWithTag("marketplace-state-option-Rivers").performClick()
         compose.onNodeWithText("Review exact total").performClick()
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
@@ -446,6 +460,15 @@ class FynxMarketplaceScreensComposeTest {
             .performScrollToNode(hasText("FYNX-TEST-USD-001", substring = true))
         compose.onNodeWithText("FYNX-TEST-USD-001", substring = true).assertIsDisplayed()
         saveScreenshot("wallet-usd-simulated-test-screen.png")
+    }
+
+    private fun scrollMarketplaceToRecommendedProducts() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("FYNX TEST DATA — isolated instrumentation only; no live listings or account data are changed.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("fynx-marketplace-scroll-container")
+            .performScrollToNode(hasText("Recommended for you"))
     }
 
     private fun saveScreenshot(name: String) {

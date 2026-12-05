@@ -29,8 +29,7 @@ object FynxBackendClient {
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_BASE_URL_EXPLICIT = "base_url_explicit"
     private const val LEGACY_ACCESS_TOKEN = "access_token"
-    private const val PRODUCTION_BASE_URL = "https://fynx-backend-testing-testing.up.railway.app"
-    private const val DEBUG_TEST_BASE_URL = "https://fynx-backend-testing-testing.up.railway.app"
+    private const val DEBUG_TEST_BASE_URL = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech"
     private const val MAX_IDEMPOTENT_RETRIES = 2
     private const val RETRY_DELAY_MS = 750L
     private const val NETWORK_VALIDATION_WAIT_MS = 6_000L
@@ -56,6 +55,10 @@ object FynxBackendClient {
         return httpError?.status == 403 || httpError?.status == 404
     }
 
+    internal fun isNeonTestingBackendUrl(value: String): Boolean =
+        runCatching { URL(value.trim()).host.equals("br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech", ignoreCase = true) }
+            .getOrDefault(false)
+
     fun availability(context: Context): FynxBackendAvailability = if (baseUrl(context).isBlank()) FynxBackendAvailability.DISABLED else FynxBackendAvailability.CONFIGURED
     fun baseUrl(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -63,17 +66,18 @@ object FynxBackendClient {
         val normalized = stored?.trimEnd('/')?.takeIf { it.isNotBlank() }
         val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-        // The canonical FYNX Android app uses the verified Railway backend.
-        // Retire only the separate Creative Studio host; do not migrate away
-        // from the active FYNX Railway service.
+        // The canonical FYNX app now uses the deployed Neon Function API.
+        // Migrate saved Railway/Render endpoints so existing installations do not
+        // keep calling an offline service after updating the app.
         val retiredBackendUrls = setOf(
+            "https://fynx-backend-testing-testing.up.railway.app",
             "https://ai-creative-studio-572v.onrender.com"
         )
         if (normalized in retiredBackendUrls) {
             // Persist the replacement URL, not just return it for this request.
             // Otherwise each app start can rediscover the retired host, and callers
             // inspecting preferences still see no migrated endpoint.
-            val replacementUrl = if (isDebuggable) DEBUG_TEST_BASE_URL else PRODUCTION_BASE_URL
+            val replacementUrl = if (isDebuggable) DEBUG_TEST_BASE_URL else com.fynx.app.BuildConfig.FYNX_PRODUCTION_BASE_URL
             prefs.edit()
                 .putString(KEY_BASE_URL, replacementUrl)
                 .putBoolean(KEY_BASE_URL_EXPLICIT, false)
@@ -86,7 +90,6 @@ object FynxBackendClient {
             val explicitlyConfigured = prefs.getBoolean(KEY_BASE_URL_EXPLICIT, false)
             val safeExplicitOverride = explicitlyConfigured &&
                 normalized != null &&
-                normalized != PRODUCTION_BASE_URL &&
                 normalized != DEBUG_TEST_BASE_URL
             if (safeExplicitOverride) return checkNotNull(normalized)
             if (normalized != DEBUG_TEST_BASE_URL || !explicitlyConfigured) {
@@ -98,7 +101,10 @@ object FynxBackendClient {
             return DEBUG_TEST_BASE_URL
         }
 
-        return normalized ?: PRODUCTION_BASE_URL
+        // Release builds never fall back to the testing API. A custom HTTPS endpoint
+        // may be explicitly configured, but the known Neon test endpoint is rejected.
+        val configuredProductionUrl = normalized ?: com.fynx.app.BuildConfig.FYNX_PRODUCTION_BASE_URL.trimEnd('/')
+        return configuredProductionUrl.takeUnless(::isNeonTestingBackendUrl).orEmpty()
     }
     fun configureBaseUrl(context: Context, value: String) { val normalized = value.trim().trimEnd('/'); require(normalized.isBlank() || normalized.startsWith("https://")) { "FYNX backend must use HTTPS." }; context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_BASE_URL, normalized).putBoolean(KEY_BASE_URL_EXPLICIT, true).apply() }
     fun saveAccessToken(context: Context, token: String?) { if (token.isNullOrBlank()) { FynxAuthStore.clear(context); return }; FynxSecureTokenStore.save(context, token) }
@@ -114,7 +120,7 @@ object FynxBackendClient {
     internal suspend fun postJsonIdempotentForSession(context: Context, path: String, body: String, sessionToken: String?): Result<String> =
         request(context, "POST", path, body, sessionToken, useRequestTokenOverride = true, retrySafePost = true)
 
-    /** Upload bytes to a short-lived FYNX-issued R2 URL without forwarding the user's bearer token. */
+    /** Upload bytes to a short-lived FYNX-issued object-storage URL without forwarding the user's bearer token. */
     internal suspend fun putSignedMedia(
         context: Context,
         signedUrl: String,
@@ -125,8 +131,8 @@ object FynxBackendClient {
             require(bytes.isNotEmpty()) { "The selected media is empty." }
             require(bytes.size <= 12 * 1024 * 1024) { "Media is too large. Maximum size is 12 MB." }
             val target = URL(signedUrl.trim())
-            require(target.protocol.equals("https", true) && isTrustedR2Host(target.host)) {
-                "FYNX upload URL is not a trusted R2 endpoint."
+            require(target.protocol.equals("https", true) && isTrustedObjectStorageHost(target.host)) {
+                "FYNX upload URL is not a trusted object-storage endpoint."
             }
             val normalizedMime = mimeType.trim().lowercase()
             require(Regex("^(image/(jpeg|png|webp|gif)|video/(mp4|webm|quicktime)|audio/(mp4|mpeg|aac|x-m4a|wav))$").matches(normalizedMime)) {
@@ -213,9 +219,12 @@ object FynxBackendClient {
         }
     }
 
-    private fun isTrustedR2Host(host: String): Boolean =
-        Regex("^(?:[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\\.)?[0-9a-f]{32}\\.r2\\.cloudflarestorage\\.com$", RegexOption.IGNORE_CASE)
-            .matches(host)
+    internal fun isTrustedObjectStorageHost(host: String): Boolean {
+        val normalized = host.trim()
+        val r2 = Regex("^(?:[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\\.)?[0-9a-f]{32}\\.r2\\.cloudflarestorage\\.com$", RegexOption.IGNORE_CASE).matches(normalized)
+        val neon = Regex("^[a-z0-9][a-z0-9-]{1,62}\\.storage\\.c-[a-z0-9-]+\\.[a-z0-9-]+\\.aws\\.neon\\.tech$", RegexOption.IGNORE_CASE).matches(normalized)
+        return r2 || neon
+    }
 
     private suspend fun downloadOnce(
         context: Context,
@@ -250,13 +259,13 @@ object FynxBackendClient {
             }
 
             // FYNX authorizes the media request first, then redirects to a short-lived
-            // signed R2 URL. Never forward the FYNX bearer token to object storage.
+            // signed Neon/R2 URL. Never forward the FYNX bearer token to object storage.
             if (status == HttpURLConnection.HTTP_MOVED_TEMP) {
                 val location = connection.getHeaderField("Location")?.trim().orEmpty()
                 require(location.isNotBlank()) { "FYNX media redirect did not include a location." }
                 val signedTarget = URL(location)
-                require(signedTarget.protocol.equals("https", true) && isTrustedR2Host(signedTarget.host)) {
-                    "FYNX media redirect is not a trusted R2 endpoint."
+                require(signedTarget.protocol.equals("https", true) && isTrustedObjectStorageHost(signedTarget.host)) {
+                    "FYNX media redirect is not a trusted object-storage endpoint."
                 }
                 connection.disconnect()
                 connection = openConnection(signedTarget, false)
