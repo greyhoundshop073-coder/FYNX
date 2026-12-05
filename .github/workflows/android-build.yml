@@ -346,6 +346,7 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/connected/debug/
             app/build/reports/androidTests/connected/debug/
+            fynx-runtime-screenshots/marketplace-test-fixtures/
           if-no-files-found: warn
           retention-days: 7
       - name: Run Remote Config Application startup instrumentation
