@@ -7464,8 +7464,32 @@ if not FAILURES:
                                 if settings_lower and find_control(settings_lower, ["Chat Management"]):
                                     report.append("- PASS Chat Settings lower section captured, including Chat Management")
                                 run("adb", "shell", "input", "keyevent", "KEYCODE_BACK")
-                        else:
-                            FAILURES.append("private Chat Settings did not open from the conversation menu")
+                                private_attachment_menu = tap_control(
+                                    dump_ui("private-chat-before-attachment-menu.xml"),
+                                    ["Attachments"], "private-chat-attachment-menu",
+                                    ["Camera", "Gallery", "Files", "Location", "Contact", "Poll", "Video note"]
+                                )
+                                if private_attachment_menu:
+                                    report.append("- PASS private Chat attachment sheet captured with Camera, Gallery, Files, Location, Contact, Poll and Video note")
+                                    run("adb", "shell", "input", "keyevent", "KEYCODE_BACK")
+                                    private_emoji_panel = tap_control(
+                                        dump_ui("private-chat-before-sticker-picker.xml"),
+                                        ["Emoji"], "private-chat-emoji-panel", ["Stickers", "GIF"]
+                                    )
+                                    if private_emoji_panel:
+                                        private_stickers = tap_control(
+                                            private_emoji_panel, ["Stickers"], "private-chat-sticker-picker",
+                                            ["FYNX Essentials · Tap to send"]
+                                        )
+                                        if private_stickers:
+                                            screenshot("private-chat-sticker-picker.png")
+                                            report.append("- PASS private Chat FYNX Essentials sticker picker captured")
+                                            tap_control(
+                                                private_stickers, ["Close emoji panel"], "private-chat-sticker-picker-close",
+                                                ["Message composer"]
+                                            )
+                            else:
+                                FAILURES.append("private Chat Settings did not open from the conversation menu")
                     else:
                         FAILURES.append("private chat More menu did not expose Chat settings")
 
@@ -7512,6 +7536,31 @@ if not FAILURES:
                             if find_control(group_after,["Message composer","Edit message composer","Chat message composer area","Messaging is restricted"]):
                                 screenshot("group-chat-inside.png")
                                 report.append("- PASS actual FynxGroupConversationPanel opened; captured group-chat-inside.png")
+                                group_attachment_menu = tap_control(
+                                    group_after, ["Add attachment"], "group-chat-attachment-menu",
+                                    ["Camera", "Gallery", "Files", "Location", "Contact", "Video note"]
+                                )
+                                if group_attachment_menu:
+                                    report.append("- PASS Group Chat attachment panel captured with Camera, Gallery, Files, Location, Contact and Video note")
+                                    group_after = tap_control(
+                                        group_attachment_menu, ["Close attachments"], "group-chat-attachment-menu-close",
+                                        ["Message composer"]
+                                    )
+                                    group_emoji_panel = tap_control(
+                                        group_after, ["Emoji"], "group-chat-emoji-panel", ["Stickers", "GIF"]
+                                    )
+                                    if group_emoji_panel:
+                                        group_stickers = tap_control(
+                                            group_emoji_panel, ["Stickers"], "group-chat-sticker-picker",
+                                            ["FYNX Essentials · Tap to send"]
+                                        )
+                                        if group_stickers:
+                                            screenshot("group-chat-sticker-picker.png")
+                                            report.append("- PASS Group Chat FYNX Essentials sticker picker captured")
+                                            tap_control(
+                                                group_stickers, ["Close emoji panel"], "group-chat-sticker-picker-close",
+                                                ["Message composer"]
+                                            )
                                 # Capture the actual Group Info and member-directory destinations
                                 # from this real group; do not substitute mockups or guessed screens.
                                 group_info_label=find_group_info_header_label(group_after) or "Open group info"
