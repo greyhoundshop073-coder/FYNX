@@ -2219,7 +2219,11 @@ private fun MarketplaceCard(l: FynxRemoteSocialClient.MarketplaceListing, onProf
 
 @Composable
 private fun MarketplaceSellerCard(listing: FynxRemoteSocialClient.MarketplaceListing, reputation: FynxMarketplaceClient.SellerReputation?, photoId: String?, onProfile: () -> Unit) {
-    Surface(Modifier.width(190.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+    FynxSurface(
+        modifier = Modifier.width(190.dp),
+        style = FynxSurfaceStyle.GLASS,
+        shape = RoundedCornerShape(12.dp)
+    ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             MarketplaceSellerPresenceAvatar(listing.sellerId, photoId, listing.sellerDisplayName.ifBlank { listing.sellerUsername }, listing.sellerUsername, Modifier.size(42.dp), onlineDotSize = 10.dp)
             Spacer(Modifier.width(8.dp))
