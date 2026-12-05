@@ -47,4 +47,38 @@ class FynxGroupMessageExpiryTest {
         assertEquals(null, realtime?.expiresAt)
     }
 
+    @Test
+    fun refreshRetainsLatestUnsentMessagesAndDropsUnauthorizedCachedHistory() {
+        val now = System.currentTimeMillis()
+        val pending = ChatMessage(
+            text = "Queued while refresh was in flight",
+            fromMe = true,
+            id = "local-pending-0001",
+            timestamp = now,
+            delivered = false
+        )
+        val staleDelivered = ChatMessage(
+            text = "No longer authorized",
+            fromMe = false,
+            id = "old-delivered-0002",
+            timestamp = now - 1_000,
+            delivered = true
+        )
+        val remote = ChatMessage(
+            text = "Current server message",
+            fromMe = false,
+            id = "remote-current-0003",
+            timestamp = now + 1_000,
+            delivered = true
+        )
+
+        val refreshed = mergeGroupMessageRefresh(
+            existing = listOf(pending, staleDelivered),
+            latestRemote = listOf(remote),
+            authorizedMessageIds = setOf(remote.id)
+        )
+
+        assertEquals(listOf(pending.id, remote.id), refreshed.map { it.id })
+    }
+
 }
