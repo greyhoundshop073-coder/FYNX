@@ -1810,6 +1810,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                             expiresAt = message.expiresAt
                                         )
                                     }
+                                    Text("GIF · GIPHY", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
                                 } else if (message.messageType == "location") {
                                     val latitude = message.messagePayload["latitude"]?.toDoubleOrNull()
                                     val longitude = message.messagePayload["longitude"]?.toDoubleOrNull()
@@ -1868,7 +1869,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                             )
                                         }
                                     }
-                                } else if (message.text.isNotBlank() && message.attachmentType != "audio") {
+                                } else if (message.text.isNotBlank() && message.attachmentType != "audio" && message.messageType != "sticker") {
                                     val mentionText = buildFynxGroupMentionAnnotatedString(
                                         message.text,
                                         selectedGroup?.members?.map { it.username }.orEmpty(),
@@ -1988,6 +1989,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     showEmojiPanel = false
                     shareGroupTextMessage(
                         "Sticker",
+                        replyTarget = replyToId,
                         messageType = "sticker",
                         messagePayload = mapOf("emoji" to sticker, "pack" to "FYNX Essentials")
                     )
@@ -1996,6 +1998,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     showEmojiPanel = false
                     shareGroupTextMessage(
                         title.take(120).ifBlank { "GIF" },
+                        replyTarget = replyToId,
                         messageType = "gif",
                         messagePayload = mapOf("provider" to "giphy", "giphyId" to giphyId, "title" to title.take(120))
                     )
