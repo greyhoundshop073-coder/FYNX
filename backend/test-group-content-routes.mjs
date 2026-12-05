@@ -252,6 +252,16 @@ try {
     [mentionNotificationId, memberId]
   );
   assert.equal(mentionCount.rows[0].count, 1, "idempotent retries must not create duplicate mention notifications");
+  const emailLikeMessageId = randomUUID();
+  const emailLikeSend = await call("POST", messagePath, params, adminId, {
+    id: emailLikeMessageId, text: `Contact @${memberUsername}@example.com`
+  });
+  assert.equal(emailLikeSend.statusCode, 201);
+  const emailLikeNotification = await client.query(
+    "SELECT id FROM fynx_notifications WHERE id=$1 AND user_id=$2",
+    [`group-mention-${emailLikeMessageId}-${memberId}`, memberId]
+  );
+  assert.equal(emailLikeNotification.rowCount, 0, "email-style @ addresses must not trigger group mention notifications");
   const sharedLinks = await call("GET", sharedPath, params, memberId, {}, { category: "links", page: "0", limit: "10" });
   assert.equal(sharedLinks.statusCode, 200);
   assert.ok(sharedLinks.body.items.some(item => item.id === linkMessageId && item.linkUrl === "https://example.com/fynx-guide"));
