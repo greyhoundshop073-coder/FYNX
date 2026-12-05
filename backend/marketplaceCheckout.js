@@ -55,7 +55,8 @@ export function registerMarketplaceCheckoutRoutes({ app, pool, auth }) {
         if (safetyResult.shouldBlock) { await client.query('ROLLBACK'); return res.status(422).json({ error: 'listing blocked by marketplace safety protection', code: 'SAFETY_BLOCK' }); }
       }
       const currency = normalizeCurrency(listing.currency);
-      if (!currency || !['NGN', 'USD'].includes(currency)) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'listing currency is invalid or not active', code: 'INVALID_CURRENCY' }); }
+      if (!currency) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'listing currency is invalid', code: 'INVALID_CURRENCY' }); }
+      if (currency !== 'NGN') { await client.query('ROLLBACK'); return res.status(409).json({ error: 'USD checkout is temporarily unavailable because seller payouts are not supported for USD.', code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED' }); }
       const available = Number(listing.quantity) - Number(listing.reserved_quantity || 0);
       if (quantity > available) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'requested quantity is not available', availableQuantity: Math.max(0, available) }); }
       if (fulfillmentMethod === 'DELIVERY' && !Boolean(listing.delivery_available)) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'delivery is not available for this listing' }); }
@@ -167,9 +168,13 @@ export function registerMarketplaceCheckoutRoutes({ app, pool, auth }) {
         }
 
         const currency = normalizeCurrency(listing.currency);
-        if (!currency || !['NGN', 'USD'].includes(currency)) {
+        if (!currency) {
           await client.query('ROLLBACK');
-          return res.status(409).json({ error: 'all Marketplace checkout items must use an active NGN or USD currency', code: 'INVALID_CURRENCY' });
+          return res.status(409).json({ error: 'a Marketplace listing has an invalid currency', code: 'INVALID_CURRENCY' });
+        }
+        if (currency !== 'NGN') {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'USD checkout is temporarily unavailable because seller payouts are not supported for USD.', code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED' });
         }
         if (checkoutCurrency && checkoutCurrency !== currency) {
           await client.query('ROLLBACK');
