@@ -46,6 +46,8 @@ checks = {
         'onGifSelected = { giphyId, title ->' in conversation and 'mapOf("provider" to "giphy", "giphyId" to giphyId' in conversation,
         'registerGiphyRoutes({ app, auth, rateLimit })' in server and 'process.env.GIPHY_API_KEY' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
         'mediaPicker.launch(arrayOf("image/gif"))' in conversation,
+        'autoPlay = message.messageType == "gif"' in conversation,
+        'PROVIDER_HOURLY_BUDGET = 90' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
     ],
     "message preview preference is exposed and applied to notifications": ["chatMessagePreviews" in chat and "ChatSwitchRow(\"Message previews\"" in chat and "setChatMessagePreviews" in chat, "chatMessagePreviews(this, chatUsername)" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxFirebaseMessagingService.kt").read_text(encoding="utf-8")],
     "read receipt preference is exposed and gates remote read acknowledgements": ["chatReadReceipts" in chat and "ChatSwitchRow(\"Read receipts\"" in chat and "setChatReadReceipts" in chat, "chatReadReceipts(context, chat.username)" in (ROOT / "app/src/main/java/com/fynx/app/ui/ConversationPanel.kt").read_text(encoding="utf-8")],
