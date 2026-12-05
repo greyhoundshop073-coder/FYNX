@@ -429,10 +429,11 @@ private fun MarketplaceExploreCategoryTiles(
     ) {
         categories.forEach { itemCategory ->
             val selected = selectedCategory.equals(itemCategory, ignoreCase = true)
-            Surface(
+            FynxClickableSurface(
                 onClick = { onSelect(itemCategory) },
+                style = if (selected) FynxSurfaceStyle.SELECTED else FynxSurfaceStyle.GLASS,
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
                 border = BorderStroke(
                     width = if (selected) 1.5.dp else 1.dp,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
