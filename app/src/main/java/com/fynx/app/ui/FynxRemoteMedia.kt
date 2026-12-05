@@ -356,7 +356,7 @@ fun FynxRemoteProfileAvatar(
 private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }
 
 @Composable
-fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDurationMs: Long? = null) {
+fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDurationMs: Long? = null, onPlaybackCompleted: (() -> Unit)? = null, audioLabel: String = "Audio") {
     val context = LocalContext.current
     val resolvedUrl = remember(mediaUrl) { resolveFynxMediaUrl(context, mediaUrl) }
     val scope = rememberCoroutineScope()
@@ -385,7 +385,11 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
                             setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build())
                             setDataSource(target.absolutePath)
                             setOnPreparedListener { durationMs = it.duration.toLong(); loading = false; player = it; it.start(); playing = true }
-                            setOnCompletionListener { playing = false }
+                            setOnCompletionListener { completed ->
+                                playing = false
+                                positionMs = durationMs
+                                onPlaybackCompleted?.invoke()
+                            }
                             setOnErrorListener { failedPlayer, _, _ ->
                                 runCatching { failedPlayer.release() }
                                 if (player === failedPlayer) player = null
@@ -407,6 +411,6 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
                 }
             }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause audio" else "Play audio") }
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp)) { LinearProgressIndicator(progress = { if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth()); Text(error ?: "Audio", style = MaterialTheme.typography.labelSmall) }
+        Column(Modifier.weight(1f).padding(start = 8.dp)) { LinearProgressIndicator(progress = { if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth()); Text(error ?: audioLabel, style = MaterialTheme.typography.labelSmall) }
     }
 }

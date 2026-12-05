@@ -12,6 +12,34 @@ status_gate = (ROOT / "scripts/verify_r5b_status.py").read_text(encoding="utf-8"
 
 checks = [
     (
+        "published Text Status keeps its full content readable in a scrollable viewer",
+        "verticalScroll(textScroll)" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "softWrap = true" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "FynxStatusType.TEXT -> (7_000L +" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8"),
+    ),
+    (
+        "published Voice Status uses a message-style bubble and a real playback completion event",
+        "FynxStatusVoiceWaveform()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "onPlaybackCompleted = { moveNext() }" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "FynxStatusType.VOICE -> 0L" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusTimelinePanel.kt").read_text(encoding="utf-8")
+        and "onPlaybackCompleted?.invoke()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxRemoteMedia.kt").read_text(encoding="utf-8"),
+    ),
+    (
+        "local voice preview pauses in place and resumes instead of resetting playback",
+        "current.pause()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMatureStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "current.pause(); current.seekTo(0)" not in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMatureStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "Pause voice preview" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxMatureStatusComposerPanel.kt").read_text(encoding="utf-8"),
+    ),
+
+    (
+        "voice recordings can be played and paused in the editor and final preview",
+        "private fun StatusVoicePlayback" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "StatusVoicePlayback(mediaUri!!" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "StatusVoicePlayback(it, Modifier.fillMaxWidth(), durationMs)" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "activePlayer.prepareAsync()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8")
+        and "activePlayer.release()" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxStatusComposerPanel.kt").read_text(encoding="utf-8"),
+    ),
+    (
         "runtime check uses the live app session and does not force-stop or cold-start FYNX",
         'pidof' in runtime and 'refusing to cold-start' in runtime
         and 'force-stop' not in runtime and 'am start' not in runtime,
@@ -31,6 +59,8 @@ checks = [
         "Status Take photo opens the shared camera in Photo mode and safely returns without publishing",
         re.search(r'tap\(\s*"Take photo"\s*,\s*"photo-camera-entry"\s*,\s*\("Take photo"\s*,\s*"Switch front/back camera"\)\s*\)', runtime)
         and 'find_click_target(photo_camera, "Take photo")' in runtime
+        and 'wait_for_enabled_control("Take photo", "photo-camera-preview")' in runtime
+        and 'pm", "grant", PACKAGE, "android.permission.CAMERA"' in runtime
         and 'return_to_home("photo-camera")' in runtime
         and "PASS Status Take photo opens the shared live CameraX preview in Photo mode." in runtime,
     ),
@@ -38,6 +68,7 @@ checks = [
         "Status Record video opens the shared camera in Video mode without starting a recording",
         re.search(r'tap\(\s*"Record video"\s*,\s*"video-camera-entry"\s*,\s*\("Record video"\s*,\s*"Switch front/back camera"\)\s*\)', runtime)
         and 'find_click_target(video_camera, "Record video")' in runtime
+        and 'wait_for_enabled_control("Record video", "video-camera-preview")' in runtime
         and 'return_to_home("video-camera")' in runtime
         and "PASS Status Record video opens the shared live CameraX preview in Video mode." in runtime,
     ),
