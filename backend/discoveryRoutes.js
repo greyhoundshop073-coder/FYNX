@@ -88,8 +88,8 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
                EXISTS (SELECT 1 FROM social_saved_posts mine_saved WHERE mine_saved.post_id=p.id AND mine_saved.user_id=$1) AS saved_by_current_user,
                EXISTS (SELECT 1 FROM social_follows mine_follow WHERE mine_follow.follower_id=$1 AND mine_follow.followed_id=p.author_id) AS followed_by_current_user,
                COALESCE(e.shares,0) AS share_count,
-               COALESCE(e.saves,0) AS save_count,
-               (COALESCE(l.likes,0) * 3 + COALESCE(c.comments,0) * 5 + COALESCE(e.shares,0) * 7 + COALESCE(e.saves,0) * 6)
+               COALESCE(saved.saves,0) AS save_count,
+               (COALESCE(l.likes,0) * 3 + COALESCE(c.comments,0) * 5 + COALESCE(e.shares,0) * 7 + COALESCE(saved.saves,0) * 6)
                  * EXP(-GREATEST(EXTRACT(EPOCH FROM (NOW()-p.created_at))/3600.0,0)/48.0) AS discovery_score
         FROM social_posts p
         JOIN users u ON u.id=p.author_id
@@ -108,11 +108,11 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
                  COUNT(*) FILTER (WHERE event_type='SAVE') saves
           FROM fynx_discovery_events GROUP BY post_id
         ) e ON e.post_id=p.id
+        LEFT JOIN (SELECT post_id,COUNT(*)::int AS saves FROM social_saved_posts GROUP BY post_id) saved ON saved.post_id=p.id
         WHERE p.visibility='PUBLIC'
           AND (p.media_type='video' OR discovery_video.media_id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=$1))
           AND p.author_id<>$1
-          AND NOT EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id)
           AND NOT EXISTS (SELECT 1 FROM fynx_discovery_events n WHERE n.user_id=$1 AND n.post_id=p.id AND n.event_type='NOT_INTERESTED' AND n.created_at > NOW()-INTERVAL '30 days')
         ORDER BY discovery_score DESC, p.created_at DESC, p.id DESC
         LIMIT $2 OFFSET $3

@@ -164,7 +164,10 @@ checks = [
         and "saved_by_current_user" in backend
         and "followed_by_current_user" in backend
         and "savedByCurrentUser: Boolean(row.saved_by_current_user)" in backend
-        and "followedByCurrentUser: Boolean(row.followed_by_current_user)" in backend,
+        and "followedByCurrentUser: Boolean(row.followed_by_current_user)" in backend
+        and "NOT EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id)" not in backend
+        and "LEFT JOIN (SELECT post_id,COUNT(*)::int AS saves FROM social_saved_posts GROUP BY post_id) saved" in backend
+        and "COALESCE(saved.saves,0) AS save_count" in backend,
     ),
     (
         "full-screen Discovery exposes real save and follow actions with rollback on failure",
@@ -181,7 +184,10 @@ checks = [
         "Discovery captions can expand and collapse accessibly",
         "Expand video caption" in discovery
         and "Collapse video caption" in discovery
-        and "expandedCaptionId" in discovery,
+        and "expandedCaptionId" in discovery
+        and "savedByCurrentUser = current.savedByCurrentUser" in discovery
+        and "followedByCurrentUser = current.followedByCurrentUser" in discovery
+        and "saveCount = current.saveCount" in discovery,
     ),
     (
         "runtime navigation scrolls Home fully to its first sections before tapping the collapsing header",

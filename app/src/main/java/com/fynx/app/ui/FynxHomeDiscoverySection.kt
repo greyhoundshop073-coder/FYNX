@@ -285,7 +285,10 @@ fun FynxHomeDiscoveryViewer(
             val current = currentById[incoming.id] ?: incoming
             incoming.copy(
                 likedByCurrentUser = current.likedByCurrentUser,
+                savedByCurrentUser = current.savedByCurrentUser,
+                followedByCurrentUser = current.followedByCurrentUser,
                 likeCount = current.likeCount,
+                saveCount = current.saveCount,
                 commentCount = current.commentCount,
                 shareCount = current.shareCount
             )
