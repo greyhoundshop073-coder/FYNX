@@ -20,7 +20,7 @@ internal fun fynxGroupMentionRanges(
 ): List<IntRange> {
     val members = memberUsernames.map(::normalizeFynxMentionUsername).filter { it.isNotBlank() }.toSet()
     if (members.isEmpty() || text.isBlank()) return emptyList()
-    return Regex("""(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})""")
+    return Regex("""(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})(?!@)""")
         .findAll(text)
         .mapNotNull { match ->
             val rawUsername = match.groupValues[1]
