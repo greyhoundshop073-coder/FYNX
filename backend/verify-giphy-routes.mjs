@@ -65,6 +65,23 @@ await mediaHandler({ params: { id: "proxy_123" }, query: {} }, mediaResponse);
 assert.equal(mediaResponse.statusCode, 200);
 assert.equal(mediaResponse.headers["content-type"], "image/gif");
 
+let stickerLookupUrl = "";
+const stickerMediaHandler = createGiphyMediaHandler({
+  apiKey: "test-secret-key",
+  fetchImpl: async (url) => {
+    stickerLookupUrl = String(url);
+    if (stickerLookupUrl.includes("/stickers/sticker_proxy_123?")) {
+      return new Response(JSON.stringify({ data: { images: { original: { url: "https://media.giphy.com/media/sticker_proxy_123/giphy.webp" }, fixed_width: { url: "https://media.giphy.com/media/sticker_proxy_123/200w.webp" } } } }), { status: 200 });
+    }
+    return new Response(new Uint8Array([82, 73, 70, 70]), { status: 200, headers: { "content-type": "image/webp" } });
+  }
+});
+const stickerMediaResponse = responseRecorder();
+await stickerMediaHandler({ params: { id: "sticker_proxy_123" }, originalUrl: "/api/stickers/media/sticker_proxy_123", query: {} }, stickerMediaResponse);
+assert.equal(stickerMediaResponse.statusCode, 200);
+assert.equal(stickerMediaResponse.headers["content-type"], "image/webp");
+assert.match(stickerLookupUrl, /\/stickers\/sticker_proxy_123\?/);
+
 const invalidMediaId = responseRecorder();
 await mediaHandler({ params: { id: "../evil" }, query: {} }, invalidMediaId);
 assert.equal(invalidMediaId.statusCode, 400);
@@ -83,6 +100,6 @@ const routes = [];
 const app = { get(path, ...handlers) { routes.push({ path, handlers }); } };
 const middleware = (_req, _res, next) => next?.();
 registerGiphyRoutes({ app, auth: middleware, rateLimit: () => middleware });
-assert.deepEqual(routes.map(route => route.path), ["/api/gifs", "/api/stickers", "/api/gifs/media/:id"]);
+assert.deepEqual(routes.map(route => route.path), ["/api/gifs", "/api/stickers", "/api/gifs/media/:id", "/api/stickers/media/:id"]);
 
 console.log("GIPHY routes: authentication wiring, search/trending, input validation, secret handling and media-host allowlist passed.");
