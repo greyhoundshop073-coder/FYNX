@@ -227,3 +227,10 @@ Do not mark this repair batch green until those checks complete on the final doc
 - Real two-account private/group delivery, read receipts, realtime reconnect, FCM delivery, protected remote media, contact-provider access, GPS/map handoff, microphone/camera permissions and physical-device process-kill recovery remain **not live-certified**.
 - The integration branch advanced from the PR's recorded base `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571` to `ba8991776b64ce9ba72e9131a2dcc7593d21c610` (two commits). GitHub currently reports PR #638 `mergeable=false`, `mergeable_state=dirty`. This requires a deliberate conflict-aware sync with the integration branch; do not merge or overwrite other workstreams as part of Chat/Groups feature work.
 - Marketplace production code remains untouched. PR #638 remains draft/open/unmerged; no release, deployment or APK publication was performed.
+
+
+## Circular video-note capture framing — 2026-12-05
+
+- **Capture preview parity:** the dedicated private/group video-note camera now frames the live camera preview in a centered 280 dp circular viewport; normal photo/video camera mode retains its full-screen preview. The outgoing private and group message renderers already clip received/sent video-note playback to circular containers.
+- **Automated guard:** Chat Group Parity + Layout Safety now checks the video-note camera's conditional circular preview as well as the existing circular message renderers.
+- **Device acceptance still required:** verify front/back camera framing, aspect-ratio crop, microphone permission, record/cancel/send, playback and lifecycle cleanup on supported Android devices. The source/CI check is not a substitute for physical-device verification.

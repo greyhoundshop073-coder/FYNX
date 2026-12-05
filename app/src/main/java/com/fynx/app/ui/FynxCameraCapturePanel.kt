@@ -1922,7 +1922,13 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable { if (recording == null) showCaptureControls = true }){
         AndroidView(
             factory = { previewView },
-            modifier = Modifier.fillMaxSize()
+            modifier = if (videoNoteMode) {
+                Modifier.align(Alignment.Center)
+                    .size(280.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+            } else {
+                Modifier.fillMaxSize()
+            }
         )
         // Android 15 enforces transparent edge-to-edge system bars, so Window.statusBarColor
         // alone cannot protect white icons from bright camera frames. Paint the status-bar

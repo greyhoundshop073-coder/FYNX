@@ -176,6 +176,7 @@ require("Group video notes are tagged as video_note, sent through group media, a
 require("Group video notes are sent without a Photo caption so the circular clip is media-only", 'text = fynxGroupAttachmentMessageText(type)' in ACTIVE_GROUP and '"video_note" -> ""' in ACTIVE_GROUP and "fynxGroupAttachmentMessageText(\"video_note\")" in (ROOT / "app/src/test/java/com/fynx/app/ui/FynxGroupStructuredMessageTest.kt").read_text(encoding="utf-8"))
 require("Unavailable multiparty group calls are not shown as an inert Call button", 'onClick = {},' not in ACTIVE_GROUP and 'Text("Call"' not in ACTIVE_GROUP)
 require("Private and Group video notes both render inside circular containers", "CircleShape" in PRIVATE and "message.attachmentType == \"video_note\"" in PRIVATE and "CircleShape" in ACTIVE_GROUP and 'message.attachmentType == "video_note"' in ACTIVE_GROUP)
+require("Video-note camera capture preview is framed as a centered circular viewport", "if (videoNoteMode)" in CAMERA and ".size(280.dp)" in CAMERA and ".clip(androidx.compose.foundation.shape.CircleShape)" in CAMERA and "Modifier.fillMaxSize()" in CAMERA)
 
 failed = [label for label, ok in checks if not ok]
 print(f"CHAT/GROUP ACTIVE-SCREEN PARITY + LAYOUT: {len(checks)-len(failed)}/{len(checks)} checks passed")
