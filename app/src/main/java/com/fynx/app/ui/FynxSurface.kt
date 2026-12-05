@@ -117,6 +117,8 @@ fun FynxClickableSurface(
     shape: Shape = MaterialTheme.shapes.medium,
     enabled: Boolean = true,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    containerColor: Color? = null,
+    border: BorderStroke? = null,
     content: @Composable () -> Unit
 ) {
     val treatment = fynxSurfaceTreatment(style)
@@ -125,11 +127,11 @@ fun FynxClickableSurface(
         modifier = modifier,
         enabled = enabled,
         shape = shape,
-        color = treatment.color,
+        color = containerColor ?: treatment.color,
         contentColor = contentColor,
         tonalElevation = treatment.tonalElevation,
         shadowElevation = treatment.shadowElevation,
-        border = treatment.border,
+        border = border ?: treatment.border,
         content = content
     )
 }
