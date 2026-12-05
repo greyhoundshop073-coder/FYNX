@@ -1295,7 +1295,9 @@ app.post("/api/messages", auth, async (req, res) => {
     if (!/^(text|location|contact|poll|sticker|gif)$/.test(messageType)) return res.status(400).json({ error: 'invalid message type' });
     if (messageType !== 'text' && (!messagePayload || Object.keys(messagePayload).length === 0)) return res.status(400).json({ error: 'message payload is required' });
     if (!recipientUsername || text.length > 4000 || (messageType === 'text' && !text && !Number.isInteger(mediaId))) return res.status(400).json({ error: "valid recipientUsername and message content are required" });
-    if ((messageType === 'sticker' || messageType === 'gif') && !Number.isInteger(mediaId)) return res.status(400).json({ error: "sticker and GIF messages require uploaded media" });
+    const builtInSticker = messageType === 'sticker' && typeof messagePayload?.emoji === 'string' && messagePayload.emoji.trim().length > 0 && Array.from(messagePayload.emoji).length <= 8;
+    if (messageType === 'gif' && !Number.isInteger(mediaId)) return res.status(400).json({ error: "GIF messages require uploaded media" });
+    if (messageType === 'sticker' && !Number.isInteger(mediaId) && !builtInSticker) return res.status(400).json({ error: "sticker messages require uploaded media or a valid built-in sticker" });
     if (mediaId != null && (!Number.isInteger(mediaId) || mediaId < 1)) return res.status(400).json({ error: "invalid media id" });
     if (mediaId != null && (!mediaType || !/^(image|video|video_note|audio|document)$/.test(mediaType))) return res.status(400).json({ error: "invalid media type" });
     if (!Number.isFinite(voiceDurationMs) || voiceDurationMs < 0 || voiceDurationMs > 120000) return res.status(400).json({ error: "invalid voice duration" });
