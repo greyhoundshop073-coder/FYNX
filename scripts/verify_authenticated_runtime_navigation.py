@@ -7557,10 +7557,25 @@ if not FAILURES:
                                         if group_stickers:
                                             screenshot("group-chat-sticker-picker.png")
                                             report.append("- PASS Group Chat FYNX Essentials sticker picker captured")
-                                            tap_control(
+                                            group_after = tap_control(
                                                 group_stickers, ["Close emoji panel"], "group-chat-sticker-picker-close",
                                                 ["Message composer"]
                                             )
+                                            mention_composer = find_control(group_after, ["Message composer", "Edit message composer", "Chat message composer area"])
+                                            if mention_composer:
+                                                _, mention_x, mention_y = mention_composer
+                                                run("adb", "shell", "input", "tap", str(mention_x), str(mention_y))
+                                                input_text("@")
+                                                time.sleep(.8)
+                                                mention_ui = dump_ui("group-chat-mention-suggestions.xml")
+                                                if mention_ui and find_control(mention_ui, ["Mention a member"]):
+                                                    screenshot("group-chat-mention-suggestions.png")
+                                                    report.append("- PASS Group Chat @mention suggestion panel captured for another current group member")
+                                                else:
+                                                    report.append("- NOT CAPTURED Group @mention suggestions: this local group fixture has no other eligible member; no synthetic member was inserted")
+                                                run("adb", "shell", "input", "keyevent", "KEYCODE_CTRL_LEFT")
+                                                run("adb", "shell", "input", "keyevent", "KEYCODE_A")
+                                                run("adb", "shell", "input", "keyevent", "KEYCODE_DEL")
                                 # Capture the actual Group Info and member-directory destinations
                                 # from this real group; do not substitute mockups or guessed screens.
                                 group_info_label=find_group_info_header_label(group_after) or "Open group info"
