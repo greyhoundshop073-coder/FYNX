@@ -588,7 +588,13 @@ object FynxProductionMessaging {
 
     fun toChatMessage(message: RemoteMessage, currentUserId: String): ChatMessage {
         val mediaType = message.mediaType?.trim()?.lowercase()?.takeIf { it in VALID_MEDIA_TYPES }
-        val mediaUrl = message.mediaUrl?.trim()?.takeIf { it.isNotBlank() && mediaType != null && (!message.mediaId.isNullOrBlank() || it.startsWith("file://", ignoreCase = true)) }
+        val isGiphyGif = message.messageType == "gif" && message.messagePayload["provider"] == "giphy" && Regex("^[A-Za-z0-9_-]{1,80}$").matches(message.messagePayload["giphyId"].orEmpty())
+        val mediaUrl = message.mediaUrl?.trim()?.takeIf {
+            it.isNotBlank() && (
+                (mediaType != null && (!message.mediaId.isNullOrBlank() || it.startsWith("file://", ignoreCase = true))) ||
+                (isGiphyGif && it.startsWith("/api/gifs/media/"))
+            )
+        }
         // A response from the server confirms acceptance even when the recipient
         // has not acknowledged delivery. Keep that distinct from local outbox state.
         val fromMe = message.id.startsWith("offline-") || message.senderId == currentUserId
