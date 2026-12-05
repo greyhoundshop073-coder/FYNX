@@ -1557,6 +1557,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                             onDone = {
                                 finishCameraTextEditing()
                                 selectedCameraTool = "Looks"
+                                showEditorToolOptions = false
                                 if (cameraTextOverlays.none { it.text.isNotBlank() }) {
                                     cameraTextOverlays = emptyList()
                                     selectedTextOverlayId = null
@@ -1702,6 +1703,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         onDone = {
                             finishCameraTextEditing()
                             selectedCameraTool = "Captions"
+                            showEditorToolOptions = false
                             if (cameraTextOverlays.none { it.text.isNotBlank() }) {
                                 cameraTextOverlays = emptyList()
                                 selectedTextOverlayId = null
@@ -1893,6 +1895,7 @@ private fun FynxCameraCapturePanelContent(config: FynxCameraCapturePanelConfig) 
                         onDone = {
                             finishCameraTextEditing()
                             selectedCameraTool = if (previewType == "image") "Looks" else "Captions"
+                            showEditorToolOptions = false
                             if (cameraTextOverlays.none { it.text.isNotBlank() }) {
                                 cameraTextOverlays = emptyList()
                                 selectedTextOverlayId = null
