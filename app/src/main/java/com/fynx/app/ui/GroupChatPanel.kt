@@ -109,6 +109,7 @@ fun GroupChatPanel(
     var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var showGroupMenu by remember { mutableStateOf(false) }
+    var showEmojiPanel by remember { mutableStateOf(false) }
 
     val toneGenerator = remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }.getOrNull() }
     val latestRecorder by rememberUpdatedState(recording)
@@ -659,6 +660,15 @@ fun GroupChatPanel(
                                     if (message.messagePayload["deliveryState"] != "failed" && message.attachmentType == "audio") {
                                         FynxRemoteAudio(message.attachmentUri ?: message.voiceUri.orEmpty(), Modifier.fillMaxWidth())
                                     }
+                                    if (message.messageType == "gif" && message.messagePayload["provider"] == "giphy") {
+                                        val giphyId = message.messagePayload["giphyId"].orEmpty()
+                                        if (giphyId.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) {
+                                            FynxRemoteMedia("/api/gifs/media/$giphyId", "gif", Modifier.sizeIn(maxWidth = 290.dp, maxHeight = 240.dp), autoPlay = true, allowImagePreview = false, allowVideoPreview = false)
+                                        }
+                                    } else if (message.messageType == "sticker") {
+                                        val stickerEmoji = message.messagePayload["emoji"].orEmpty()
+                                        if (stickerEmoji.isNotBlank()) Text(stickerEmoji, style = MaterialTheme.typography.displayLarge)
+                                    }
                                     if (message.messageType == "location") {
                                         val latitude = message.messagePayload["latitude"].orEmpty()
                                         val longitude = message.messagePayload["longitude"].orEmpty()
@@ -789,6 +799,9 @@ fun GroupChatPanel(
                             IconButton(onClick = { showCamera = true }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.CameraAlt, "Camera", tint = glassPalette.messageText)
                             }
+                            IconButton(onClick = { showEmojiPanel = !showEmojiPanel }, modifier = Modifier.size(44.dp)) {
+                                Icon(Icons.Default.EmojiEmotions, "Emoji, stickers and GIFs", tint = glassPalette.messageText)
+                            }
                             OutlinedTextField(
                                 value = text,
                                 onValueChange = { text = it.take(4000) },
@@ -857,6 +870,20 @@ fun GroupChatPanel(
                                 singleLine = false
                             )
                         }
+                    }
+                    if (showEmojiPanel && !isRecording) {
+                        FynxChatEmojiPanel(
+                            onEmojiSelected = { emoji -> text += emoji; showEmojiPanel = false },
+                            onClose = { showEmojiPanel = false },
+                            onStickerSelected = { emoji ->
+                                showEmojiPanel = false
+                                sendMessage(ChatMessage(text = "Sticker", fromMe = true, id = UUID.randomUUID().toString(), messageType = "sticker", messagePayload = mapOf("emoji" to emoji, "pack" to "FYNX Essentials")))
+                            },
+                            onGifSelected = { giphyId, title ->
+                                showEmojiPanel = false
+                                sendMessage(ChatMessage(text = title.take(120).ifBlank { "GIF" }, fromMe = true, id = UUID.randomUUID().toString(), messageType = "gif", messagePayload = mapOf("provider" to "giphy", "giphyId" to giphyId, "title" to title.take(120))))
+                            }
+                        )
                     }
                 }
             }
@@ -1194,7 +1221,7 @@ private fun loadGroupMessages(context: Context, groupId: String): List<ChatMessa
                 senderName = objectValue.optString("senderName").ifBlank { null },
                 senderUsername = objectValue.optString("senderUsername").ifBlank { null },
                 pinned = objectValue.optBoolean("pinned"),
-                messageType = objectValue.optString("messageType", "text").takeIf { it in setOf("text", "location", "contact") } ?: "text",
+                messageType = objectValue.optString("messageType", "text").takeIf { it in setOf("text", "location", "contact", "gif", "sticker") } ?: "text",
                 messagePayload = recoverGroupAttachmentRetryPayload(
                     recoverGroupVoiceRetryPayload(
                         objectValue.optJSONObject("messagePayload")?.let { payload ->
