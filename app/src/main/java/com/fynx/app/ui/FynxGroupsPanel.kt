@@ -6,6 +6,7 @@ package com.fynx.app.ui
 import android.Manifest
 import android.media.MediaRecorder
 import android.net.Uri
+import android.provider.ContactsContract
 import android.os.Build
 import android.util.Base64
 import java.io.File
@@ -517,6 +518,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var showPollsDirectly by remember { mutableStateOf(false) }
     var showLocationShare by remember { mutableStateOf(false) }
     var showContactShare by remember { mutableStateOf(false) }
+    var pendingContactName by remember { mutableStateOf("") }
+    var pendingContactPhone by remember { mutableStateOf("") }
+    var pendingContactUsername by remember { mutableStateOf("") }
     var showMore by remember { mutableStateOf(false) }
     var showLeaveGroupDialog by remember(groupId, groupAccountKey) { mutableStateOf(false) }
     var leaveGroupBusy by remember(groupId, groupAccountKey) { mutableStateOf(false) }
@@ -651,7 +655,12 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         }
     }
 
-    fun shareGroupTextMessage(content: String, replyTarget: String? = null) {
+    fun shareGroupTextMessage(
+        content: String,
+        replyTarget: String? = null,
+        messageType: String = "text",
+        messagePayload: Map<String, String> = emptyMap()
+    ) {
         val normalized = content.trim()
         if (!canSendMessages) { syncMessage = "Sending messages is disabled in Group Settings."; return }
         if (normalized.isBlank() || sending || selectedGroup == null) return
@@ -669,7 +678,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             delivered = false,
             read = false,
             replyToId = replyTarget,
-            messagePayload = mapOf("deliveryState" to "pending")
+            messageType = messageType,
+            messagePayload = messagePayload + mapOf("deliveryState" to "pending")
         )
         val updatedMessages = messages + message
         messages = updatedMessages
@@ -984,6 +994,49 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     }
     val groupDocumentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) sendGroupAttachment(uri, "document")
+    }
+    val groupContactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val expectedAccountKey = groupAccountKey
+        scope.launch {
+            try {
+                val contact = withContext(Dispatchers.IO) {
+                    var displayName = "Contact"
+                    var phone = ""
+                    context.contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                            ContactsContract.CommonDataKinds.Phone.NUMBER
+                        ),
+                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
+                        arrayOf(uri.lastPathSegment),
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            displayName = cursor.getString(0)?.trim().orEmpty().ifBlank { "Contact" }
+                            phone = cursor.getString(1)?.trim().orEmpty()
+                        }
+                    }
+                    displayName to phone
+                }
+                if (!isCurrentGroupAccount(expectedAccountKey)) return@launch
+                val (displayName, phone) = contact
+                require(phone.isNotBlank()) { "This contact has no phone number to share." }
+                val normalized = FynxPeopleDiscovery.normalizePhone(phone)
+                val matchedUsername = FynxSocialClient.searchUsers(context, normalized, phoneSearch = true)
+                    .getOrNull()?.firstOrNull()?.username.orEmpty()
+                if (!isCurrentGroupAccount(expectedAccountKey)) return@launch
+                pendingContactName = displayName
+                pendingContactPhone = phone
+                pendingContactUsername = matchedUsername
+                showContactShare = true
+            } catch (error: Exception) {
+                if (isCurrentGroupAccount(expectedAccountKey)) {
+                    syncMessage = error.message ?: "Contact could not be selected. Please try again."
+                }
+            }
+        }
     }
     val canAddMembers = canManageGroup || if (hasRemoteAccessToken) {
         remotePermissions?.addMembers == true && remotePermissions?.approveNewMembers != true
@@ -1686,7 +1739,35 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         )
                                     } else FynxRemoteMedia(message.attachmentUri, message.attachmentType ?: "image", Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe, expiresAt = message.expiresAt)
                                 }
-                                if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp)
+                                if (message.messageType == "contact") {
+                                    val contactName = message.messagePayload["displayName"].orEmpty().ifBlank { "FYNX contact" }
+                                    val contactPhone = message.messagePayload["phone"].orEmpty()
+                                    val contactUsername = message.messagePayload["username"].orEmpty().removePrefix("@").trim()
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.Contacts, "Contact", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                                                Spacer(Modifier.width(10.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(contactName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                                    if (contactPhone.isNotBlank()) Text(contactPhone, style = MaterialTheme.typography.bodySmall)
+                                                    if (contactUsername.isNotBlank()) Text("@$contactUsername", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                                }
+                                            }
+                                            if (contactUsername.isNotBlank()) {
+                                                TextButton(onClick = { onOpenProfile(contactUsername) }, modifier = Modifier.fillMaxWidth()) {
+                                                    Text("View FYNX profile")
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (message.text.isNotBlank() && message.attachmentType != "audio") {
+                                    Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp)
+                                }
                                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                     FynxConversationMessageMetadata(
                                         timestamp = formatMessageClock(message.timestamp),
@@ -1895,7 +1976,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                     Icon(Icons.Default.LocationOn, null, tint = Color(0xFF00C99A)); Spacer(Modifier.width(5.dp)); Text("Location", maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
-                                    onClick = { showAttachmentMenu = false; showContactShare = true },
+                                    onClick = { showAttachmentMenu = false; groupContactPicker.launch(null) },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                                 ) {
@@ -2170,9 +2251,41 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
             shareGroupTextMessage("📍 Shared location: $label${if (details.isBlank()) "" else " — $details"}\nhttps://maps.google.com/?q=$mapsQuery")
             showLocationShare = false
         }
-        if (showContactShare) FynxGroupContactShareDialog(onDismiss = { showContactShare = false }) { name, phone ->
-            shareGroupTextMessage("👤 Shared contact: $name\nPhone: $phone")
-            showContactShare = false
+        if (showContactShare) {
+            AlertDialog(
+                onDismissRequest = { showContactShare = false },
+                title = { Text("Share contact") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Contacts, "Contact", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
+                        Text(pendingContactName, style = MaterialTheme.typography.titleMedium)
+                        Text(pendingContactPhone, style = MaterialTheme.typography.bodyMedium)
+                        if (pendingContactUsername.isNotBlank()) {
+                            Text("@${pendingContactUsername.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text("This contact will be sent as a contact card to the group.", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = canSendMessages && !sending && pendingContactName.isNotBlank() && pendingContactPhone.isNotBlank(), onClick = {
+                        val payload = buildMap {
+                            put("displayName", pendingContactName)
+                            put("phone", pendingContactPhone)
+                            if (pendingContactUsername.isNotBlank()) put("username", pendingContactUsername)
+                        }
+                        shareGroupTextMessage(
+                            content = "Shared contact: $pendingContactName",
+                            messageType = "contact",
+                            messagePayload = payload
+                        )
+                        showContactShare = false
+                        pendingContactName = ""
+                        pendingContactPhone = ""
+                        pendingContactUsername = ""
+                    }) { Text("Send") }
+                },
+                dismissButton = { TextButton(onClick = { showContactShare = false }) { Text("Cancel") } }
+            )
         }
     }
 }
