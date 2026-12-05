@@ -1013,7 +1013,8 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     val groupDocumentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) sendGroupAttachment(uri, "document")
     }
-    val groupContactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+    val groupContactPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
         if (uri == null) return@rememberLauncherForActivityResult
         val expectedAccountKey = groupAccountKey
         scope.launch {
@@ -1022,13 +1023,13 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                     var displayName = "Contact"
                     var phone = ""
                     context.contentResolver.query(
-                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        uri,
                         arrayOf(
                             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                             ContactsContract.CommonDataKinds.Phone.NUMBER
                         ),
-                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
-                        arrayOf(uri.lastPathSegment),
+                        null,
+                        null,
                         null
                     )?.use { cursor ->
                         if (cursor.moveToFirst()) {
@@ -2060,7 +2061,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                     Icon(Icons.Default.LocationOn, null, tint = Color(0xFF00C99A)); Spacer(Modifier.width(5.dp)); Text("Location", maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
-                                    onClick = { showAttachmentMenu = false; groupContactPicker.launch(null) },
+                                    onClick = { showAttachmentMenu = false; groupContactPicker.launch(android.content.Intent(android.content.Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                                 ) {
