@@ -20,11 +20,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun FynxUniversalSearchPanel(
     onOpenProfile: (String) -> Unit = {},
-    onOpenMarketplaceListing: (String) -> Unit = {}
+    onOpenMarketplaceListing: (String) -> Unit = {},
+    initialQuery: String = "",
+    onOpenPost: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
     var tab by remember { mutableStateOf("All") }
     var people by remember { mutableStateOf(emptyList<FynxSocialClient.User>()) }
     var listings by remember { mutableStateOf(emptyList<FynxRemoteSocialClient.MarketplaceListing>()) }
@@ -32,6 +34,8 @@ fun FynxUniversalSearchPanel(
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var searchGeneration by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(initialQuery) { if (initialQuery.isNotBlank() && query != initialQuery) query = initialQuery }
 
     fun search(searchQuery: String = query, expectedGeneration: Int? = null) {
         val q = searchQuery.trim()
@@ -48,14 +52,17 @@ fun FynxUniversalSearchPanel(
         scope.launch {
             loading = true
             message = null
-            val peopleResult = FynxSocialClient.searchUsers(context, q)
-            val listingResult = FynxRemoteSocialClient.listings(context, query = q)
+            val hashtagSearch = q.startsWith("#")
+            val peopleResult = if (hashtagSearch) Result.success(emptyList()) else FynxSocialClient.searchUsers(context, q)
+            val listingResult = if (hashtagSearch) Result.success(emptyList()) else FynxRemoteSocialClient.listings(context, query = q)
+            val hashtagResult = if (hashtagSearch) FynxRemoteSocialClient.hashtagPosts(context, q) else null
             val postMatches = mutableListOf<FynxRemoteSocialClient.RemotePost>()
             var offset = 0
             var more = true
             var pages = 0
             var postError: Throwable? = null
-            while (more && pages < 5 && postMatches.size < 50) {
+            if (hashtagResult != null) hashtagResult.onSuccess { postMatches += it.posts }.onFailure { postError = it }
+            else while (more && pages < 5 && postMatches.size < 50) {
                 val result = FynxRemoteSocialClient.feedPage(context, limit = 20, offset = offset, useCache = false)
                 result.onSuccess { page ->
                     postMatches += page.posts.filter { post -> post.text.contains(q, ignoreCase = true) || post.authorUsername.contains(q, ignoreCase = true) || post.authorDisplayName.contains(q, ignoreCase = true) }
@@ -97,7 +104,7 @@ fun FynxUniversalSearchPanel(
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Search FYNX", style = MaterialTheme.typography.headlineSmall)
-        Text("Find people, marketplace listings and recent social posts using real FYNX data.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(if (query.startsWith("#")) "Public posts tagged #${query.removePrefix("#")}." else "Find people, marketplace listings and recent social posts using real FYNX data.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(value = query, onValueChange = { query = it.take(120) }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") }, placeholder = { Text("Search people, posts or products") }, trailingIcon = { TextButton(onClick = { search() }, enabled = query.trim().length >= 2) { Text("Search") } }, shape = FynxDesign.ControlShape)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("All", "People", "Posts", "Marketplace").forEach { value -> FilterChip(selected = tab == value, onClick = { tab = value }, label = { Text(value) }) } }
         message?.let { Text(it, color = if (it.contains("failed", true) || it.contains("unavailable", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
@@ -124,13 +131,11 @@ fun FynxUniversalSearchPanel(
                     if (posts.isEmpty() && query.trim().length >= 2) item { Text("No matching recent posts.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
                     items(posts.take(30), key = { "post_${it.id}" }) { post ->
                         Card(
-                            Modifier.fillMaxWidth().clickable {
-                                if (post.authorUsername.isNotBlank()) onOpenProfile(post.authorUsername)
-                            },
+                            Modifier.fillMaxWidth().clickable { onOpenPost(post.id) },
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f)),
                             shape = FynxDesign.CardShape
                         ) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(post.authorDisplayName.ifBlank { post.authorUsername }, style = MaterialTheme.typography.titleSmall); Text("@${post.authorUsername.removePrefix("@")}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall); if (post.text.isNotBlank()) Text(post.text.take(1000), style = MaterialTheme.typography.bodyMedium) }
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(post.authorDisplayName.ifBlank { post.authorUsername }, style = MaterialTheme.typography.titleSmall); Text("@${post.authorUsername.removePrefix("@")}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall); if (post.text.isNotBlank()) Text(post.text.take(1000), style = MaterialTheme.typography.bodyMedium); Text("Open post", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }
                         }
                     }
                 }

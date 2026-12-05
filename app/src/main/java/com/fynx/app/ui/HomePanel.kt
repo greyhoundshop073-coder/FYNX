@@ -39,6 +39,7 @@ fun HomePanel(
     onCreateStatus: (() -> Unit)? = null,
     onCreatePost: () -> Unit = {},
     onOpenAuthorProfile: (String) -> Unit = {},
+    onOpenHashtag: (String) -> Unit = {},
     initialPostId: String? = null,
     initialCommentId: String? = null,
     onInitialPostConsumed: () -> Unit = {}
@@ -101,6 +102,7 @@ fun HomePanel(
                         onOpenMarketplaceListing = { listingId -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FynxDeepLinkParser.marketplaceAppLink(listingId)))) },
                         onCreatePost = { showCreateMenu = true },
                         onOpenAuthorProfile = onOpenAuthorProfile,
+                        onOpenHashtag = onOpenHashtag,
                         onOpenStatusOwner = onOpenStatusOwner,
                         initialPostId = initialPostId,
                         initialCommentId = initialCommentId,

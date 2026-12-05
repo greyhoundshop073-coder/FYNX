@@ -84,6 +84,7 @@ fun FynxHomeSocialHubPanel(
     onOpenFindPeople: () -> Unit = {},
     onOpenAi: () -> Unit = {},
     onOpenAuthorProfile: (String) -> Unit = {},
+    onOpenHashtag: (String) -> Unit = {},
     onOpenFastCamera: () -> Unit = {},
     initialPostId: String? = null,
     initialCommentId: String? = null,
@@ -153,6 +154,23 @@ fun FynxHomeSocialHubPanel(
     var showCoverInfo by remember { mutableStateOf(false) }
     var showMorePostOptions by remember { mutableStateOf(false) }
     var networkLevel by remember { mutableStateOf(FynxNetworkQuality.current(context)) }
+    var mentionQuery by remember { mutableStateOf<String?>(null) }
+    var mentionSuggestions by remember { mutableStateOf<List<FynxSocialClient.User>>(emptyList()) }
+    var mentionSuggestionsLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(text, showComposer) {
+        mentionQuery = if (showComposer) Regex("(?:^|\\s)@([A-Za-z0-9_]{0,32})$").find(text)?.groupValues?.getOrNull(1) else null
+    }
+    LaunchedEffect(mentionQuery, showComposer) {
+        val query = mentionQuery.orEmpty()
+        mentionSuggestions = emptyList()
+        if (!showComposer || query.length < 2) { mentionSuggestionsLoading = false; return@LaunchedEffect }
+        mentionSuggestionsLoading = true
+        delay(250L)
+        FynxSocialClient.searchUsers(context, query).onSuccess { users ->
+            if (mentionQuery == query) mentionSuggestions = users.take(8)
+        }
+        mentionSuggestionsLoading = false
+    }
 
     val statusMediaCandidates = capturedUris.mapIndexedNotNull { index, uri ->
         capturedTypes.getOrNull(index)?.takeIf { it == "image" || it == "video" }?.let { uri to it }
@@ -721,7 +739,8 @@ fun FynxHomeSocialHubPanel(
                 showComposer = false
                 showFastCamera = true
             },
-            onOpenAuthorProfile = onOpenAuthorProfile
+            onOpenAuthorProfile = onOpenAuthorProfile,
+            onOpenHashtag = onOpenHashtag
         )
     }
 
@@ -903,6 +922,42 @@ fun FynxHomeSocialHubPanel(
                             }
                         }
                         }
+                        mentionQuery?.takeIf { it.length >= 2 }?.let { query ->
+                            if (mentionSuggestionsLoading) Text("Finding FYNX accounts…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else if (mentionSuggestions.isNotEmpty()) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Mention a real account", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                mentionSuggestions.forEach { user ->
+                                    Surface(modifier = Modifier.fillMaxWidth().clickable(enabled = !posting) {
+                                        val start = text.lastIndexOf('@')
+                                        if (start >= 0) text = text.substring(0, start) + "@" + user.username.removePrefix("@") + " "
+                                        mentionQuery = null
+                                        mentionSuggestions = emptyList()
+                                    }, shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)) {
+                                        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(user.displayName.ifBlank { user.username }, style = MaterialTheme.typography.labelLarge)
+                                                Text("@${user.username.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("Mention", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            } else Text("No matching FYNX accounts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val activeHashtagQuery = Regex("(?:^|\\s)#([A-Za-z0-9_]{0,30})$").find(text)?.groupValues?.getOrNull(1)
+                        if (activeHashtagQuery != null) {
+                            val suggestions = listOf("fynx","fashion","food","business","technology","music","travel","photography","community","creators").filter { it.startsWith(activeHashtagQuery, ignoreCase = true) }.take(6)
+                            if (suggestions.isNotEmpty()) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Hashtag suggestions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    suggestions.forEach { tag -> AssistChip(onClick = {
+                                        val start = text.lastIndexOf('#')
+                                        if (start >= 0) text = text.substring(0, start) + "#$tag "
+                                    }, label = { Text("#$tag") }, enabled = !posting) }
+                                }
+                            }
+                        }
+
                         aiCaptionSuggestion?.takeIf { it.isNotBlank() }?.let { suggestion ->
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF))) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

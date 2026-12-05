@@ -781,6 +781,40 @@ export function registerSocialRoutes({ app, pool, auth, findUserByUsername }) {
     return socialFeedRepostSchemaPromise;
   };
 
+  app.get("/api/social/hashtags/:tag", auth, async (req, res) => {
+    try {
+      await ensureSocialSchema();
+      const tag = typeof req.params?.tag === "string" ? req.params.tag.trim().replace(/^#/, "").toLowerCase() : "";
+      if (!/^[a-z0-9_]{1,30}$/.test(tag)) return res.status(400).json({ error: "invalid hashtag" });
+      const limit = Math.min(Math.max(Number.parseInt(req.query?.limit, 10) || 20, 1), 50);
+      const offset = Math.min(Math.max(Number.parseInt(req.query?.offset, 10) || 0, 0), 10000);
+      const result = await pool.query(\`
+        SELECT p.id,p.author_id,u.username AS author_username,u.display_name AS author_display_name,
+          p.text,p.visibility,p.media_id,p.media_type,p.created_at,
+          COALESCE((SELECT COUNT(*)::int FROM social_post_likes l WHERE l.post_id=p.id),0) AS like_count,
+          COALESCE((SELECT COUNT(*)::int FROM social_post_comments c WHERE c.post_id=p.id),0) AS comment_count
+        FROM social_posts p JOIN users u ON u.id=p.author_id
+        WHERE p.visibility='PUBLIC'
+          AND p.text ~* ('(^|[^[:alnum:]_])#' || $1 || '([^[:alnum:]_]|$)')
+          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=$2))
+        ORDER BY p.created_at DESC,p.id DESC LIMIT $3 OFFSET $4
+      \`, [tag, req.user.sub, limit + 1, offset]);
+      const hasMore = result.rows.length > limit;
+      const rows = result.rows.slice(0, limit);
+      return res.json({ posts: rows.map(row => ({
+        id:String(row.id),authorId:String(row.author_id),authorUsername:row.author_username,
+        authorDisplayName:row.author_display_name,text:row.text,visibility:row.visibility,
+        mediaId:row.media_id==null?null:String(row.media_id),mediaType:row.media_type||null,
+        mediaUrl:row.media_id==null?null:"/api/social/media/"+row.media_id,
+        timestamp:new Date(row.created_at).getTime(),likeCount:Number(row.like_count||0),
+        commentCount:Number(row.comment_count||0),likedByCurrentUser:false,followedByCurrentUser:false
+      })),hasMore,nextCursor:null });
+    } catch (error) {
+      console.error("social hashtag search", error);
+      return res.status(500).json({ error: "hashtag search failed" });
+    }
+  });
+
   app.get('/api/social/feed',auth,async(req,res)=>{
     try {
       await ensureSocialSchema();

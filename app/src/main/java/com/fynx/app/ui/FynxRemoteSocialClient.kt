@@ -54,6 +54,13 @@ object FynxRemoteSocialClient {
         if (safeOffset == 0 && remote.isFailure) readStaleCachedFeed(context, normalizedMode)?.let { return Result.success(it) }
         return remote
     }
+    suspend fun hashtagPosts(context: Context, tag: String, limit: Int = 20, offset: Int = 0): Result<FeedPage> {
+        val normalized = tag.trim().removePrefix("#").lowercase(Locale.ROOT)
+        if (!normalized.matches(Regex("[a-z0-9_]{1,30}"))) return Result.failure(IllegalArgumentException("Invalid hashtag."))
+        val encoded = URLEncoder.encode(normalized, "UTF-8")
+        return FynxBackendClient.get(context, "/api/social/hashtags/$encoded?limit=${limit.coerceIn(1, 50)}&offset=${offset.coerceAtLeast(0)}").mapCatching(::parseFeedPage)
+    }
+
     private fun parseFeedPage(raw: String): FeedPage {
         val root = JSONObject(raw)
         val array = root.optJSONArray("posts") ?: JSONArray()
