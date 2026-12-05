@@ -595,10 +595,10 @@ internal fun FynxBuyerWalletPanel(
             }
         }
         item {
-            Surface(
+            FynxSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                style = FynxSurfaceStyle.SUBTLE,
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Understand your money", fontWeight = FontWeight.SemiBold)

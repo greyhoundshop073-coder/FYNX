@@ -17,7 +17,7 @@ on:
       - ".maestro/**"
       - "visual-baselines/**"
   pull_request:
-    branches: ["main", "integration/fynx-single-apk-20261013", "integration/fynx-single-apk-consolidation-20261117"]
+    branches: ["main", "integration/fynx-single-apk-20261013", "integration/fynx-single-apk-consolidation-20261117", "visual/fynx-seven-workstreams-20261205"]
     paths:
       - "app/**"
       - "backend/**"
