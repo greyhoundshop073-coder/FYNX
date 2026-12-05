@@ -234,3 +234,41 @@ Do not mark this repair batch green until those checks complete on the final doc
 - **Capture preview parity:** the dedicated private/group video-note camera now frames the live camera preview in a centered 280 dp circular viewport; normal photo/video camera mode retains its full-screen preview. The outgoing private and group message renderers already clip received/sent video-note playback to circular containers.
 - **Automated guard:** Chat Group Parity + Layout Safety now checks the video-note camera's conditional circular preview as well as the existing circular message renderers.
 - **Device acceptance still required:** verify front/back camera framing, aspect-ratio crop, microphone permission, record/cancel/send, playback and lifecycle cleanup on supported Android devices. The source/CI check is not a substitute for physical-device verification.
+
+
+## Exact-head verification and runtime capture — 2026-12-05 14:04 UTC (supersedes earlier pending-head entries)
+
+**Implementation head verified:** `1a48412f1fd815ca8ffc7854ed7f2b10c506ae01` on `feat/chat-groups-professional-layout-20261203`, PR #638. This entry supersedes earlier statements in this historical log that the 2026-12-05 contact/video-note batch was still queued.
+
+### Exact-head automated results
+
+| Check | Run / job | Result |
+|---|---|---|
+| Chat Final Closure | run `47523521413`, job `145692954484` | Success |
+| Android Build | run `47523521456`, job `145684866258` | Success |
+| Backend CI | run `47523521356`, job `145684846806` | Success |
+| Chat/Groups Parity + Layout Safety | run `47523521362`, job `145684846473` | Success; 126/126 parity checks |
+
+All four check runs report the same exact head SHA above. Android instrumentation completed **104 tests, 0 failed, 1 skipped**; the skipped case is the live Neon/backend reachability test, so it is not a passed live-service test. The build log also contains transient emulator/ADB startup errors before the instrumentation runner recovered and completed successfully. The successful build and final test summary are authoritative for this run.
+
+### Exact-head Android runtime artifact
+
+Artifact: `FYNX-runtime-visual-check-1a48412f1fd815ca8ffc7854ed7f2b10c506ae01` (workflow run `47523521456`, artifact ID `15934946731`).
+
+The artifact contains genuine ADB screenshots and UI hierarchy XML from the installed APK on **Android emulator-5554 (API 35, 1080×1920, density 420)**. It captured the Chat list, private conversation, private attachment menu, private Chat Settings, Groups list, in-app creation of a disposable local group, group conversation, group attachment menu and Group Settings. The private screenshot shows a rendered document message card with filename, PDF label, size and Open action.
+
+**Important fixture limits observed in the artifact:** the private and group fixture uses debug-local entry and local app storage, not server authentication. Emulator Wi-Fi/mobile data were disabled for the group creation/send fixture. The group screenshot shows one local member and an unsent offline message with Retry; it proves local draft/message persistence and UI recovery, not group delivery or receipt by another account. The only attached ADB device was the emulator; no physical Android device was connected.
+
+### Remaining evidence gaps — do not mark complete
+
+- The document card is captured, but the **opened document preview/handler screen** is not in this artifact.
+- No screenshot/interaction trace was captured for contact picker selection/confirmation, group @mention suggestions/highlighting/profile tap, video-note recording, or circular captured-video review.
+- No physical-device verification of camera/microphone/contact-provider/GPS permissions or external dialer/contact/map/document handlers.
+- No approved two-account live test for private/group delivery, server receipts, realtime reconnect, FCM/push, protected remote media, membership/role/blocking behavior or process-kill recovery.
+- Legacy sanitized group-preference keys remain deliberately unmigrated where account ownership cannot be proven; see the account migration note above.
+
+### PR/base integration status
+
+GitHub reports PR #638 still **open, draft and unmerged**, with `mergeable=false`. Its base integration branch has advanced since the recorded PR base SHA. This requires a deliberate conflict-aware comparison/synchronization with the integration branch before merge; this Chat/Groups pass did not overwrite or merge other workstreams. Marketplace production code remains untouched. No merge, release, deployment or APK publication was performed.
+
+**Acceptance conclusion:** implementation and exact-head automated CI are green; emulator UI capture is partial and clearly bounded; physical-device and live-service acceptance remains outstanding. Do not describe the whole Chat/Groups workstream as fully production-certified.
