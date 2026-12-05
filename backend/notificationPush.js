@@ -112,6 +112,7 @@ function preferenceColumn(type) {
     case "STORY": return "stories_enabled";
     case "GROUP": return "group_enabled";
     case "COMMENT": return "comments_enabled";
+    case "MENTION": return "comments_enabled";
     case "REACTION": return "reactions_enabled";
     case "MARKETPLACE_ORDER": return "marketplace_enabled";
     case "MARKETPLACE_PRICE": return "marketplace_enabled";
@@ -165,6 +166,53 @@ export async function queueFynxNotification(pool, {
     console.error("FYNX notification delivery", error);
     return { stored: false, delivered: false, reason: "notification delivery failed" };
   }
+}
+
+
+/**
+ * Notify real, unblocked accounts mentioned in a public post or its comments.
+ * Notifications are idempotent per content/recipient and never reveal private posts.
+ */
+export async function notifySocialMentions(pool, { postId, contentId, contentKind = "POST", authorId, text }) {
+  const usernames = [...String(text || "").matchAll(/(?:^|[^A-Za-z0-9_])@([A-Za-z0-9_]{2,32})\b/g)]
+    .map((match) => match[1].toLowerCase());
+  const uniqueUsernames = [...new Set(usernames)];
+  if (!pool || !postId || !contentId || !authorId || !uniqueUsernames.length) return { notified: 0 };
+  const publicPost = await pool.query("SELECT id FROM social_posts WHERE id=$1 AND visibility='PUBLIC'", [postId]);
+  if (!publicPost.rows[0]) return { notified: 0, skipped: "post is not public" };
+  const [author, targets] = await Promise.all([
+    pool.query("SELECT username FROM users WHERE id=$1 LIMIT 1", [authorId]),
+    pool.query(\`
+      SELECT u.id,u.username
+      FROM users u
+      WHERE lower(u.username)=ANY($1::text[])
+        AND u.id<>$2
+        AND NOT EXISTS (
+          SELECT 1 FROM blocks b
+          WHERE (b.blocker_id=$2 AND b.blocked_id=u.id)
+             OR (b.blocker_id=u.id AND b.blocked_id=$2)
+        )
+    \`, [uniqueUsernames, authorId])
+  ]);
+  const sourceUsername = author.rows[0]?.username || null;
+  let notified = 0;
+  for (const target of targets.rows) {
+    const commentRoute = String(contentKind).toUpperCase() === "COMMENT"
+      ? "?comment=" + encodeURIComponent(String(contentId))
+      : "";
+    const result = await queueFynxNotification(pool, {
+      userId: target.id,
+      type: "MENTION",
+      title: "@" + (sourceUsername || "A FYNX user") + " mentioned you",
+      message: "You were mentioned in a public post.",
+      targetId: String(postId),
+      sourceUsername,
+      route: "fynx://post/" + encodeURIComponent(String(postId)) + commentRoute,
+      notificationId: "mention-" + String(contentKind).toLowerCase() + "-" + String(contentId) + "-" + String(target.id)
+    });
+    if (result.stored) notified += 1;
+  }
+  return { notified };
 }
 
 async function sendFcm(pool, { userId, device, notificationId, type, title, message, route }) {

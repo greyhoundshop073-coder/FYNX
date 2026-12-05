@@ -20,6 +20,7 @@ def require_normalized(text: str, needle: str, label: str) -> None:
 
 discovery = read("backend/discoveryRoutes.js")
 social_routes = read("backend/socialRoutes.js")
+notification_push = read("backend/notificationPush.js")
 home = read("app/src/main/java/com/fynx/app/ui/FynxRemoteHomeSocialPanel.kt")
 home_shell = read("app/src/main/java/com/fynx/app/ui/HomePanel.kt")
 visible_updates = read("app/src/main/java/com/fynx/app/ui/FynxVisibleUpdatesPanel.kt")
@@ -283,5 +284,13 @@ require(ai_panel, 'FynxAiConversationClient.uploadImage(context, uri)', "real FY
 require(ai_panel, 'FynxFutureIntelligencePolicy.authorize(', "full FYNX AI authorization boundary")
 if 'TextToSpeech' in ai_panel or 'android.speech.tts' in ai_panel:
     raise SystemExit("HOME INTERACTIONS RED: Google Android TTS must not be reintroduced into FYNX AI")
+
+require(notification_push, 'export async function notifySocialMentions', "public-post mention notification resolver")
+require(notification_push, 'lower(u.username)=ANY($1::text[])', "mention notifications resolve only real usernames")
+require(notification_push, "b.blocker_id=$2 AND b.blocked_id=u.id", "mention notifications respect blocks in both directions")
+require(notification_push, "visibility='PUBLIC'", "mention notifications do not reveal private posts")
+require(notification_push, 'case "MENTION": return "comments_enabled"', "mention notifications honor comment notification preferences")
+require(social_routes, "notifySocialMentions(pool,{postId,contentId:postId,contentKind:'POST'", "public post publishing triggers mention notifications")
+require(social_routes, "notifySocialMentions(pool,{postId:id,contentId:r.rows[0].id,contentKind:'COMMENT'", "post comments trigger mention notifications")
 
 print("HOME INTERACTIONS GREEN: Home 4D edge-case safeguards, 4E backend-backed interactions including Save/Saved Posts continuity, comments/replies, media, share/profile paths, refresh/pagination, offline recovery, rapid-tap protection, deletion confirmation, 4F design/accessibility surfaces, interaction-state re-entry, clean-startup privacy boundaries, FYNX AI single-scroll/typing/security integration, and Home Status plus -> full Add status hub are present without duplicate vertical feed surfaces or client API secrets.")
