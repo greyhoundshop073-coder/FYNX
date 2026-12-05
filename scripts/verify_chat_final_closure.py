@@ -47,7 +47,7 @@ for label, filename in [
     ("group tools", "FynxGroupSocialBatch.kt"),
 ]:
     source = (APP / filename).read_text(encoding="utf-8")
-    if re.search(r"\\berror\\.message\\b|\\bit\\.message\\b", source):
+    if re.search(r"\berror\.message\b|\bit\.message\b", source):
         raise SystemExit(f"CHAT CLOSURE RED: {label} exposes raw exception text")
 
 print("CHAT CLOSURE GREEN: active private/group routes, foundations, settings/tools and safe recovery errors are present")
