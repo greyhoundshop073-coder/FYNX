@@ -22,3 +22,7 @@ Do not replace CameraX, Media3, export, audio preservation, rotation/retake/Next
 - Verify audio preservation and timed text in exported media.
 - Verify draft restore, retake, rotation and publishing.
 - Test permission denied/retry, device rotation, lifecycle resume and low-memory fallback.
+
+## Implementation progress
+
+Migrated the camera editor rail action surface to the shared clickable glass primitive, preserving labels, enablement, selected colour, touch semantics and click callback. Camera/export runtime certification remains pending.
