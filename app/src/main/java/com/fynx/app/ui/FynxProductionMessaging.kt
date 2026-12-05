@@ -472,11 +472,14 @@ object FynxProductionMessaging {
         val validGiphyGif = normalizedType == "gif" &&
             payload["provider"] == "giphy" &&
             Regex("^[A-Za-z0-9_-]{1,80}$").matches(payload["giphyId"].orEmpty())
+        val validGiphySticker = normalizedType == "sticker" &&
+            payload["provider"] == "giphy" && payload["mediaKind"] == "sticker" &&
+            Regex("^[A-Za-z0-9_-]{1,80}$").matches(payload["giphyId"].orEmpty())
         if (normalizedType == "gif" && normalizedMediaId == null && !validGiphyGif) {
             return Result.failure(IllegalArgumentException("Choose a GIF from GIPHY or upload an animated image."))
         }
-        if (normalizedType == "sticker" && normalizedMediaId == null && payload["emoji"].isNullOrBlank()) {
-            return Result.failure(IllegalArgumentException("Choose a sticker from the FYNX pack or upload a sticker image."))
+        if (normalizedType == "sticker" && normalizedMediaId == null && payload["emoji"].isNullOrBlank() && !validGiphySticker) {
+            return Result.failure(IllegalArgumentException("Choose a sticker from FYNX Essentials or GIPHY."))
         }
 
         val normalizedPayload = if (normalizedType == "poll") {
@@ -544,7 +547,11 @@ object FynxProductionMessaging {
                 messagePayload = normalizedPayload,
                 mediaId = normalizedMediaId,
                 mediaType = normalizedMediaType,
-                mediaUrl = if (validGiphyGif) "/api/gifs/media/${payload["giphyId"]}" else null
+                mediaUrl = when {
+                    validGiphyGif -> "/api/gifs/media/${payload["giphyId"]}"
+                    validGiphySticker -> "/api/stickers/media/${payload["giphyId"]}"
+                    else -> null
+                }
             )
         )
     }
@@ -590,10 +597,12 @@ object FynxProductionMessaging {
     fun toChatMessage(message: RemoteMessage, currentUserId: String): ChatMessage {
         val mediaType = message.mediaType?.trim()?.lowercase()?.takeIf { it in VALID_MEDIA_TYPES }
         val isGiphyGif = message.messageType == "gif" && message.messagePayload["provider"] == "giphy" && Regex("^[A-Za-z0-9_-]{1,80}$").matches(message.messagePayload["giphyId"].orEmpty())
+        val isGiphySticker = message.messageType == "sticker" && message.messagePayload["provider"] == "giphy" && message.messagePayload["mediaKind"] == "sticker" && Regex("^[A-Za-z0-9_-]{1,80}$").matches(message.messagePayload["giphyId"].orEmpty())
         val mediaUrl = message.mediaUrl?.trim()?.takeIf {
             it.isNotBlank() && (
                 (mediaType != null && (!message.mediaId.isNullOrBlank() || it.startsWith("file://", ignoreCase = true))) ||
-                (isGiphyGif && it.startsWith("/api/gifs/media/"))
+                (isGiphyGif && it.startsWith("/api/gifs/media/")) ||
+                (isGiphySticker && it.startsWith("/api/stickers/media/"))
             )
         }
         // A response from the server confirms acceptance even when the recipient
@@ -646,8 +655,11 @@ object FynxProductionMessaging {
             }
         } ?: emptyMap()
         val giphyId = parsedPayload["giphyId"].orEmpty()
+        val parsedType = item.optString("message_type", item.optString("messageType"))
+        val validGiphyId = Regex("^[A-Za-z0-9_-]{1,80}$").matches(giphyId)
         val parsedMediaUrl = item.optString("mediaUrl").trim().takeIf { it.isNotBlank() && parsedMediaId != null && parsedMediaType != null }
-            ?: giphyId.takeIf { item.optString("message_type", item.optString("messageType")) == "gif" && parsedPayload["provider"] == "giphy" && Regex("^[A-Za-z0-9_-]{1,80}$").matches(it) }?.let { "/api/gifs/media/$it" }
+            ?: giphyId.takeIf { parsedType == "gif" && parsedPayload["provider"] == "giphy" && validGiphyId }?.let { "/api/gifs/media/$it" }
+            ?: giphyId.takeIf { parsedType == "sticker" && parsedPayload["provider"] == "giphy" && parsedPayload["mediaKind"] == "sticker" && validGiphyId }?.let { "/api/stickers/media/$it" }
         return RemoteMessage(
             id = item.optString("id"),
             senderId = item.optString("sender_id", item.optString("senderId")),
