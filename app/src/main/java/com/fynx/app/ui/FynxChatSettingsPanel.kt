@@ -214,8 +214,9 @@ fun FynxChatSettingsPanel(chatUsername: String, onBack: () -> Unit = {}, onClear
                 steps = 2,
                 modifier = Modifier.fillMaxWidth()
             )
-            val previewTheme = FynxGlassThemeId.entries.firstOrNull { it.label == wallpaper }
+            val selectedPreviewTheme = FynxGlassThemeId.entries.firstOrNull { it.label == wallpaper }
                 ?: FynxGlassThemeId.PURE_BLACK
+            val previewTheme = if (nightMode && selectedPreviewTheme == FynxGlassThemeId.LIGHT) FynxGlassThemeId.AURORA else selectedPreviewTheme
             val previewPalette = fynxGlassPalette(previewTheme)
             Box(
                 modifier = Modifier
@@ -254,7 +255,9 @@ fun FynxChatSettingsPanel(chatUsername: String, onBack: () -> Unit = {}, onClear
                                 outgoing = true,
                                 transparency = bubbleTransparency,
                                 lighting = bubbleLighting,
-                                gradient = bubbleGradient
+                                gradient = bubbleGradient,
+                                cornerRadius = bubbleCorners,
+                                widthFraction = bubbleWidth
                             )
                         }
                         Text(
