@@ -594,8 +594,8 @@ fun FynxRemoteProfileAvatar(
 }
 
 internal fun resolveFynxDocumentMimeType(cachedMime: String?, mimeTypeHint: String?): String {
-    fun validMime(value: String?): String? = value?.trim()?.lowercase()?.takeIf {
-        it.matches(Regex("^[a-z0-9!#private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }^_.+-]+/[a-z0-9!#private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }^_.+-]+$"))
+    fun validMime(value: String?): String? = value?.substringBefore(";")?.trim()?.lowercase()?.takeIf {
+        it.matches(Regex("^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$"))
     }
     return validMime(cachedMime) ?: validMime(mimeTypeHint) ?: "application/octet-stream"
 }
