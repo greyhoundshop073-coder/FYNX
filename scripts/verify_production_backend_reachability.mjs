@@ -11,7 +11,7 @@ const TESTING_HOSTS = new Set([
 
 if (!BASE_URL) throw new Error("FYNX_PRODUCTION_BASE_URL must be configured for the live production probe.");
 if (!BASE_URL.startsWith("https://")) throw new Error(`Production backend URL must use HTTPS: ${BASE_URL}`);
-const host = new URL(BASE_URL).host.toLowerCase();
+const host = new URL(BASE_URL).hostname.toLowerCase();
 if (TESTING_HOSTS.has(host)) throw new Error("A testing backend cannot be used for production reachability certification.");
 
 function sleep(ms) {
