@@ -37,6 +37,7 @@ These are source-level observations only. They do not prove which permissions ar
 - [ ] Inventory every data category collected, generated, stored, accessed, or shared by the app and backend.
 - [ ] Inventory every third-party SDK/service and its data practices, including Firebase/FCM, AI providers, email delivery, payment providers, hosting/database, media/object storage, analytics/crash reporting if present, and WebRTC infrastructure.
 - [ ] Map each data category to purpose, collection method, retention period, deletion behavior, and recipients/processors.
+- [ ] Specifically inventory private/group message history, replies/reactions/read receipts, account-scoped drafts, offline outbox entries, and app-private staged attachments; verify local/server retention, clear-history, logout, account-deletion and processor-deletion behavior before completing Data safety disclosures.
 - [ ] Verify whether account deletion can be initiated inside FYNX and through a public web resource.
 - [ ] Verify that deletion actually removes associated account data from the database, media/object storage, backups where applicable, and relevant processors, subject only to clearly disclosed lawful retention.
 - [ ] If deletion is missing or incomplete, implement and test it before release. A logout, account freeze, or profile deactivation is not account deletion.
@@ -57,6 +58,7 @@ These are source-level observations only. They do not prove which permissions ar
 ### C. User-generated content and social safety
 - [ ] Verify in-app reporting for users and user-generated content, with a functioning review/moderation process.
 - [ ] Verify user blocking and that blocked users cannot continue the prohibited interactions.
+- [ ] Group member blocking is currently withheld in the Group directory (`Block unavailable`): the existing group history/search and realtime delivery paths do not yet enforce per-viewer account blocks. Do not mark group blocking complete until history, search, notifications/realtime delivery and retry paths enforce it and an end-to-end test proves it.
 - [ ] Provide and enforce terms/community standards that prohibit objectionable content and abusive behavior.
 - [ ] Provide moderation escalation, response handling, and repeat-offender controls.
 - [ ] Test reporting/blocking on posts, comments, replies, profiles, messages, groups, and marketplace content as applicable.

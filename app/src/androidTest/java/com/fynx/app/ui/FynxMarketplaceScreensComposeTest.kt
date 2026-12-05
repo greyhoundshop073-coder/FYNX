@@ -184,8 +184,18 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Phone").performTextInput("08000000000")
         compose.onNodeWithText("Delivery address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithText("City").performTextInput("Port Harcourt")
-        compose.onNodeWithText("State").performTextInput("Rivers")
+        // State is a read-only NigerianStatePicker, not a free-text input.
+        // Open the picker and select the actual state option instead of typing into it.
+        // Open the picker from its actual visible dropdown affordance. The label is not a button.
+        compose.onNodeWithText("▼").performClick()
+        compose.onNodeWithText("Rivers").performScrollTo().performClick()
         compose.onNodeWithText("Review exact total").performClick()
+        // Quote preview is produced inside a coroutine; wait for its state update before
+        // asserting the fee rows instead of racing the asynchronous Compose recomposition.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Delivery: NGN 1,500.00")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()

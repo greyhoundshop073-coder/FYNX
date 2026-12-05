@@ -162,7 +162,8 @@ try {
     "ALTER TABLE fynx_groups ADD COLUMN IF NOT EXISTS send_media BOOLEAN NOT NULL DEFAULT TRUE; " +
     "CREATE TABLE IF NOT EXISTS fynx_group_members (group_id TEXT NOT NULL REFERENCES fynx_groups(id) ON DELETE CASCADE, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL DEFAULT 'MEMBER', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (group_id, user_id)); " +
     "ALTER TABLE fynx_group_members ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(); " +
-    "CREATE TABLE IF NOT EXISTS fynx_account_safety (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, message_safety BOOLEAN NOT NULL DEFAULT TRUE, account_status TEXT NOT NULL DEFAULT 'ACTIVE')"
+    "CREATE TABLE IF NOT EXISTS fynx_account_safety (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, message_safety BOOLEAN NOT NULL DEFAULT TRUE, account_status TEXT NOT NULL DEFAULT 'ACTIVE'); " +
+    "CREATE TABLE IF NOT EXISTS message_media (id BIGSERIAL PRIMARY KEY, owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, mime_type TEXT NOT NULL, data BYTEA, byte_size INTEGER NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
   );
 
   await client.query(
@@ -181,7 +182,101 @@ try {
   const params = { groupId };
   const messagePath = "/api/groups/:groupId/messages";
   const readPath = "/api/groups/:groupId/read";
+
+  const sharedPath = "/api/groups/:groupId/shared";
+  const linkMessageId = randomUUID();
+  const linkMessage = await call("POST", messagePath, params, adminId, { id: linkMessageId, text: "Guide https://example.com/fynx-guide" });
+  assert.equal(linkMessage.statusCode, 201);
+  const sharedLinks = await call("GET", sharedPath, params, memberId, {}, { category: "links", page: "0", limit: "10" });
+  assert.equal(sharedLinks.statusCode, 200);
+  assert.ok(sharedLinks.body.items.some(item => item.id === linkMessageId && item.linkUrl === "https://example.com/fynx-guide"));
+  assert.equal((await call("GET", sharedPath, params, outsiderId, {}, { category: "links" })).statusCode, 403);
+  assert.equal((await call("GET", sharedPath, params, memberId, {}, { category: "unsupported" })).statusCode, 400);
+
   const messageActionPath = "/api/groups/:groupId/messages/:messageId";
+  const attachmentMedia = await client.query(
+    "INSERT INTO message_media(owner_id,mime_type,byte_size) VALUES($1,'application/pdf',2048) RETURNING id",
+    [adminId]
+  );
+  const attachmentMessageId = randomUUID();
+  const attachmentMetadata = {
+    attachmentFileName: "board-minutes.pdf",
+    attachmentMimeType: "application/pdf",
+    attachmentByteSize: 2048
+  };
+  const attachmentSend = await call("POST", messagePath, params, adminId, {
+    id: attachmentMessageId, text: "Attached document",
+    attachmentMediaId: attachmentMedia.rows[0].id, attachmentType: "document",
+    attachmentMetadata
+  });
+  assert.equal(attachmentSend.statusCode, 201);
+  assert.deepEqual(attachmentSend.body?.message?.attachmentMetadata, attachmentMetadata);
+  const attachmentHistory = await call("GET", messagePath, params, memberId, {}, { q: "Attached document" });
+  assert.deepEqual(attachmentHistory.body?.messages?.find(item => item.id === attachmentMessageId)?.attachmentMetadata, attachmentMetadata);
+  const attachmentRetry = await call("POST", messagePath, params, adminId, {
+    id: attachmentMessageId, text: "Attached document",
+    attachmentMediaId: attachmentMedia.rows[0].id, attachmentType: "document",
+    attachmentMetadata
+  });
+  assert.equal(attachmentRetry.statusCode, 201);
+  const conflictingMetadataRetry = await call("POST", messagePath, params, adminId, {
+    id: attachmentMessageId, text: "Attached document",
+    attachmentMediaId: attachmentMedia.rows[0].id, attachmentType: "document",
+    attachmentMetadata: { ...attachmentMetadata, attachmentFileName: "different.pdf" }
+  });
+  assert.equal(conflictingMetadataRetry.statusCode, 409, "idempotent retry must reject changed attachment metadata");
+  const expiryMessageId = randomUUID();
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=3600 WHERE id=$1", [groupId]);
+  const expiringSend = await call("POST", messagePath, params, adminId, { id: expiryMessageId, text: "This message expires after one hour." });
+  assert.equal(expiringSend.statusCode, 201);
+  const initialExpiry = expiringSend.body?.message?.expiresAt;
+  assert.ok(Number.isFinite(initialExpiry) && initialExpiry > Date.now(), "new group messages must return their server-assigned expiry timestamp");
+  const expiryEdit = await call("PATCH", messageActionPath, { ...params, messageId: expiryMessageId }, adminId, { action: "edit", text: "Edited but still expires after one hour." });
+  assert.equal(expiryEdit.statusCode, 200);
+  assert.equal(expiryEdit.body?.message?.expiresAt, initialExpiry, "editing a disappearing message must preserve expiry metadata in the action response");
+  const expiryReaction = await call("PATCH", messageActionPath, { ...params, messageId: expiryMessageId }, memberId, { action: "reaction", reaction: "👍" });
+  assert.equal(expiryReaction.statusCode, 200);
+  assert.equal(expiryReaction.body?.message?.expiresAt, initialExpiry, "reacting to a disappearing message must preserve expiry metadata");
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=0 WHERE id=$1", [groupId]);
+
+  const invalidVoiceDuration = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Invalid voice duration must not be accepted",
+    attachmentType: "audio", voiceDurationMs: 120001
+  });
+  assert.equal(invalidVoiceDuration.statusCode, 400, "group voice-note duration must be bounded to two minutes");
+  const durationWithoutAudio = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Duration metadata requires an uploaded audio attachment",
+    attachmentType: "image", voiceDurationMs: 15000
+  });
+  assert.equal(durationWithoutAudio.statusCode, 400, "voice duration must not be attached to non-audio messages");
+
+  const voiceMedia = await client.query(
+    "INSERT INTO message_media(owner_id,mime_type,data,byte_size) VALUES($1,'audio/mp4',decode('00','hex'),1) RETURNING id",
+    [adminId]
+  );
+  const voiceMessageId = randomUUID();
+  const voiceDurationMs = 15432;
+  const voiceSend = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs
+  });
+  assert.equal(voiceSend.statusCode, 201, "a group member must be able to send an audio attachment with its recorded duration");
+  assert.equal(voiceSend.body?.message?.voiceDurationMs, voiceDurationMs, "the server response must preserve voice-note duration");
+  const voiceHistory = await call("GET", messagePath, params, memberId);
+  assert.equal(voiceHistory.statusCode, 200);
+  assert.equal(voiceHistory.body.messages.find(message => message.id === voiceMessageId)?.voiceDurationMs, voiceDurationMs,
+    "group history must preserve voice-note duration for recipients");
+  const voiceRetry = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs
+  });
+  assert.equal(voiceRetry.statusCode, 201, "a voice-note retry with the same duration must be idempotent");
+  const conflictingVoiceRetry = await call("POST", messagePath, params, adminId, {
+    id: voiceMessageId, text: "", attachmentMediaId: String(voiceMedia.rows[0].id),
+    attachmentType: "audio", voiceDurationMs: voiceDurationMs + 1
+  });
+  assert.equal(conflictingVoiceRetry.statusCode, 409, "a retry cannot silently change voice-note duration");
+
   const rootMessageId = randomUUID();
   const rootText = "The order has arrived at the warehouse.";
   const rootSend = await call("POST", messagePath, params, adminId, { id: rootMessageId, text: rootText });
@@ -243,6 +338,8 @@ try {
   assert.equal(firstPage.statusCode, 200);
   assert.equal(firstPage.body.messages.length, 2);
   assert.equal(firstPage.body.hasMore, true, "history pagination must signal an older page");
+  assert.equal(firstPage.body.supportsServerSearch, true, "group history must explicitly advertise server-backed search");
+  assert.equal(firstPage.body.supportsReadReceipts, true, "group history must explicitly advertise per-member read receipts");
   assert.ok(firstPage.body.nextCursor?.id);
   const secondPage = await call("GET", messagePath, params, memberId, {}, {
     q: "pagination marker", limit: "2",
@@ -393,6 +490,52 @@ try {
   assert.equal(outsiderContent.statusCode, 403, "non-members must not read private group content");
 
   await runContentReportIntegration();
+
+  // Viewer-specific group blocking: the blocker hides only the selected sender,
+  // while other members retain the complete conversation.
+  const blockPath = "/api/groups/:groupId/blocks/:userId";
+  const blocked = await call("POST", blockPath, { ...params, userId: String(adminId) }, memberId);
+  assert.equal(blocked.statusCode, 200, "a member must be able to block another current group member");
+  assert.equal(blocked.body?.blocked, true);
+  const blockList = await call("GET", "/api/groups/:groupId/blocks", params, memberId);
+  assert.equal(blockList.statusCode, 200);
+  assert.ok(blockList.body.blockedMembers.some(item => item.userId === String(adminId)));
+  const blockedHistory = await call("GET", messagePath, params, memberId, {}, { q: "pagination marker" });
+  assert.equal(blockedHistory.statusCode, 200);
+  assert.ok(blockedHistory.body.messages.every(message => message.senderUsername !== adminUsername),
+    "a blocker must not receive the blocked sender's messages in server history");
+  const blockedReply = await call("POST", messagePath, params, memberId, {
+    id: randomUUID(), text: "Reply to a sender I blocked", replyToId: paginationIds[0]
+  });
+  assert.equal(blockedReply.statusCode, 400, "a viewer cannot reply to a message hidden by their group member block");
+  const unaffectedHistory = await call("GET", messagePath, params, adminId, {}, { q: "pagination marker" });
+  assert.ok(unaffectedHistory.body.messages.some(message => message.senderUsername === adminUsername),
+    "blocking must not change another member's view");
+  const selfBlock = await call("POST", blockPath, { ...params, userId: String(memberId) }, memberId);
+  assert.equal(selfBlock.statusCode, 400, "a member cannot block their own account");
+  const outsiderBlock = await call("POST", blockPath, { ...params, userId: String(outsiderId) }, memberId);
+  assert.equal(outsiderBlock.statusCode, 404, "a non-member cannot be blocked through a group");
+  const unblocked = await call("DELETE", blockPath, { ...params, userId: String(adminId) }, memberId);
+  assert.equal(unblocked.statusCode, 200);
+  const restoredHistory = await call("GET", messagePath, params, memberId, {}, { q: "pagination marker" });
+  assert.ok(restoredHistory.body.messages.some(message => message.senderUsername === adminUsername),
+    "unblocking must restore the sender's messages in history");
+
+  // Server-side disappearing-message expiry: existing messages are unchanged,
+  // while newly sent messages receive the group-configured expiry and disappear from history.
+  await client.query("UPDATE fynx_groups SET disappearing_seconds=60 WHERE id=$1", [groupId]);
+  const expiringId = randomUUID();
+  const serverExpirySend = await call("POST", messagePath, params, adminId, { id: expiringId, text: "server expiry contract marker" });
+  assert.equal(serverExpirySend.statusCode, 201);
+  const expiryRow = (await client.query("SELECT expires_at FROM fynx_group_messages WHERE id=$1", [expiringId])).rows[0];
+  assert.ok(expiryRow?.expires_at, "new group messages must receive a server expiry when configured");
+  assert.ok(new Date(expiryRow.expires_at).getTime() > Date.now() && new Date(expiryRow.expires_at).getTime() <= Date.now()+61000,
+    "the stored expiry must match the configured interval");
+  await client.query("UPDATE fynx_group_messages SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1", [expiringId]);
+  const expiredHistory = await call("GET", messagePath, params, memberId, {}, { q: "server expiry contract marker" });
+  assert.equal(expiredHistory.statusCode, 200);
+  assert.equal(expiredHistory.body.messages.length, 0, "expired group messages must not be returned in history");
+
   console.log("GROUP MESSAGE + CONTENT POSTGRESQL ROUTE INTEGRATION: GREEN (two-account send/reply, idempotent retry, read receipts, search pagination, message permissions, new-member history privacy, poll creation/voting, event validation and RSVP)");
 } finally {
   await client.query("DELETE FROM fynx_groups WHERE id=$1", [groupId]).catch(() => {});

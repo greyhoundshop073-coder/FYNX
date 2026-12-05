@@ -2,6 +2,9 @@ package com.fynx.app.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.provider.ContactsContract
 import android.media.AudioManager
 import android.media.MediaRecorder
 import android.media.ToneGenerator
@@ -12,6 +15,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -38,7 +42,10 @@ import androidx.compose.ui.window.Dialog
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupChatPanel(
     group: GroupChat,
@@ -73,6 +80,12 @@ fun GroupChatPanel(
     var attachmentType by remember { mutableStateOf("image") }
     var attachmentName by remember { mutableStateOf<String?>(null) }
     var showCamera by remember { mutableStateOf(false) }
+    var showAttachmentSheet by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
+    var showContactPreview by remember { mutableStateOf(false) }
+    var pendingContactName by remember { mutableStateOf("") }
+    var pendingContactPhone by remember { mutableStateOf("") }
+    var pendingContactUsername by remember { mutableStateOf("") }
     var cameraInitialMode by remember { mutableStateOf(CameraMode.PHOTO) }
     var videoNoteMode by remember { mutableStateOf(false) }
     var composerVideoMode by remember { mutableStateOf(false) }
@@ -80,10 +93,16 @@ fun GroupChatPanel(
     var recording by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recordingStarted by remember { mutableLongStateOf(0L) }
+    var recordingPausedAt by remember { mutableLongStateOf(0L) }
+    var recordingPausedTotalMs by remember { mutableLongStateOf(0L) }
     var elapsed by remember { mutableLongStateOf(0L) }
+    var isRecordingPaused by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
+    var stopGroupVoiceAction: (() -> Unit)? = null
     var syncing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var sendingGroupMessageIds by remember(group.id) { mutableStateOf(emptySet<String>()) }
+    var attachmentUploadProgress by remember(group.id) { mutableFloatStateOf(0f) }
     var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -92,16 +111,21 @@ fun GroupChatPanel(
     var showGroupMenu by remember { mutableStateOf(false) }
 
     val toneGenerator = remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }.getOrNull() }
-    DisposableEffect(Unit) {
+    val latestRecorder by rememberUpdatedState(recording)
+    val latestRecordingFile by rememberUpdatedState(recordingFile)
+    DisposableEffect(group.id) {
         onDispose {
             runCatching { toneGenerator?.release() }
-            val activeRecorder = recording
+            val activeRecorder = latestRecorder
             if (activeRecorder != null) {
                 runCatching { activeRecorder.stop() }
                 runCatching { activeRecorder.release() }
-                recording = null
-                isRecording = false
             }
+            latestRecordingFile?.delete()
+            recording = null
+            recordingFile = null
+            isRecordingPaused = false
+            isRecording = false
         }
     }
     fun feedback() {
@@ -141,30 +165,80 @@ fun GroupChatPanel(
         }
     }
 
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val fine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) showLocationDialog = true else error = "Location permission is needed to share your location. Allow it in Android Settings and try again."
+    }
+    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                var name = "Contact"
+                var phone = ""
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
+                    arrayOf(uri.lastPathSegment),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        name = cursor.getString(0)?.trim().orEmpty().ifBlank { "Contact" }
+                        phone = cursor.getString(1)?.trim().orEmpty()
+                    }
+                }
+                if (phone.isBlank()) throw IllegalArgumentException("This contact has no phone number to share.")
+                pendingContactName = name
+                pendingContactPhone = phone
+                pendingContactUsername = FynxSocialClient.searchUsers(context, FynxPeopleDiscovery.normalizePhone(phone), phoneSearch = true).getOrNull()?.firstOrNull()?.username.orEmpty()
+                showContactPreview = true
+            } catch (failure: Exception) {
+                error = failure.message ?: "Contact could not be selected."
+            }
+        }
+    }
+
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val file = File(context.cacheDir, "fynx_group_voice_${System.currentTimeMillis()}.m4a")
+            val file = File(context.filesDir, "fynx_group_voice_${System.currentTimeMillis()}.m4a")
             runCatching {
                 createCompatibleMediaRecorder(context).apply {
                     setAudioSource(MediaRecorder.AudioSource.MIC)
                     setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                     setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                     setOutputFile(file.absolutePath)
+                    setMaxDuration(120_000)
+                    setOnInfoListener { _, what, _ ->
+                        if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) stopGroupVoiceAction?.invoke()
+                    }
                     prepare()
                     start()
                     recording = this
                     recordingFile = file
                     recordingStarted = System.currentTimeMillis()
+                    recordingPausedAt = 0L
+                    recordingPausedTotalMs = 0L
                     elapsed = 0
+                    isRecordingPaused = false
                     isRecording = true
                 }
-            }.onFailure { error = it.message ?: "Microphone unavailable" }
+            }.onFailure { failure ->
+                file.delete()
+                error = failure.message ?: "Microphone unavailable. Check microphone permission and try again."
+            }
+        } else {
+            error = "Microphone permission is needed to record a voice message. Allow it in app settings and try again."
         }
     }
 
-    LaunchedEffect(isRecording, recordingStarted) {
+    LaunchedEffect(isRecording, recordingStarted, recordingPausedAt, recordingPausedTotalMs, isRecordingPaused) {
         while (isRecording) {
-            elapsed = (System.currentTimeMillis() - recordingStarted).coerceAtLeast(0)
+            elapsed = groupVoiceRecordingDurationMs(recordingStarted, System.currentTimeMillis(), recordingPausedTotalMs, recordingPausedAt)
+            if (elapsed >= MAX_GROUP_VOICE_DURATION_MS) {
+                stopGroupVoiceAction?.invoke()
+                break
+            }
             kotlinx.coroutines.delay(150)
         }
     }
@@ -267,37 +341,102 @@ fun GroupChatPanel(
     }
 
     fun sendMessage(message: ChatMessage) {
+        if (message.id in sendingGroupMessageIds) return
         isNewGroupConversation = false
-        messages = messages + message
+        sendingGroupMessageIds = sendingGroupMessageIds + message.id
+        messages = (messages.filterNot { it.id == message.id } + message).sortedBy { it.timestamp }
         saveGroupMessages(context, group.id, messages)
         feedback()
+        val expectedAccountKey = FynxAuthStore.accountStorageKey(context)
+        val requestToken = FynxBackendClient.accessToken(context)
         scope.launch {
-            FynxGroupRemoteClient.sendMessage(context, group.id, message)
-                .onSuccess { server ->
-                    messages = messages.map {
-                        if (it.id == message.id) FynxGroupRemoteClient.toChatMessage(server, currentUsername, FynxBackendClient.baseUrl(context)) else it
-                    }
-                    saveGroupMessages(context, group.id, messages)
-                    error = null
+            attachmentUploadProgress = 0f
+            val result = FynxGroupRemoteClient.sendMessage(
+                context, group.id, message, expectedAccountKey, requestToken,
+                onUploadProgress = { progress -> attachmentUploadProgress = progress.coerceIn(0f, 1f) }
+            )
+            if (FynxAuthStore.accountStorageKey(context) != expectedAccountKey) {
+                sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                attachmentUploadProgress = 0f
+                return@launch
+            }
+            result.onSuccess { server ->
+                messages = messages.map {
+                    if (it.id == message.id) FynxGroupRemoteClient.toChatMessage(server, currentUsername, FynxBackendClient.baseUrl(context)) else it
                 }
-                .onFailure { e ->
-                    messages = messages.filterNot { it.id == message.id }
-                    saveGroupMessages(context, group.id, messages)
-                    error = e.message ?: "Message could not be sent."
+                if (message.messagePayload["temporaryVoiceFile"] == "true" || message.messagePayload["stagedAttachmentFile"] == "true") {
+                    runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
                 }
+                saveGroupMessages(context, group.id, messages)
+                sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                attachmentUploadProgress = 0f
+                error = null
+            }.onFailure { failure ->
+                messages = messages.map {
+                    if (it.id == message.id) it.copy(messagePayload = it.messagePayload + ("deliveryState" to "failed"))
+                    else it
+                }
+                saveGroupMessages(context, group.id, messages)
+                sendingGroupMessageIds = sendingGroupMessageIds - message.id
+                attachmentUploadProgress = 0f
+                error = failure.message ?: "Message could not be sent. Your attachment is saved here; tap Retry to send it again."
+            }
         }
+    }
+
+    fun pauseVoice() {
+        val active = recording ?: return
+        if (!isRecordingPaused) {
+            runCatching { active.pause() }
+                .onSuccess { recordingPausedAt = System.currentTimeMillis(); isRecordingPaused = true }
+                .onFailure { error = "Voice recording could not be paused. Please try again." }
+        }
+    }
+
+    fun resumeVoice() {
+        val active = recording ?: return
+        if (isRecordingPaused) {
+            runCatching { active.resume() }
+                .onSuccess {
+                    recordingPausedTotalMs += (System.currentTimeMillis() - recordingPausedAt).coerceAtLeast(0L)
+                    recordingPausedAt = 0L
+                    isRecordingPaused = false
+                }
+                .onFailure { error = "Voice recording could not be resumed. Please try again." }
+        }
+    }
+
+    fun cancelVoice() {
+        val active = recording
+        runCatching { active?.stop() }
+        runCatching { active?.release() }
+        recording = null
+        recordingFile?.delete()
+        recordingFile = null
+        recordingStarted = 0L
+        recordingPausedAt = 0L
+        recordingPausedTotalMs = 0L
+        isRecordingPaused = false
+        isRecording = false
+        elapsed = 0L
     }
 
     fun stopVoice() {
         val recorder = recording ?: return
         val file = recordingFile
-        val duration = System.currentTimeMillis() - recordingStarted
+        val now = System.currentTimeMillis()
+        val duration = groupVoiceRecordingDurationMs(recordingStarted, now, recordingPausedTotalMs, recordingPausedAt)
+        if (isRecordingPaused) runCatching { recorder.resume() }
         runCatching { recorder.stop() }
         recorder.release()
         recording = null
         recordingFile = null
+        recordingStarted = 0L
+        recordingPausedAt = 0L
+        recordingPausedTotalMs = 0L
+        isRecordingPaused = false
         isRecording = false
-        elapsed = 0
+        elapsed = 0L
         if (file != null && file.exists() && file.length() > 0 && duration >= 300) {
             sendMessage(
                 ChatMessage(
@@ -308,7 +447,8 @@ fun GroupChatPanel(
                     read = true,
                     replyToId = replyTo?.id,
                     attachmentUri = Uri.fromFile(file).toString(),
-                    attachmentType = "audio"
+                    attachmentType = "audio",
+                    messagePayload = mapOf("temporaryVoiceFile" to "true")
                 )
             )
         } else {
@@ -316,25 +456,54 @@ fun GroupChatPanel(
         }
         replyTo = null
     }
+    stopGroupVoiceAction = ::stopVoice
 
     fun send() {
         if (text.isBlank() && attachment == null) return
         val selected = attachment
-        val message = ChatMessage(
-            text.trim().ifBlank { when (attachmentType) { "video_note" -> "Video note"; "video" -> "Video"; "document" -> "Document"; "audio" -> "Audio"; else -> "Photo" } },
-            true,
-            UUID.randomUUID().toString(),
-            delivered = true,
-            read = true,
-            replyToId = replyTo?.id,
-            attachmentUri = selected?.toString(),
-            attachmentType = if (selected == null) null else attachmentType
-        )
-        text = ""
-        attachment = null
-        replyTo = null
-        composerVideoMode = false
-        sendMessage(message)
+        val messageText = text.trim().ifBlank { when (attachmentType) { "video_note" -> "Video note"; "video" -> "Video"; "document" -> "Document"; "audio" -> "Audio"; else -> "Photo" } }
+        val replyId = replyTo?.id
+        val selectedType = attachmentType
+        val expectedAccountKey = FynxAuthStore.accountStorageKey(context)
+        if (selected == null) {
+            val message = ChatMessage(
+                messageText, true, UUID.randomUUID().toString(), delivered = true, read = true,
+                replyToId = replyId
+            )
+            text = ""
+            replyTo = null
+            composerVideoMode = false
+            sendMessage(message)
+            return
+        }
+        scope.launch {
+            val mime = withContext(Dispatchers.IO) {
+                fynxReadAttachmentMetadata(context, selected, selectedType).mimeType
+            }
+            val staged = stageFynxGroupAttachment(context, group.id, selected, mime, expectedAccountKey)
+            if (FynxAuthStore.accountStorageKey(context) != expectedAccountKey) {
+                error = "Your account changed. Switch back to the original account before retrying this attachment."
+                return@launch
+            }
+            staged.onSuccess { saved ->
+                val payload = saved.metadata.toMessagePayload() + mapOf("stagedAttachmentFile" to "true")
+                val message = ChatMessage(
+                    messageText, true, UUID.randomUUID().toString(), delivered = true, read = true,
+                    replyToId = replyId,
+                    attachmentUri = Uri.fromFile(saved.file).toString(),
+                    attachmentType = selectedType,
+                    messagePayload = payload
+                )
+                text = ""
+                attachment = null
+                attachmentName = null
+                replyTo = null
+                composerVideoMode = false
+                sendMessage(message)
+            }.onFailure { failure ->
+                error = failure.message ?: "Attachment could not be saved on this device. Keep it selected and try again."
+            }
+        }
     }
 
     fun applyServer(updated: FynxGroupRemoteClient.RemoteMessage) {
@@ -446,19 +615,40 @@ fun GroupChatPanel(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    if (message.attachmentUri != null && message.attachmentType == "video_note") {
+                                    if (message.messagePayload["deliveryState"] == "failed" && message.attachmentUri != null) {
+                                        Text(
+                                            if (message.attachmentType == "audio") "Voice message not sent yet"
+                                            else "Attachment not sent yet",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    } else if (message.attachmentUri != null && message.attachmentType == "video_note") {
                                         Box(Modifier.size(170.dp).clip(CircleShape)) {
                                             FynxRemoteMedia(message.attachmentUri, "video", Modifier.fillMaxSize(), rounded = false, loopVideo = true, autoPlay = false)
                                             Surface(color = Color.Black.copy(alpha = 0.46f), shape = CircleShape, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
                                                 Text("Video note", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                             }
                                         }
-                                    } else if (message.attachmentUri != null && message.attachmentType == "document") {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Description, null, Modifier.size(28.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("Document", maxLines = 2)
+                                    } else if (message.messagePayload["stagedAttachmentFile"] == "true") {
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.AttachFile, null, Modifier.size(26.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(message.messagePayload["attachmentFileName"] ?: "Attachment", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                                    val size = message.messagePayload["attachmentByteSize"]?.toLongOrNull()
+                                                    Text(size?.let { android.text.format.Formatter.formatShortFileSize(context, it) } ?: "Saved on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
                                         }
+                                    } else if (message.attachmentUri != null && message.attachmentType == "document") {
+                                        FynxRemoteDocument(
+                                            message.attachmentUri,
+                                            Modifier.fillMaxWidth(),
+                                            displayName = message.messagePayload["attachmentFileName"],
+                                            mimeTypeHint = message.messagePayload["attachmentMimeType"],
+                                            byteSizeHint = message.messagePayload["attachmentByteSize"]?.toLongOrNull()
+                                        )
                                     } else if (message.attachmentUri != null && message.attachmentType != "audio") {
                                         FynxRemoteMedia(
                                             message.attachmentUri,
@@ -466,10 +656,65 @@ fun GroupChatPanel(
                                             Modifier.sizeIn(maxWidth = 290.dp, maxHeight = 240.dp)
                                         )
                                     }
-                                    if (message.attachmentType == "audio") {
+                                    if (message.messagePayload["deliveryState"] != "failed" && message.attachmentType == "audio") {
                                         FynxRemoteAudio(message.attachmentUri ?: message.voiceUri.orEmpty(), Modifier.fillMaxWidth())
                                     }
-                                    if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
+                                    if (message.messageType == "location") {
+                                        val latitude = message.messagePayload["latitude"].orEmpty()
+                                        val longitude = message.messagePayload["longitude"].orEmpty()
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(10.dp)) {
+                                                Icon(Icons.Default.LocationOn, "Shared location", tint = MaterialTheme.colorScheme.primary)
+                                                Text("Shared location", style = MaterialTheme.typography.titleSmall)
+                                                Text("$latitude, $longitude", style = MaterialTheme.typography.bodySmall)
+                                                TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$latitude,$longitude"))) }.onFailure { error = "Map could not be opened." } }) { Text("Open map") }
+                                            }
+                                        }
+                                    } else if (message.messageType == "contact") {
+                                        val name = message.messagePayload["displayName"].orEmpty().ifBlank { "FYNX contact" }
+                                        val phone = message.messagePayload["phone"].orEmpty()
+                                        val username = message.messagePayload["username"].orEmpty().removePrefix("@")
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(10.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.ContactPage, "Shared contact", tint = MaterialTheme.colorScheme.primary)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(name, style = MaterialTheme.typography.titleSmall)
+                                                        Text(phone, style = MaterialTheme.typography.bodySmall)
+                                                        if (username.isNotBlank()) Text("@$username", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                                    }
+                                                }
+                                                Row {
+                                                    TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone)))) }.onFailure { error = "Phone dialler could not be opened." } }) { Text("Call") }
+                                                    if (username.isNotBlank()) TextButton(onClick = { error = "Open the member profile from the group member list." }) { Text("FYNX member") }
+                                                }
+                                            }
+                                        }
+                                    } else if (message.text.isNotBlank() && message.attachmentType != "audio") Text(message.text)
+                                    if (message.messagePayload["deliveryState"] == "failed") {
+                                        if (message.messagePayload["localFileMissing"] == "true") {
+                                            Text("The saved attachment is no longer available on this device. Select it again to resend.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                        } else {
+                                            TextButton(
+                                                enabled = message.id !in sendingGroupMessageIds,
+                                                onClick = { sendMessage(message.copy(messagePayload = message.messagePayload - "deliveryState" - "localFileMissing")) }
+                                            ) {
+                                                Text(if (message.id in sendingGroupMessageIds) "Retrying…" else "Retry sending")
+                                            }
+                                        }
+                                    } else if (message.id in sendingGroupMessageIds) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                if (attachmentUploadProgress > 0f) "Uploading ${(attachmentUploadProgress * 100).toInt()}%" else "Sending…",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (message.attachmentUri != null && attachmentUploadProgress > 0f) {
+                                                LinearProgressIndicator(progress = { attachmentUploadProgress }, modifier = Modifier.fillMaxWidth())
+                                            }
+                                        }
+                                    }
                                     if (message.edited) Text("edited", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (message.reaction != null) Text(message.reaction!!, style = MaterialTheme.typography.labelSmall)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -525,20 +770,17 @@ fun GroupChatPanel(
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("●", color = MaterialTheme.colorScheme.error)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Recording ${elapsed / 1000}s", Modifier.weight(1f))
-                                TextButton(onClick = {
-                                    recording?.release()
-                                    recording = null
-                                    recordingFile?.delete()
-                                    recordingFile = null
-                                    isRecording = false
-                                }) { Text("Cancel") }
+                                Text(if (isRecordingPaused) "Paused · ${elapsed / 1000}s" else "Recording · ${elapsed / 1000}s", Modifier.weight(1f))
+                                TextButton(onClick = { cancelVoice() }) { Text("Cancel") }
+                                TextButton(onClick = { if (isRecordingPaused) resumeVoice() else pauseVoice() }) {
+                                    Text(if (isRecordingPaused) "Resume" else "Pause")
+                                }
                                 Button(onClick = { stopVoice() }) { Text("Send") }
                             }
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Add, "Attachments", tint = glassPalette.messageText)
                             }
                             IconButton(onClick = { documentPicker.launch(arrayOf("application/pdf", "text/plain", "application/zip", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) }, modifier = Modifier.size(48.dp)) {
@@ -679,9 +921,28 @@ fun GroupChatPanel(
                         TextButton(
                             onClick = {
                                 scope.launch {
-                                    FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
-                                        .onSuccess { applyServer(it) }
-                                        .onFailure { error = it.message ?: "Delete failed." }
+                                    if (message.messagePayload["stagedAttachmentFile"] == "true" &&
+                                        message.messagePayload["deliveryState"] == "failed"
+                                    ) {
+                                        val remoteResult = FynxGroupRemoteClient.loadMessages(context, group.id)
+                                        val remote = remoteResult.getOrNull()?.firstOrNull { it.id == message.id }
+                                        if (remote != null) {
+                                            FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
+                                                .onSuccess { applyServer(it) }
+                                                .onFailure { error = it.message ?: "Delete failed." }
+                                        } else if (FynxGroupRemoteClient.hasPendingAttachmentMedia(context, group.id, message.id)) {
+                                            error = "The uploaded file may already be attached to a server message. Reconnect and retry delete so it is not left behind."
+                                        } else {
+                                            runCatching { Uri.parse(message.attachmentUri.orEmpty()).path?.let(::File)?.delete() }
+                                            FynxGroupRemoteClient.clearPendingAttachmentMedia(context, group.id, message.id)
+                                            messages = messages.filterNot { it.id == message.id }
+                                            saveGroupMessages(context, group.id, messages)
+                                        }
+                                    } else {
+                                        FynxGroupRemoteClient.deleteMessage(context, group.id, message.id)
+                                            .onSuccess { applyServer(it) }
+                                            .onFailure { error = it.message ?: "Delete failed." }
+                                    }
                                     actionMessage = null
                                 }
                             },
@@ -722,6 +983,98 @@ fun GroupChatPanel(
         )
     }
 
+    if (showLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationDialog = false },
+            title = { Text("Share location") },
+            text = { Text("Share your current location with this group?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLocationDialog = false
+                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (!fine && !coarse) { error = "Location permission is required."; return@TextButton }
+                    scope.launch {
+                        val location = getFynxCurrentLocation(context, fine, coarse)
+                        if (location == null) {
+                            error = "FYNX could not get a current location fix. Turn on device location and try again."
+                            return@launch
+                        }
+                        val message = ChatMessage(
+                            text = "Location",
+                            fromMe = true,
+                            id = UUID.randomUUID().toString(),
+                            messageType = "location",
+                            messagePayload = mapOf("latitude" to location.latitude.toString(), "longitude" to location.longitude.toString())
+                        )
+                        sendMessage(message)
+                    }
+                }) { Text("Share") }
+            },
+            dismissButton = { TextButton(onClick = { showLocationDialog = false }) { Text("Cancel") } }
+        )
+    }
+    if (showContactPreview) {
+        AlertDialog(
+            onDismissRequest = { showContactPreview = false },
+            title = { Text("Share contact") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.ContactPage, "Contact", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp))
+                    Text(pendingContactName, style = MaterialTheme.typography.titleMedium)
+                    Text(pendingContactPhone, style = MaterialTheme.typography.bodyMedium)
+                    if (pendingContactUsername.isNotBlank()) Text("@${pendingContactUsername.removePrefix("@")}", style = MaterialTheme.typography.bodySmall)
+                    Text("This contact card will be visible to group members.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showContactPreview = false
+                    val payload = buildMap {
+                        put("displayName", pendingContactName)
+                        put("phone", pendingContactPhone)
+                        if (pendingContactUsername.isNotBlank()) put("username", pendingContactUsername.removePrefix("@"))
+                    }
+                    sendMessage(ChatMessage(
+                        text = "Shared contact",
+                        fromMe = true,
+                        id = UUID.randomUUID().toString(),
+                        messageType = "contact",
+                        messagePayload = payload
+                    ))
+                    pendingContactName = ""; pendingContactPhone = ""; pendingContactUsername = ""
+                }) { Text("Send") }
+            },
+            dismissButton = { TextButton(onClick = { showContactPreview = false }) { Text("Cancel") } }
+        )
+    }
+    if (showAttachmentSheet) {
+        ModalBottomSheet(onDismissRequest = { showAttachmentSheet = false }) {
+            val actions = listOf(
+                Triple("Camera", Icons.Default.CameraAlt) { showAttachmentSheet = false; cameraInitialMode = CameraMode.PHOTO; showCamera = true },
+                Triple("Gallery", Icons.Default.PhotoLibrary) { showAttachmentSheet = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                Triple("Files", Icons.Default.Description) { showAttachmentSheet = false; documentPicker.launch(arrayOf("application/pdf", "text/plain", "application/zip", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) },
+                Triple("Location", Icons.Default.LocationOn) { showAttachmentSheet = false; locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                Triple("Contact", Icons.Default.ContactPage) { showAttachmentSheet = false; contactPicker.launch(null) },
+                Triple("Video note", Icons.Default.Videocam) { showAttachmentSheet = false; videoNoteMode = true; cameraInitialMode = CameraMode.VIDEO; showCamera = true }
+            )
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                actions.chunked(3).forEach { rowActions ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rowActions.forEach { (label, icon, action) ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Surface(onClick = action, modifier = Modifier.size(54.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(icon, label) }
+                                }
+                                Text(label, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        repeat(3-rowActions.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
     if (showCamera) {
         Dialog(
             onDismissRequest = { videoNoteMode = false; showCamera = false },
@@ -787,7 +1140,7 @@ private fun FynxFirstGroupContactIntro(group: GroupChat) {
 }
 
 private fun groupMessagesPrefs(context: Context) = context.getSharedPreferences(
-    "fynx_group_messages_${FynxAuthStore.accountStorageKey(context)?.trim()?.lowercase()?.map { c -> if (c.isLetterOrDigit()) c else '_' }?.joinToString("")?.take(80)?.ifBlank { "account" } ?: "signed_out"}",
+    "fynx_group_messages_${FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() }?.let(::fynxAccountCacheSegment) ?: "signed_out"}",
     Context.MODE_PRIVATE
 )
 
@@ -811,6 +1164,8 @@ private fun saveGroupMessages(context: Context, groupId: String, messages: List<
             put("voiceDurationMs", message.voiceDurationMs)
             put("senderName", message.senderName ?: "")
             put("senderUsername", message.senderUsername ?: "")
+            put("messageType", message.messageType)
+            put("messagePayload", org.json.JSONObject(message.messagePayload))
         })
     }
     groupMessagesPrefs(context).edit().putString(groupId, array.toString()).apply()
@@ -838,7 +1193,30 @@ private fun loadGroupMessages(context: Context, groupId: String): List<ChatMessa
                 voiceDurationMs = objectValue.optLong("voiceDurationMs"),
                 senderName = objectValue.optString("senderName").ifBlank { null },
                 senderUsername = objectValue.optString("senderUsername").ifBlank { null },
-                pinned = objectValue.optBoolean("pinned")
+                pinned = objectValue.optBoolean("pinned"),
+                messageType = objectValue.optString("messageType", "text").takeIf { it in setOf("text", "location", "contact") } ?: "text",
+                messagePayload = recoverGroupAttachmentRetryPayload(
+                    recoverGroupVoiceRetryPayload(
+                        objectValue.optJSONObject("messagePayload")?.let { payload ->
+                            buildMap {
+                                val keys = payload.keys()
+                                while (keys.hasNext()) {
+                                    val key = keys.next()
+                                    val value = payload.opt(key)
+                                    if (value != null && value != org.json.JSONObject.NULL) put(key, value.toString())
+                                }
+                            }
+                        } ?: emptyMap(),
+                        objectValue.optString("attachmentUri").takeIf { it.isNotBlank() }?.let { uri ->
+                            runCatching { Uri.parse(uri).path?.let(::File)?.isFile == true }.getOrDefault(false)
+                        } == true
+                    ),
+                    (objectValue.optString("attachmentUri").takeIf { it.isNotBlank() }?.let { uri ->
+                        runCatching { Uri.parse(uri).path?.let(::File)?.isFile == true }.getOrDefault(false)
+                    } == true) || FynxGroupRemoteClient.hasPendingAttachmentMedia(
+                        context, groupId, objectValue.optString("id")
+                    )
+                )
             )
         }
     }.getOrElse { emptyList() }

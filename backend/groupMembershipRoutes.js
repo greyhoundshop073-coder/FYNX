@@ -62,8 +62,8 @@ export function registerGroupMembershipRoutes({ app }) {
       await ensureSchema();
       const groupId = String(req.params?.groupId || '');
       if (!(await member(groupId, req.user.sub))) return res.status(403).json({ error: 'group membership required' });
-      const rows = (await pool.query(`SELECT u.username,m.role,m.created_at FROM fynx_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY CASE m.role WHEN 'ADMIN' THEN 0 WHEN 'MODERATOR' THEN 1 ELSE 2 END, lower(u.username)`, [groupId])).rows;
-      return res.json({ members: rows.map(row => ({ username: row.username, role: row.role, joinedAt: new Date(row.created_at).getTime() })) });
+      const rows = (await pool.query(`SELECT m.user_id,u.username,m.role,m.created_at FROM fynx_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY CASE m.role WHEN 'ADMIN' THEN 0 WHEN 'MODERATOR' THEN 1 ELSE 2 END, lower(u.username)`, [groupId])).rows;
+      return res.json({ members: rows.map(row => ({ userId: String(row.user_id), username: row.username, role: row.role, joinedAt: new Date(row.created_at).getTime() })) });
     } catch (error) {
       console.error('group members list', error);
       return res.status(500).json({ error: 'group members lookup failed' });

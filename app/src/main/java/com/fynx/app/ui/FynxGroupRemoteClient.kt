@@ -8,15 +8,24 @@ import org.json.JSONObject
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 object FynxGroupRemoteClient {
-    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList())
-    data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN")
+    data class RemoteMessage(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val replyToId:String?=null,val reaction:String?=null,val edited:Boolean=false,val deleted:Boolean=false,val pinned:Boolean=false,val readBy:List<String> = emptyList(),val expiresAt:Long?=null,val voiceDurationMs:Long=0L,val attachmentMetadata:Map<String,String> = emptyMap(),val messageType:String="text",val messagePayload:Map<String,String> = emptyMap())
+    data class RemoteMessagePage(val messages:List<RemoteMessage>,val hasMore:Boolean,val supportsServerSearch:Boolean=false,val historyScope:String="UNKNOWN",val supportsReadReceipts:Boolean=false)
+    data class RemoteSharedItem(val id:String,val text:String,val senderUsername:String,val timestamp:Long,val attachmentMediaId:String?,val attachmentType:String?,val attachmentUrl:String?,val linkUrl:String?,val expiresAt:Long?=null)
+    data class RemoteSharedPage(val items:List<RemoteSharedItem>,val hasMore:Boolean,val page:Int,val category:String,val historyScope:String)
     private val sendMutex = Mutex()
     private val rsvpMutex = Mutex()
-    @Volatile private var groupReadReceiptsSupported = false
+    private val groupReadReceiptSupportByScope = ConcurrentHashMap<String, Boolean>()
+    private fun groupReadReceiptScope(context: Context, groupId: String): String? {
+        val accountKey = FynxAuthStore.accountStorageKey(context)?.trim().orEmpty()
+        val safeGroupId = groupId.trim()
+        return if (accountKey.isNotBlank() && safeGroupId.isNotBlank()) "$accountKey:$safeGroupId" else null
+    }
     data class RemotePermissions(val sendMessages:Boolean=true,val sendMedia:Boolean=true,val addMembers:Boolean=true,val inviteLinks:Boolean=true,val approveNewMembers:Boolean=false,val disappearingSeconds:Int=0,val showHistoryToNewMembers:Boolean=true,val supportsHistoryVisibility:Boolean=false,val supportsJoinRequestApproval:Boolean=false,val supportsInvitePreview:Boolean=false)
-    data class RemoteMember(val username:String,val role:String,val joinedAt:Long)
+    data class RemoteMember(val username:String,val role:String,val joinedAt:Long,val userId:String="")
+    data class RemoteBlockedMember(val userId:String,val username:String,val createdAt:Long)
     data class RemoteInvite(val groupId:String,val token:String,val name:String,val description:String,val memberCount:Int,val approveNewMembers:Boolean,val alreadyMember:Boolean,val pending:Boolean,val supportsJoinRequestApproval:Boolean=false)
     data class RemoteJoinRequest(val username:String,val requestedAt:Long)
     data class RemotePollOption(val id:String,val text:String,val voteCount:Int,val selectedByMe:Boolean=false)
@@ -110,7 +119,7 @@ object FynxGroupRemoteClient {
         Unit
     }
     suspend fun updateGroupPhoto(context:Context,groupId:String,mediaId:String?):Result<String?> = runCatching { val body=JSONObject().apply{put("mediaId",mediaId?.trim()?.takeIf{it.isNotBlank()}?:JSONObject.NULL)}; val o=JSONObject(FynxBackendClient.patchJson(context,"/api/groups/$groupId/photo",body.toString()).getOrThrow()); o.optString("groupPhotoMediaId").takeIf{it.isNotBlank()&&it!="null"} }
-    suspend fun loadMembers(context:Context,groupId:String):Result<List<RemoteMember>> = runCatching { val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/members").getOrThrow()).optJSONArray("members")?:JSONArray();buildList{for(i in 0 until a.length()){val o=a.getJSONObject(i);add(RemoteMember(o.optString("username"),o.optString("role","MEMBER"),o.optLong("joinedAt")))}} }
+    suspend fun loadMembers(context:Context,groupId:String):Result<List<RemoteMember>> = runCatching { val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/members").getOrThrow()).optJSONArray("members")?:JSONArray();buildList{for(i in 0 until a.length()){val o=a.getJSONObject(i);add(RemoteMember(o.optString("username"),o.optString("role","MEMBER"),o.optLong("joinedAt"),o.optString("userId")))}} }
     suspend fun addMember(context:Context,groupId:String,username:String):Result<RemoteMember> = runCatching {
         val body=JSONObject().put("username",username.trim().removePrefix("@"))
         val root=JSONObject(FynxBackendClient.postJson(context,"/api/groups/$groupId/members",body.toString()).getOrThrow())
@@ -156,32 +165,79 @@ object FynxGroupRemoteClient {
     suspend fun loadJoinRequests(context:Context,groupId:String):Result<List<RemoteJoinRequest>> = runCatching { val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/join-requests").getOrThrow()).optJSONArray("requests")?:JSONArray();buildList{for(i in 0 until a.length()){val o=a.getJSONObject(i);add(RemoteJoinRequest(o.optString("username"),o.optLong("requestedAt")))}} }
     suspend fun approveJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/approve",JSONObject().toString()).getOrThrow();Unit}
     suspend fun rejectJoinRequest(context:Context,groupId:String,username:String):Result<Unit> = runCatching {FynxBackendClient.postJson(context,"/api/groups/$groupId/join-requests/${Uri.encode(username)}/reject",JSONObject().toString()).getOrThrow();Unit}
-    suspend fun loadMessagePage(context:Context,groupId:String,before:RemoteMessage?=null,limit:Int=50,query:String?=null):Result<RemoteMessagePage> = runCatching {
-        val safeLimit=limit.coerceIn(1,100)
-        val cleanQuery=query?.trim()?.replace(Regex("\\s+")," ")?.takeIf { it.isNotBlank() }
-        require(cleanQuery==null || cleanQuery.length in 2..100) { "Message search must contain between 2 and 100 characters." }
-        val cursor=before?.let { "&beforeTimestamp=${it.timestamp}&beforeId=${Uri.encode(it.id)}" }.orEmpty()
-        val search=cleanQuery?.let { "&q=${Uri.encode(it)}" }.orEmpty()
-        val root=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/messages?limit=$safeLimit$cursor$search").getOrThrow())
-        val serverHistorySearchSupported = root.has("hasMore") && root.has("nextCursor")
-        groupReadReceiptsSupported = serverHistorySearchSupported
-        val a=root.optJSONArray("messages")?:JSONArray()
-        val parsed=buildList {
-            for(i in 0 until a.length()) {
-                runCatching {
-                    val o=a.getJSONObject(i)
-                    val rawId=o.optString("id").trim()
-                    val safeId=rawId.ifBlank { "group-remote-$i-" + o.optLong("timestamp") }
-                    RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList())
-                }.getOrNull()?.let(::add)
+
+    suspend fun loadBlockedMembers(context:Context,groupId:String):Result<List<RemoteBlockedMember>> = runCatching {
+        val a=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/blocks").getOrThrow()).optJSONArray("blockedMembers")?:JSONArray()
+        buildList { for(i in 0 until a.length()) { val o=a.getJSONObject(i); add(RemoteBlockedMember(o.optString("userId"),o.optString("username"),o.optLong("createdAt"))) } }
+    }
+    suspend fun blockMember(context:Context,groupId:String,userId:String):Result<Unit> = runCatching {
+        require(userId.matches(Regex("[0-9]{1,20}"))) { "Invalid group member." }
+        FynxBackendClient.postJson(context,"/api/groups/$groupId/blocks/$userId","{}").getOrThrow()
+        Unit
+    }
+    suspend fun unblockMember(context:Context,groupId:String,userId:String):Result<Unit> = runCatching {
+        require(userId.matches(Regex("[0-9]{1,20}"))) { "Invalid group member." }
+        FynxBackendClient.delete(context,"/api/groups/$groupId/blocks/$userId").getOrThrow()
+        Unit
+    }
+
+    suspend fun loadSharedItems(context:Context,groupId:String,category:String,page:Int=0,limit:Int=30):Result<RemoteSharedPage> = runCatching {
+        require(category in setOf("media","files","links")) { "Invalid shared content category." }
+        val safePage=page.coerceIn(0,10000); val safeLimit=limit.coerceIn(1,100)
+        val root=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/shared?category=$category&page=$safePage&limit=$safeLimit").getOrThrow())
+        val array=root.optJSONArray("items")?:JSONArray()
+        val items=buildList {
+            for(index in 0 until array.length()) {
+                val item=array.optJSONObject(index)?:continue
+                add(RemoteSharedItem(item.optString("id"),item.optString("text"),item.optString("senderUsername"),item.optLong("timestamp"),
+                    item.optString("attachmentMediaId").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optString("attachmentType").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optString("attachmentUrl").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optString("linkUrl").takeIf { it.isNotBlank()&&it!="null" },
+                    item.optLong("expiresAt").takeIf { item.has("expiresAt") && !item.isNull("expiresAt") && it > 0L }))
             }
-        }.distinctBy { it.id }
-        val historyScope = root.optString("historyScope", "UNKNOWN")
-            .takeIf { it.startsWith("ALL:") || it.startsWith("FROM:") } ?: "UNKNOWN"
-        RemoteMessagePage(parsed,root.optBoolean("hasMore",false),serverHistorySearchSupported,historyScope)
+        }
+        RemoteSharedPage(items,root.optBoolean("hasMore"),root.optInt("page",safePage),root.optString("category",category),root.optString("historyScope","UNKNOWN"))
+    }
+
+    suspend fun loadMessagePage(context:Context,groupId:String,before:RemoteMessage?=null,limit:Int=50,query:String?=null):Result<RemoteMessagePage> {
+        val receiptScope = groupReadReceiptScope(context, groupId)
+        return runCatching {
+            val safeLimit=limit.coerceIn(1,100)
+            val cleanQuery=query?.trim()?.replace(Regex("\\s+")," ")?.takeIf { it.isNotBlank() }
+            require(cleanQuery==null || cleanQuery.length in 2..100) { "Message search must contain between 2 and 100 characters." }
+            val cursor=before?.let { "&beforeTimestamp=${it.timestamp}&beforeId=${Uri.encode(it.id)}" }.orEmpty()
+            val search=cleanQuery?.let { "&q=${Uri.encode(it)}" }.orEmpty()
+            val root=JSONObject(FynxBackendClient.get(context,"/api/groups/$groupId/messages?limit=$safeLimit$cursor$search").getOrThrow())
+            val a=root.optJSONArray("messages")?:JSONArray()
+            val parsed=buildList {
+                for(i in 0 until a.length()) {
+                    runCatching {
+                        val o=a.getJSONObject(i)
+                        val rawId=o.optString("id").trim()
+                        val safeId=rawId.ifBlank { "group-remote-$i-" + o.optLong("timestamp") }
+                        toRemoteMessage(o)
+                    }.getOrNull()?.let(::add)
+                }
+            }.distinctBy { it.id }
+            val supportsServerSearch = root.optBoolean("supportsServerSearch", false)
+            val supportsReadReceipts = root.optBoolean("supportsReadReceipts", parsed.any { it.readBy.isNotEmpty() })
+            receiptScope?.let { groupReadReceiptSupportByScope[it] = supportsReadReceipts }
+            val historyScope = root.optString("historyScope", "UNKNOWN")
+                .takeIf { it.startsWith("ALL:") || it.startsWith("FROM:") } ?: "UNKNOWN"
+            RemoteMessagePage(
+                messages = parsed,
+                hasMore = root.optBoolean("hasMore", false),
+                supportsServerSearch = supportsServerSearch,
+                historyScope = historyScope,
+                supportsReadReceipts = supportsReadReceipts
+            )
+        }.onFailure {
+            receiptScope?.let { groupReadReceiptSupportByScope.remove(it) }
+        }
     }
     suspend fun markMessagesRead(context:Context,groupId:String,messageIds:List<String>):Result<List<RemoteMessage>> = runCatching {
-        if (!groupReadReceiptsSupported) return@runCatching emptyList()
+        if (groupReadReceiptScope(context, groupId)?.let { groupReadReceiptSupportByScope[it] } != true) return@runCatching emptyList()
         val safeIds=messageIds.distinct().filter { it.matches(Regex("[A-Za-z0-9_-]{8,80}")) }.take(100)
         if(safeIds.isEmpty())return@runCatching emptyList()
         val body=JSONObject().put("messageIds",JSONArray(safeIds))
@@ -196,7 +252,8 @@ object FynxGroupRemoteClient {
         groupId: String,
         message: ChatMessage,
         expectedAccountKey: String? = FynxAuthStore.accountStorageKey(context),
-        requestToken: String? = FynxBackendClient.accessToken(context)
+        requestToken: String? = FynxBackendClient.accessToken(context),
+        onUploadProgress: (Float) -> Unit = {}
     ): Result<RemoteMessage> = sendMutex.withLock {
         runCatching {
             check(FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) {
@@ -204,15 +261,22 @@ object FynxGroupRemoteClient {
             }
             val chatKey = "group_$groupId"
             val persisted = FynxChatStore.load(context, chatKey).firstOrNull { it.id == message.id }
-            var mediaId:String?=message.mediaId?:persisted?.mediaId?:message.attachmentUri?.substringAfterLast('/')?.takeIf{it?.all(Char::isDigit)==true}
+            val pendingMediaKey = "pending_attachment_media_" + message.id
+            val groupPrefs = contentPreferences(context, groupId)
+            var mediaId:String?=message.mediaId?:persisted?.mediaId?:groupPrefs?.getString(pendingMediaKey, null)?:message.attachmentUri?.substringAfterLast('/')?.takeIf{it?.all(Char::isDigit)==true}
             var mediaType = message.attachmentType ?: persisted?.attachmentType
             if (mediaId == null && message.attachmentUri != null) {
                 val uri = Uri.parse(message.attachmentUri!!)
                 val mime=groupAttachmentMimeType(context,uri,mediaType)
                 val uploaded = FynxProductionMessaging.uploadMedia(
-                    context, uri, mime, expectedAccountKey, requestToken
+                    context, uri, mime, expectedAccountKey, requestToken, onUploadProgress
                 ).getOrThrow()
                 mediaId = uploaded.id
+                // Persist before the message POST so a process restart reuses the
+                // uploaded object instead of creating a duplicate media upload.
+                check(groupPrefs?.edit()?.putString(pendingMediaKey, uploaded.id)?.commit() == true) {
+                    "The uploaded attachment could not be saved for retry. Please retry the send."
+                }
                 mediaType = mediaType ?: mime.substringBefore('/')
                 val saved = FynxChatStore.load(context, chatKey)
                 if (saved.any { it.id == message.id }) FynxChatStore.save(context, chatKey, saved.map{if(it.id==message.id)it.copy(mediaId=mediaId,attachmentType=mediaType)else it})
@@ -226,6 +290,10 @@ object FynxGroupRemoteClient {
                 if (mediaId != null) put("attachmentMediaId", mediaId)
                 if (mediaType != null) put("attachmentType", mediaType)
                 if (message.replyToId != null) put("replyToId", message.replyToId)
+                if (message.voiceDurationMs > 0L) put("voiceDurationMs", message.voiceDurationMs)
+                if (message.messageType in setOf("location", "contact")) { put("messageType", message.messageType); put("messagePayload", JSONObject(message.messagePayload)) }
+                val metadata = message.messagePayload.filterKeys { it in setOf("attachmentFileName", "attachmentMimeType", "attachmentByteSize") }
+                if (metadata.isNotEmpty()) put("attachmentMetadata", JSONObject(metadata))
             }
             val result = runCatching {
                 val raw = FynxBackendClient.postJsonForSession(
@@ -233,12 +301,14 @@ object FynxGroupRemoteClient {
                 ).getOrThrow()
                 toRemoteMessage(JSONObject(raw).getJSONObject("message"))
             }
-            result.getOrElse { error ->
+            val accepted = result.getOrElse { error ->
                 if (FynxBackendClient.isRequestSessionCurrent(expectedAccountKey, FynxAuthStore.accountStorageKey(context), requestToken, FynxBackendClient.accessToken(context))) {
                     loadMessages(context, groupId).getOrNull()?.firstOrNull { it.id == message.id }?.let { return@getOrElse it }
                 }
                 throw error
             }
+            groupPrefs?.edit()?.remove(pendingMediaKey)?.commit()
+            accepted
         }
     }
     suspend fun editMessage(context:Context,groupId:String,messageId:String,text:String):Result<RemoteMessage> = messageAction(context,groupId,messageId,JSONObject().apply{put("action","edit");put("text",text)})
@@ -246,6 +316,17 @@ object FynxGroupRemoteClient {
     suspend fun setPinned(context:Context,groupId:String,messageId:String,pinned:Boolean):Result<RemoteMessage> = messageAction(context,groupId,messageId,JSONObject().apply{put("action","pin");put("pinned",pinned)})
     suspend fun deleteMessage(context:Context,groupId:String,messageId:String):Result<RemoteMessage> = messageAction(context,groupId,messageId,JSONObject().apply{put("action","delete")})
     private suspend fun messageAction(context:Context,groupId:String,messageId:String,body:JSONObject):Result<RemoteMessage> = runCatching{toRemoteMessage(JSONObject(FynxBackendClient.patchJson(context,"/api/groups/$groupId/messages/${Uri.encode(messageId)}",body.toString()).getOrThrow()).getJSONObject("message"))}
+
+    fun hasPendingAttachmentMedia(context: Context, groupId: String, messageId: String): Boolean {
+        if (messageId.isBlank()) return false
+        return contentPreferences(context, groupId)?.getString("pending_attachment_media_" + messageId, null)
+            ?.toLongOrNull()?.let { it > 0L } == true
+    }
+
+    fun clearPendingAttachmentMedia(context: Context, groupId: String, messageId: String) {
+        if (messageId.isBlank()) return
+        contentPreferences(context, groupId)?.edit()?.remove("pending_attachment_media_" + messageId)?.commit()
+    }
 
     private fun contentPreferences(context:Context,groupId:String):android.content.SharedPreferences? {
         val account=FynxAuthStore.accountStorageKey(context)?.takeIf{it.isNotBlank()}?:return null
@@ -360,24 +441,28 @@ object FynxGroupRemoteClient {
                     continue
                 }
             }
-            val pending = FynxChatStore.load(context, "group_${group.id}")
-                .filter { it.fromMe && !it.delivered }
+            val chatKey = "group_${group.id}"
+            val pending = FynxChatStore.load(context, chatKey)
+                .filter { it.fromMe && !it.delivered && it.fynxDeliveryState() != FynxMessageDeliveryState.FAILED }
                 .sortedBy { it.timestamp }
             for (message in pending) {
                 if (!sessionIsCurrent()) return completed
-                val result = sendMessage(context, group.id, message, account, requestToken)
+                val sendingMessage = message.copy(messagePayload = message.messagePayload + ("deliveryState" to "sending"))
+                if (!FynxChatStore.updateDeliveryStateDurably(context, chatKey, message.id, "sending", sendingMessage)) break
+                val result = sendMessage(context, group.id, sendingMessage, account, requestToken)
                 if (!sessionIsCurrent()) return completed
                 if (result.isSuccess) {
                     val remote = result.getOrThrow()
-                    FynxChatStore.replaceMessage(
-                        context,
-                        "group_${group.id}",
-                        message.id,
-                        toChatMessage(remote, FynxAuthStore.storedUsername(context).orEmpty(), FynxBackendClient.baseUrl(context))
-                    )
+                    val accepted = toChatMessage(remote, FynxAuthStore.storedUsername(context).orEmpty(), FynxBackendClient.baseUrl(context))
+                    if (!FynxChatStore.replaceMessageDurably(context, chatKey, message.id, accepted)) {
+                        FynxChatStore.updateDeliveryStateDurably(context, chatKey, message.id, "pending", message)
+                        break
+                    }
                     deleteStagedAttachment(context, message.attachmentUri)
                     completed++
                 } else {
+                    val state = if (FynxBackendClient.isOfflineQueueableFailure(result.exceptionOrNull())) "pending" else "failed"
+                    FynxChatStore.updateDeliveryStateDurably(context, chatKey, message.id, state, message)
                     break
                 }
             }
@@ -506,9 +591,47 @@ object FynxGroupRemoteClient {
     private fun toRemoteMessage(o:JSONObject):RemoteMessage {
         val rawId=o.optString("id").trim()
         val safeId=rawId.ifBlank { "group-response-" + o.optLong("timestamp") + "-" + o.optString("senderUsername").hashCode() }
-        return RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList())
+        val messagePayload = o.optJSONObject("messagePayload")?.let { payload -> buildMap { val keys=payload.keys(); while(keys.hasNext()){ val key=keys.next(); val value=payload.opt(key); if(key in setOf("latitude","longitude","displayName","phone","username") && value!=null && value!=JSONObject.NULL) put(key,value.toString()) } } } ?: emptyMap()
+        val attachmentMetadata = o.optJSONObject("attachmentMetadata")?.let { metadata ->
+            buildMap {
+                val keys = metadata.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = metadata.opt(key)
+                    if (key in setOf("attachmentFileName", "attachmentMimeType", "attachmentByteSize") && value != null && value != JSONObject.NULL) put(key, value.toString())
+                }
+            }
+        } ?: emptyMap()
+        return RemoteMessage(safeId,o.optString("text"),o.optString("senderUsername"),o.optLong("timestamp"),o.optString("attachmentMediaId").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentType").takeIf{it.isNotBlank()&&it!="null"},o.optString("attachmentUrl").takeIf{it.isNotBlank()&&it!="null"},o.optString("replyToId").takeIf{it.isNotBlank()&&it!="null"},o.optString("reaction").takeIf{it.isNotBlank()&&it!="null"},o.optBoolean("edited"),o.optBoolean("deleted"),o.optBoolean("pinned"),o.optJSONArray("readBy")?.let { values -> buildList { for(index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) } } ?: emptyList(),o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") && it > 0L },o.optLong("voiceDurationMs").coerceIn(0L,120_000L),attachmentMetadata,o.optString("messageType","text").takeIf { it in setOf("text","location","contact") } ?: "text",messagePayload)
     }
-    fun toChatMessage(m:RemoteMessage,currentUsername:String,baseUrl:String)=ChatMessage(if(m.deleted)"Message deleted" else m.text,m.senderUsername.equals(currentUsername.removePrefix("@"),true),m.id,m.timestamp,delivered=true,read=false,replyToId=m.replyToId,reaction=m.reaction,edited=m.edited,attachmentUri=m.attachmentUrl?.let{if(it.startsWith("http"))it else baseUrl.trimEnd('/')+it},attachmentType=m.attachmentType,senderUsername=m.senderUsername,pinned=m.pinned,deleted=m.deleted,readBy=m.readBy)
+    fun toChatMessage(m: RemoteMessage, currentUsername: String, baseUrl: String): ChatMessage {
+        val fromMe = m.senderUsername.equals(currentUsername.removePrefix("@"), true)
+        // A server-returned group message is confirmed as sent; only a server
+        // reader list may advance it to Read. Do not call server acceptance Delivered.
+        val deliveryState = if (!fromMe) null else if (m.readBy.isNotEmpty()) "read" else "sent"
+        val payload = deliveryState?.let { mapOf("deliveryState" to it) } ?: emptyMap()
+        return ChatMessage(
+            text = if (m.deleted) "Message deleted" else m.text,
+            fromMe = fromMe,
+            id = m.id,
+            timestamp = m.timestamp,
+            delivered = true,
+            read = false,
+            replyToId = m.replyToId,
+            reaction = m.reaction,
+            edited = m.edited,
+            attachmentUri = m.attachmentUrl?.let { if (it.startsWith("http")) it else baseUrl.trimEnd('/') + it },
+            attachmentType = m.attachmentType,
+            voiceDurationMs = m.voiceDurationMs,
+            senderUsername = m.senderUsername,
+            pinned = m.pinned,
+            deleted = m.deleted,
+            readBy = m.readBy,
+            expiresAt = m.expiresAt,
+            messageType = m.messageType,
+            messagePayload = payload + m.attachmentMetadata + m.messagePayload
+        )
+    }
 }
 
 

@@ -1,5 +1,8 @@
 package com.fynx.app.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Close
+
 import android.graphics.BitmapFactory
 import android.content.ContentValues
 import android.provider.MediaStore
@@ -9,6 +12,9 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.content.Intent
+import androidx.core.content.FileProvider
+import android.webkit.MimeTypeMap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -28,6 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +57,22 @@ import java.security.MessageDigest
 
 private const val MAX_REMOTE_MEDIA_BYTES = 12L * 1024L * 1024L
 private const val MAX_REMOTE_MEDIA_CACHE_BYTES = 100L * 1024L * 1024L
+private const val MAX_REMOTE_DOCUMENT_CACHE_BYTES = 50L * 1024L * 1024L
+
+private fun trimRemoteDocumentCache(directory: File, protectedFile: File) {
+    val files = directory.listFiles()?.filter { it.isFile } ?: return
+    var total = files.sumOf { it.length() }
+    if (total <= MAX_REMOTE_DOCUMENT_CACHE_BYTES) return
+    files.asSequence()
+        .filter { it.absolutePath != protectedFile.absolutePath }
+        .sortedBy { it.lastModified() }
+        .forEach { candidate ->
+            if (total > MAX_REMOTE_DOCUMENT_CACHE_BYTES) {
+                val size = candidate.length()
+                if (candidate.delete()) total -= size
+            }
+        }
+}
 
 private fun trimRemoteMediaCache(cacheFile: File) {
     val directory = cacheFile.parentFile ?: return
@@ -68,9 +96,14 @@ private fun resolveFynxMediaUrl(context: android.content.Context, mediaUrl: Stri
     return if (value.startsWith("/")) FynxBackendClient.baseUrl(context) + value else FynxBackendClient.baseUrl(context) + "/" + value
 }
 
+internal fun fynxAccountCacheSegment(accountKey: String): String =
+    MessageDigest.getInstance("SHA-256").digest(accountKey.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
 private fun remoteMediaCacheFile(context: android.content.Context, resolvedUrl: String, extension: String): File? {
     val accountKey = FynxAuthStore.accountStorageKey(context) ?: return null
-    val safeAccount = accountKey.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(80).ifBlank { return null }
+    if (accountKey.isBlank()) return null
+    val safeAccount = fynxAccountCacheSegment(accountKey)
     val directory = File(context.filesDir, "fynx_media_remote_$safeAccount")
     if (!directory.exists() && !directory.mkdirs()) return null
     val digest = MessageDigest.getInstance("SHA-256").digest(resolvedUrl.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -84,7 +117,7 @@ private fun saveRemoteMediaToGallery(context: android.content.Context, source: F
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !source.isFile || source.length() <= 0L) return false
     val accountKey = FynxAuthStore.accountStorageKey(context) ?: return false
     val digest = MessageDigest.getInstance("SHA-256").digest(resolvedUrl.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    val account = accountKey.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").take(80).ifBlank { "account" }
+    val account = fynxAccountCacheSegment(accountKey)
     val savedKey = "${account}_${digest.take(32)}"
     val prefs = context.getSharedPreferences("fynx_auto_saved_media", android.content.Context.MODE_PRIVATE)
     if (prefs.getBoolean(savedKey, false)) return true
@@ -136,6 +169,14 @@ private fun saveRemoteMediaToGallery(context: android.content.Context, source: F
     }
 }
 
+private fun formatFynxMediaTime(milliseconds: Int): String {
+    val totalSeconds = milliseconds.coerceAtLeast(0) / 1000
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+}
+
+internal fun clampFynxMediaSeekPosition(position: Int, duration: Int): Int =
+    position.coerceIn(0, duration.coerceAtLeast(0))
+
 @Composable
 fun FynxRemoteMedia(
     mediaUrl: String,
@@ -148,7 +189,9 @@ fun FynxRemoteMedia(
     autoPlay: Boolean = true,
     playbackActive: Boolean = true,
     allowImagePreview: Boolean = true,
-    autoSaveToGallery: Boolean = false
+    allowVideoPreview: Boolean = false,
+    autoSaveToGallery: Boolean = false,
+    expiresAt: Long? = null
 ) {
     val context = LocalContext.current
     val resolvedUrl = remember(mediaUrl) { resolveFynxMediaUrl(context, mediaUrl) }
@@ -160,7 +203,30 @@ fun FynxRemoteMedia(
     var videoView by remember(resolvedUrl, type) { mutableStateOf<android.widget.VideoView?>(null) }
     var preparedPlayer by remember(resolvedUrl, type) { mutableStateOf<android.media.MediaPlayer?>(null) }
     var videoPlaying by remember(resolvedUrl, type) { mutableStateOf(false) }
-    LaunchedEffect(resolvedUrl, type, reloadNonce, autoSaveToGallery) {
+    val currentBitmap by rememberUpdatedState(bitmap)
+    val currentAnimatedDrawable by rememberUpdatedState(animatedDrawable)
+    val currentLocalFile by rememberUpdatedState(localFile)
+    val currentVideoView by rememberUpdatedState(videoView)
+    LaunchedEffect(resolvedUrl, expiresAt) {
+        val expiry = expiresAt ?: return@LaunchedEffect
+        val remaining = expiry - System.currentTimeMillis()
+        if (remaining > 0L) delay(remaining)
+        withContext(Dispatchers.IO) {
+            remoteMediaCacheFile(context, resolvedUrl, ".media")?.delete()
+            remoteMediaCacheFile(context, resolvedUrl, ".image")?.delete()
+        }
+        currentVideoView?.stopPlayback()
+        currentLocalFile?.delete()
+        currentBitmap?.takeUnless { it.isRecycled }?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            (currentAnimatedDrawable as? AnimatedImageDrawable)?.stop()
+        }
+        bitmap = null
+        animatedDrawable = null
+        localFile = null
+        kind = "error"
+    }
+    LaunchedEffect(resolvedUrl, type, reloadNonce, autoSaveToGallery, expiresAt) {
         kind = "loading"; bitmap = null; animatedDrawable = null; localFile = null; videoView = null; videoPlaying = false
         try {
             val loaded = withContext(Dispatchers.IO) {
@@ -168,6 +234,11 @@ fun FynxRemoteMedia(
                 val extension = if (isKnownVideo) ".media" else ".image"
                 val cacheTarget = remoteMediaCacheFile(context, resolvedUrl, extension)
                 val target = cacheTarget ?: File.createTempFile("fynx_media_", ".media", context.cacheDir)
+                if (expiresAt != null && expiresAt <= System.currentTimeMillis()) {
+                    cacheTarget?.delete()
+                    target.delete()
+                    throw IllegalStateException("This group media has expired")
+                }
                 val result = if (cacheTarget?.exists() == true && cacheTarget.length() in 1..MAX_REMOTE_MEDIA_BYTES) {
                     cacheTarget.setLastModified(System.currentTimeMillis())
                     Result.success(FynxBackendClient.DownloadedMedia(null, cacheTarget.length()))
@@ -180,6 +251,11 @@ fun FynxRemoteMedia(
                     }
                 }
                 result.getOrThrow().let { downloaded ->
+                    if (expiresAt != null && expiresAt <= System.currentTimeMillis()) {
+                        cacheTarget?.delete()
+                        target.delete()
+                        throw IllegalStateException("This group media has expired")
+                    }
                     val contentType = downloaded.contentType.orEmpty()
                     if (autoSaveToGallery) runCatching { saveRemoteMediaToGallery(context, target, contentType, type, resolvedUrl) }
                     val isVideo = isKnownVideo || (type.equals("auto", true) && contentType.startsWith("video/"))
@@ -216,8 +292,6 @@ fun FynxRemoteMedia(
         if (playbackActive && autoPlay) { if (!view.isPlaying) runCatching { view.start(); videoPlaying = true } }
         else if (!playbackActive) { if (view.isPlaying) runCatching { view.pause() }; videoPlaying = false }
     }
-    val currentBitmap by rememberUpdatedState(bitmap)
-    val currentAnimatedDrawable by rememberUpdatedState(animatedDrawable)
     DisposableEffect(resolvedUrl, type) {
         onDispose {
             videoView?.stopPlayback()
@@ -244,16 +318,79 @@ fun FynxRemoteMedia(
                 .then(if (allowImagePreview) Modifier.clickable { showFullScreen = true } else Modifier)
             Image(it.asImageBitmap(), "Open image", imageModifier, contentScale = contentScale)
             if (showFullScreen) {
+                var imageScale by remember(resolvedUrl) { mutableFloatStateOf(1f) }
+                var imageOffset by remember(resolvedUrl) { mutableStateOf(Offset.Zero) }
                 Dialog(onDismissRequest = { showFullScreen = false }) {
                     Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Image(bitmap = it.asImageBitmap(), contentDescription = "Full-screen image", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            Image(
+                                bitmap = it.asImageBitmap(),
+                                contentDescription = "Full-screen image. Pinch to zoom, drag to move, double tap to zoom or reset.",
+                                modifier = Modifier.fillMaxSize()
+                                    .pointerInput(resolvedUrl) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            val nextScale = (imageScale * zoom).coerceIn(1f, 6f)
+                                            imageScale = nextScale
+                                            imageOffset = if (nextScale <= 1f) Offset.Zero else imageOffset + pan
+                                        }
+                                    }
+                                    .pointerInput(resolvedUrl) {
+                                        detectTapGestures(onDoubleTap = {
+                                            if (imageScale > 1f) {
+                                                imageScale = 1f
+                                                imageOffset = Offset.Zero
+                                            } else {
+                                                imageScale = 2.5f
+                                            }
+                                        })
+                                    }
+                                    .graphicsLayer {
+                                        scaleX = imageScale
+                                        scaleY = imageScale
+                                        translationX = imageOffset.x
+                                        translationY = imageOffset.y
+                                    },
+                                contentScale = ContentScale.Fit
+                            )
+                            IconButton(
+                                onClick = { showFullScreen = false },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                                    .background(Color.Black.copy(alpha = 0.56f), CircleShape)
+                            ) {
+                                Icon(Icons.Default.Close, "Close full-screen image", tint = Color.White)
+                            }
                         }
                     }
                 }
             }
         }
         "video" -> localFile?.let { file ->
+            var showFullScreenVideo by remember(file.absolutePath) { mutableStateOf(false) }
+            var fullScreenVideoView by remember(file.absolutePath) { mutableStateOf<android.widget.VideoView?>(null) }
+            var fullScreenVideoPlaying by remember(file.absolutePath) { mutableStateOf(false) }
+            var fullScreenVideoDuration by remember(file.absolutePath) { mutableIntStateOf(0) }
+            var fullScreenVideoPosition by remember(file.absolutePath) { mutableIntStateOf(0) }
+            var fullScreenVideoSeeking by remember(file.absolutePath) { mutableStateOf(false) }
+            var fullScreenVideoSeekPreview by remember(file.absolutePath) { mutableFloatStateOf(0f) }
+            LaunchedEffect(showFullScreenVideo, fullScreenVideoView) {
+                while (showFullScreenVideo) {
+                    fullScreenVideoView?.let { player ->
+                        fullScreenVideoDuration = player.duration.coerceAtLeast(0)
+                        if (!fullScreenVideoSeeking) fullScreenVideoPosition = player.currentPosition.coerceAtLeast(0)
+                        fullScreenVideoPlaying = player.isPlaying
+                    }
+                    delay(250)
+                }
+            }
+            val closeFullScreenVideo = {
+                val position = clampFynxMediaSeekPosition(
+                    fullScreenVideoView?.currentPosition ?: fullScreenVideoPosition,
+                    fullScreenVideoDuration
+                )
+                showFullScreenVideo = false
+                videoView?.seekTo(position)
+                if (playbackActive) videoView?.start()
+            }
             val videoModifier = if (rounded) modifier.clip(RoundedCornerShape(14.dp)) else modifier
             Box(videoModifier) {
                 AndroidView(
@@ -278,10 +415,113 @@ fun FynxRemoteMedia(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-                Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f), shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.Center)) {
-                    IconButton(onClick = { videoView?.let { view -> if (view.isPlaying) { view.pause(); videoPlaying = false } else { view.start(); videoPlaying = true } } }) {
-                        Icon(if (videoPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (videoPlaying) "Pause video" else "Play video", tint = MaterialTheme.colorScheme.onSurface)
+                Surface(
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    IconButton(onClick = {
+                        videoView?.pause()
+                        videoPlaying = false
+                        if (allowVideoPreview) showFullScreenVideo = true else videoView?.start()
+                    }) {
+                        Icon(Icons.Default.PlayArrow, "Open full-screen video", tint = Color.White)
                     }
+                }
+                if (showFullScreenVideo && allowVideoPreview) {
+                    Dialog(onDismissRequest = { closeFullScreenVideo() }) {
+                        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                            Box(Modifier.fillMaxSize()) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        android.widget.VideoView(ctx).apply {
+                                            setVideoPath(file.absolutePath)
+                                            setOnPreparedListener { player ->
+                                                player.isLooping = loopVideo
+                                                fullScreenVideoDuration = player.duration.coerceAtLeast(0)
+                                                fullScreenVideoPosition = 0
+                                                player.start()
+                                                fullScreenVideoPlaying = true
+                                            }
+                                            setOnCompletionListener {
+                                                fullScreenVideoPlaying = false
+                                                onVideoCompleted?.invoke()
+                                            }
+                                            setOnErrorListener { _, _, _ ->
+                                                fullScreenVideoPlaying = false
+                                                true
+                                            }
+                                            fullScreenVideoView = this
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.58f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.align(Alignment.Center)
+                                ) {
+                                    IconButton(onClick = {
+                                        val player = fullScreenVideoView
+                                        if (player?.isPlaying == true) {
+                                            player.pause()
+                                            fullScreenVideoPlaying = false
+                                        } else {
+                                            player?.start()
+                                            fullScreenVideoPlaying = true
+                                        }
+                                    }) {
+                                        Icon(
+                                            if (fullScreenVideoPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            if (fullScreenVideoPlaying) "Pause full-screen video" else "Play full-screen video",
+                                            tint = Color.White
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(formatFynxMediaTime(fullScreenVideoPosition), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                        Slider(
+                                            value = (if (fullScreenVideoSeeking) fullScreenVideoSeekPreview else fullScreenVideoPosition.toFloat())
+                                                .coerceIn(0f, fullScreenVideoDuration.coerceAtLeast(1).toFloat()),
+                                            onValueChange = { value ->
+                                                fullScreenVideoSeeking = true
+                                                fullScreenVideoSeekPreview = value
+                                            },
+                                            onValueChangeFinished = {
+                                                val target = clampFynxMediaSeekPosition(fullScreenVideoSeekPreview.toInt(), fullScreenVideoDuration)
+                                                fullScreenVideoView?.seekTo(target)
+                                                fullScreenVideoPosition = target
+                                                fullScreenVideoSeeking = false
+                                            },
+                                            valueRange = 0f..fullScreenVideoDuration.coerceAtLeast(1).toFloat(),
+                                            enabled = fullScreenVideoDuration > 0,
+                                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+                                        )
+                                        Text(formatFynxMediaTime(fullScreenVideoDuration), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { closeFullScreenVideo() },
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                                        .background(Color.Black.copy(alpha = 0.56f), CircleShape)
+                                ) {
+                                    Icon(Icons.Default.Close, "Close full-screen video", tint = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            DisposableEffect(fullScreenVideoView, showFullScreenVideo) {
+                onDispose {
+                    fullScreenVideoView?.stopPlayback()
+                    fullScreenVideoView = null
                 }
             }
         }
@@ -355,6 +595,122 @@ fun FynxRemoteProfileAvatar(
 
 private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }
 
+
+@Composable
+fun FynxRemoteDocument(
+    mediaUrl: String,
+    modifier: Modifier = Modifier,
+    displayName: String? = null,
+    mimeTypeHint: String? = null,
+    byteSizeHint: Long? = null
+) {
+    val context = LocalContext.current
+    val resolvedUrl = remember(mediaUrl) { resolveFynxMediaUrl(context, mediaUrl) }
+    val scope = rememberCoroutineScope()
+    var opening by remember(resolvedUrl) { mutableStateOf(false) }
+    var error by remember(resolvedUrl) { mutableStateOf<String?>(null) }
+    var sizeLabel by remember(resolvedUrl) { mutableStateOf<String?>(null) }
+    val hintedType = mimeTypeHint?.substringAfter("/")?.uppercase()?.replace("-", " ")
+    val hintedSize = byteSizeHint?.takeIf { it > 0L }?.let {
+        android.text.format.Formatter.formatShortFileSize(context, it)
+    }
+    val metadataHint = listOfNotNull(hintedType, hintedSize).joinToString(" · ").takeIf { it.isNotBlank() }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        onClick = {
+            if (opening) return@Surface
+            val accountKey = FynxAuthStore.accountStorageKey(context)?.trim().orEmpty()
+            if (accountKey.isBlank()) {
+                error = "Sign in to open this file."
+                return@Surface
+            }
+            opening = true
+            error = null
+            scope.launch {
+                try {
+                    val safeAccount = fynxAccountCacheSegment(accountKey)
+                    val directory = File(context.cacheDir, "fynx-documents/$safeAccount")
+                    if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("File cache is unavailable.")
+                    val digest = MessageDigest.getInstance("SHA-256")
+                        .digest(resolvedUrl.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                    val target = File(directory, "fynx_document_${digest.take(32)}")
+                    val mimeFile = File(directory, "fynx_document_${digest.take(32)}.mime")
+                    var mime = mimeFile.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.contains("/") }
+                    if (!target.isFile || target.length() <= 0L) {
+                        val downloaded = downloadRemoteMedia(context, resolvedUrl, target).getOrThrow()
+                        check(FynxAuthStore.accountStorageKey(context)?.trim() == accountKey) {
+                            "Your account changed while the file was downloading."
+                        }
+                        mime = downloaded.contentType?.takeIf { it.contains("/") }
+                            ?: mimeTypeHint?.takeIf { it.contains("/") }
+                            ?: "application/octet-stream"
+                        mimeFile.writeText(mime)
+                        trimRemoteDocumentCache(directory, target)
+                    }
+                    check(FynxAuthStore.accountStorageKey(context)?.trim() == accountKey) {
+                        "Your account changed while the file was opening. Reopen it from the active account."
+                    }
+                    val contentType = mime ?: "application/octet-stream"
+                    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType) ?: "bin"
+                    val openedFile = if (target.extension.isBlank()) {
+                        val withExtension = File(directory, "fynx_document_${digest.take(32)}.$extension")
+                        if (!withExtension.exists()) target.copyTo(withExtension, overwrite = true)
+                        withExtension
+                    } else target
+                    val typeLabel = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                        ?.substringAfter("/")?.uppercase()?.replace("-", " ") ?: extension.uppercase()
+                    val actualSize = openedFile.length().takeIf { it > 0L } ?: byteSizeHint
+                    sizeLabel = actualSize?.let { "$typeLabel · ${android.text.format.Formatter.formatShortFileSize(context, it)}" } ?: typeLabel
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", openedFile)
+                    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentType)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(intent, "Open file"))
+                } catch (failure: Throwable) {
+                    error = when (failure) {
+                        is android.content.ActivityNotFoundException -> "No installed app can open this file type."
+                        else -> failure.message?.takeIf { it.isNotBlank() } ?: "File could not be opened. Tap to retry."
+                    }
+                } finally {
+                    opening = false
+                }
+            }
+        }
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon( Icons.Default.AttachFile, contentDescription = "File attachment", modifier = Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(displayName?.takeIf { it.isNotBlank() } ?: "File attachment", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text(
+                    error ?: sizeLabel?.let { "Tap to open · $it" } ?: metadataHint ?: "Tap to download and open",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                )
+            }
+            if (opening) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text("Open", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+internal fun formatFynxAudioTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L)
+    val seconds = totalSeconds % 60L
+    val minutes = (totalSeconds / 60L) % 60L
+    val hours = totalSeconds / 3600L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
+    else "%d:%02d".format(totalSeconds / 60L, seconds)
+}
+
 @Composable
 fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDurationMs: Long? = null) {
     val context = LocalContext.current
@@ -365,48 +721,136 @@ fun FynxRemoteAudio(mediaUrl: String, modifier: Modifier = Modifier, maxDuration
     var loading by remember(resolvedUrl) { mutableStateOf(false) }
     var error by remember(resolvedUrl) { mutableStateOf<String?>(null) }
     var positionMs by remember(resolvedUrl) { mutableLongStateOf(0L) }
-    var durationMs by remember(resolvedUrl) { mutableLongStateOf(maxDurationMs ?: 0L) }
+    var durationMs by remember(resolvedUrl) { mutableLongStateOf(maxDurationMs?.coerceAtLeast(0L) ?: 0L) }
+    var isSeeking by remember(resolvedUrl) { mutableStateOf(false) }
+    var temporaryAudioFile by remember(resolvedUrl) { mutableStateOf<File?>(null) }
+    val playbackSession = remember(resolvedUrl) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    val activePlayer by rememberUpdatedState(player)
+    val activeTemporaryAudioFile by rememberUpdatedState(temporaryAudioFile)
 
-    DisposableEffect(resolvedUrl) { onDispose { player?.release(); player = null } }
-    LaunchedEffect(playing, player) { while (playing) { positionMs = player?.currentPosition?.toLong() ?: positionMs; delay(120L) } }
+    DisposableEffect(resolvedUrl) {
+        onDispose {
+            playbackSession.set(false)
+            activePlayer?.let { current ->
+                runCatching { current.setOnPreparedListener(null); current.setOnCompletionListener(null); current.setOnErrorListener(null); current.release() }
+            }
+            activeTemporaryAudioFile?.delete()
+        }
+    }
+    LaunchedEffect(playing, player) {
+        while (playing) {
+            if (!isSeeking) positionMs = player?.currentPosition?.toLong() ?: positionMs
+            delay(120L)
+        }
+    }
 
     Row(modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(modifier = Modifier.size(42.dp), shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
             IconButton(enabled = !loading, onClick = {
                 if (playing) { player?.pause(); playing = false; return@IconButton }
-                if (player != null) { player?.start(); playing = true; return@IconButton }
-                loading = true; error = null
+                if (player != null) {
+                    if ((player?.currentPosition ?: 0) >= (player?.duration ?: Int.MAX_VALUE)) { player?.seekTo(0); positionMs = 0L }
+                    player?.start(); playing = true; return@IconButton
+                }
+                loading = true
+                error = null
                 scope.launch {
+                    var createdPlayer: MediaPlayer? = null
+                    var createdTemporaryFile: File? = null
                     try {
+                        val accountKey = FynxAuthStore.accountStorageKey(context)?.takeIf { it.isNotBlank() }
+                            ?: throw IllegalStateException("Sign in to play this voice message.")
                         val cached = remoteMediaCacheFile(context, resolvedUrl, ".audio")
-                        val target = cached ?: File.createTempFile("fynx_audio_", ".audio", context.cacheDir)
+                        if (cached != null && cached.exists() && cached.length() !in 1..MAX_REMOTE_MEDIA_BYTES) cached.delete()
+                        val target = cached ?: File.createTempFile("fynx_audio_", ".audio", context.cacheDir).also { createdTemporaryFile = it }
                         if (cached?.exists() != true) downloadRemoteMedia(context, resolvedUrl, target).getOrThrow()
-                        val next = MediaPlayer().apply {
-                            setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build())
-                            setDataSource(target.absolutePath)
-                            setOnPreparedListener { durationMs = it.duration.toLong(); loading = false; player = it; it.start(); playing = true }
-                            setOnCompletionListener { playing = false }
-                            setOnErrorListener { failedPlayer, _, _ ->
-                                runCatching { failedPlayer.release() }
+                        check(FynxAuthStore.accountStorageKey(context) == accountKey) { "Your account changed while the voice message was downloading." }
+                        if (!playbackSession.get()) { createdTemporaryFile?.delete(); return@launch }
+                        temporaryAudioFile = createdTemporaryFile
+                        val next = MediaPlayer()
+                        createdPlayer = next
+                        player = next
+                        next.setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
+                        next.setDataSource(target.absolutePath)
+                        next.setOnPreparedListener { prepared ->
+                            if (!playbackSession.get()) {
+                                runCatching { prepared.release() }
+                                createdTemporaryFile?.delete()
+                                return@setOnPreparedListener
+                            }
+                            if (FynxAuthStore.accountStorageKey(context) != accountKey) {
+                                runCatching { prepared.release() }
+                                createdTemporaryFile?.delete()
+                                temporaryAudioFile = null
+                                player = null
+                                loading = false
+                                playing = false
+                                error = "Your account changed. Reopen this conversation to play the voice message."
+                                return@setOnPreparedListener
+                            }
+                            durationMs = prepared.duration.toLong().coerceAtLeast(0L)
+                            positionMs = 0L
+                            loading = false
+                            prepared.start()
+                            playing = true
+                        }
+                        next.setOnCompletionListener { completed ->
+                            if (!playbackSession.get()) return@setOnCompletionListener
+                            playing = false
+                            positionMs = durationMs
+                            runCatching { completed.seekTo(0) }
+                        }
+                        next.setOnErrorListener { failedPlayer, _, _ ->
+                            runCatching { failedPlayer.release() }
+                            createdTemporaryFile?.delete()
+                            temporaryAudioFile = null
+                            if (playbackSession.get()) {
                                 if (player === failedPlayer) player = null
                                 loading = false
                                 playing = false
-                                error = "Audio unavailable"
-                                true
+                                error = "Audio unavailable. Tap to retry."
                             }
-                            prepareAsync()
+                            true
                         }
-                        player = next
-                    } catch (t: Throwable) {
-                        player?.let { runCatching { it.release() } }
-                        player = null
-                        loading = false
-                        playing = false
-                        error = t.message ?: "Audio unavailable"
+                        next.prepareAsync()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        createdPlayer?.let { runCatching { it.release() } }
+                        createdTemporaryFile?.delete()
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        createdPlayer?.let { runCatching { it.release() } }
+                        createdTemporaryFile?.delete()
+                        if (playbackSession.get()) {
+                            player = null
+                            loading = false
+                            playing = false
+                            error = failure.message?.takeIf { it.isNotBlank() } ?: "Audio unavailable. Tap to retry."
+                        }
                     }
                 }
-            }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause audio" else "Play audio") }
+            }) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause voice message" else "Play voice message")
+            }
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp)) { LinearProgressIndicator(progress = { if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth()); Text(error ?: "Audio", style = MaterialTheme.typography.labelSmall) }
+        Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Voice message", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                if (loading) CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+            }
+            Slider(
+                value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                onValueChange = { fraction -> isSeeking = true; if (durationMs > 0L) positionMs = (fraction * durationMs).toLong().coerceIn(0L, durationMs) },
+                onValueChangeFinished = { player?.seekTo(positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()); isSeeking = false },
+                enabled = player != null && durationMs > 0L && !loading,
+                modifier = Modifier.fillMaxWidth().height(20.dp)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatFynxAudioTime(positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(error ?: formatFynxAudioTime(durationMs), style = MaterialTheme.typography.labelSmall, color = if (error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            }
+        }
     }
 }

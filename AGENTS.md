@@ -28,6 +28,10 @@ Inspect the latest canonical branch head and open pull requests before starting.
 
 This rule applies equally to every parallel chat, AI agent, and human contributor.
 
+## App-wide consolidated delivery — mandatory for every FYNX scope
+
+The consolidated-delivery rule in `docs/MULTI_CHAT_ENGINEERING_PROTOCOL.md` Section 13 applies to **every feature and service in the FYNX app**, not only Chat/Groups. Every session must inspect its full assigned scope across affected UI, navigation, client, backend, database, providers, configuration, tests, CI and runtime evidence; create one evidence-backed acceptance matrix; group related gaps into the largest coherent reviewable implementation batch; verify the exact head fully; and update the handoff/register. Do not delay delivery with repeated audits or a sequence of tiny pushes for related, discoverable work. Split work only for genuine independent ownership/dependency boundaries or a newly discovered regression/urgent fix. The assignment and owner approval still control scope: do not touch Marketplace unless explicitly authorized.
+
 ## Multi-chat engineering protocol — mandatory for every session
 
 Every ChatGPT conversation, coding agent, and human contributor MUST follow [docs/MULTI_CHAT_ENGINEERING_PROTOCOL.md](docs/MULTI_CHAT_ENGINEERING_PROTOCOL.md) and check [docs/MULTI_CHAT_WORKSTREAM_REGISTER.md](docs/MULTI_CHAT_WORKSTREAM_REGISTER.md) before starting or resuming work.

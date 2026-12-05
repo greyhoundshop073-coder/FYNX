@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app/src/main/java/com/fynx/app/ui"
@@ -38,7 +39,7 @@ for label, filename, needle in checks:
 # User-facing recovery surfaces must not leak raw backend/exception messages.
 for label, filename in [("private conversation", "ConversationPanel.kt"), ("group conversation", "FynxGroupsPanel.kt")]:
     source = (APP / filename).read_text(encoding="utf-8")
-    if "error.message" in source or "it.message" in source:
+    if re.search(r"\berror\.message\b|\bit\.message\b", source):
         raise SystemExit(f"CHAT CLOSURE RED: {label} exposes raw exception text")
 
 print("CHAT CLOSURE GREEN: required private/group chat surfaces, foundations, and friendly recovery errors are present")

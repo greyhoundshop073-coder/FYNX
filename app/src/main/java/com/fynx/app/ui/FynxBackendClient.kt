@@ -5,8 +5,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.net.URL
@@ -112,6 +115,40 @@ object FynxBackendClient {
     fun hasAccessToken(context: Context): Boolean = accessToken(context) != null
     fun isNetworkAvailable(context: Context): Boolean = hasNetwork(context)
     fun isUnauthorizedFailure(error: Throwable): Boolean = generateSequence(error) { it.cause }.any { it is FynxUnauthorizedException }
+
+    /** Only transport failures and explicitly retryable HTTP statuses may enter the offline outbox. */
+    internal fun isOfflineQueueableHttpStatus(status: Int): Boolean =
+        status in setOf(408, 425, 429, 500, 502, 503, 504)
+
+    internal fun isNetworkUnavailableFailure(error: Throwable?): Boolean =
+        generateSequence(error) { it.cause }.any { current ->
+            current is FynxNetworkUnavailableException ||
+                current is UnknownHostException ||
+                current is ConnectException ||
+                current is NoRouteToHostException ||
+                current is SocketException ||
+                current is SocketTimeoutException ||
+                current is InterruptedIOException
+        }
+
+    internal fun isOfflineQueueableFailure(error: Throwable?): Boolean {
+        var current = error
+        while (current != null) {
+            when (current) {
+                is FynxUnauthorizedException -> return false
+                is FynxHttpException -> return isOfflineQueueableHttpStatus(current.status)
+                is FynxNetworkUnavailableException,
+                is UnknownHostException,
+                is ConnectException,
+                is NoRouteToHostException,
+                is SocketException,
+                is SocketTimeoutException,
+                is InterruptedIOException -> return true
+            }
+            current = current.cause
+        }
+        return false
+    }
     suspend fun health(context: Context): Result<String> = get(context, "/health")
     suspend fun get(context: Context, path: String): Result<String> = request(context, "GET", path, null)
     suspend fun postJson(context: Context, path: String, body: String): Result<String> = request(context, "POST", path, body)
@@ -125,7 +162,8 @@ object FynxBackendClient {
         context: Context,
         signedUrl: String,
         mimeType: String,
-        bytes: ByteArray
+        bytes: ByteArray,
+        onProgress: (Float) -> Unit = {}
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             require(bytes.isNotEmpty()) { "The selected media is empty." }
@@ -145,9 +183,9 @@ object FynxBackendClient {
                 try {
                     requestSemaphore.withPermit {
                         if (FynxNetworkQuality.current(context) == FynxNetworkQuality.Level.WEAK) {
-                            weakRequestSemaphore.withPermit { putSignedMediaOnce(context, target, normalizedMime, bytes) }
+                            weakRequestSemaphore.withPermit { putSignedMediaOnce(context, target, normalizedMime, bytes, onProgress) }
                         } else {
-                            putSignedMediaOnce(context, target, normalizedMime, bytes)
+                            putSignedMediaOnce(context, target, normalizedMime, bytes, onProgress)
                         }
                     }
                     completed = Result.success(Unit)
@@ -301,7 +339,7 @@ object FynxBackendClient {
         }
     }
 
-    private suspend fun putSignedMediaOnce(context: Context, target: URL, mimeType: String, bytes: ByteArray) {
+    private suspend fun putSignedMediaOnce(context: Context, target: URL, mimeType: String, bytes: ByteArray, onProgress: (Float) -> Unit) {
         val weakNetwork = FynxNetworkQuality.current(context) == FynxNetworkQuality.Level.WEAK
         val connection = (target.openConnection() as HttpURLConnection).apply {
             requestMethod = "PUT"
@@ -320,7 +358,15 @@ object FynxBackendClient {
         val cancellationHandle = currentCoroutineContext().job.invokeOnCompletion { connection.disconnect() }
         try {
             connection.outputStream.use { output ->
-                output.write(bytes)
+                val chunkSize = 32 * 1024
+                var offset = 0
+                onProgress(0f)
+                while (offset < bytes.size) {
+                    val count = minOf(chunkSize, bytes.size - offset)
+                    output.write(bytes, offset, count)
+                    offset += count
+                    onProgress(offset.toFloat() / bytes.size.toFloat())
+                }
                 output.flush()
             }
             val status = connection.responseCode

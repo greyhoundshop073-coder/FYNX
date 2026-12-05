@@ -143,3 +143,42 @@ Pause and ask the project owner before:
 - accepting a security, privacy, or platform-policy exception.
 
 For ordinary, reversible bug fixes within the assigned scope, investigate and proceed without repeatedly asking the owner to restate known project context.
+
+
+## 12. Consolidated-scope execution — mandatory
+
+The project owner expects complete, grouped engineering delivery rather than repeated micro-fixes and repeated audits of the same scope. This requirement applies to every workstream.
+
+Before the first implementation push for a bounded feature stage, the owner must receive one consolidated investigation covering:
+- All relevant screens, entry points, navigation paths and user journeys.
+- All client components, shared state/stores, API clients/contracts, backend routes/services, database tables/migrations, realtime events, media/storage paths and configuration.
+- Existing tests, CI workflows, runtime fixtures, screenshots and known gaps from earlier PRs/commits.
+- Authorization, account isolation, privacy, retention/expiry, blocking, offline/reconnect, retry/idempotency, loading/empty/error states, accessibility and performance risks.
+- External credentials, live services, emulator/device capabilities and any genuine verification blockers.
+
+Convert that investigation into a single bounded acceptance matrix. Mark each item as implemented, missing, defective, verified, or blocked, and link the evidence. Reuse existing implementations; do not reopen a verified item unless a regression, new requirement, or failed check demonstrates a real reason.
+
+Implementation should then be delivered in the largest coherent, reviewable batch that preserves ownership boundaries. Group related client/backend/schema/test/documentation changes together. Do not push a sequence of isolated fixes when the related defects and tests can be identified before implementation. A narrowly scoped corrective commit is appropriate only when a new failure is actually discovered by a check or runtime test after the consolidated audit.
+
+After pushing, monitor every exact-head workflow to completion. For every failure, inspect the failing job and logs, fix the root cause and rerun the affected suite. Do not start another implementation batch while required checks from the current batch are pending or red. A skipped check is not a pass.
+
+A stage is not complete because a checklist was discussed or a compile passed. Completion requires the acceptance matrix to be satisfied, exact-head CI green, relevant runtime journeys demonstrated, and all unavailable live-only checks explicitly separated from locally verified behavior. When live verification is impossible, finish all safe code, contracts and automated coverage first, record the exact external blocker and owner action, and do not repeatedly re-audit or re-push already verified local work.
+
+At every handoff, update the workstream register and feature handoff with the complete inventory, acceptance matrix, exact commit, test evidence, unresolved blockers and one next action. The replacement session must resume from that record and current GitHub state, not repeat completed discovery.
+
+## 13. App-wide consolidated delivery — applies to every FYNX feature
+
+This is a repository-wide execution rule, not a Chat/Groups-specific rule. It applies to every app surface and service, including (without limitation) onboarding, authentication, profiles, Home/Feed, posts and comments, stories/status, chat and groups, voice/video calls, notifications, More/tools, Marketplace buyer and seller journeys, shops, checkout, delivery, wallet/payments, admin, backend/API/auth, storage/media/realtime, analytics, performance, accessibility, integration and release engineering. The examples do not authorize out-of-scope work: the assignment and owner approval still determine what may be changed. In particular, Marketplace remains untouched unless explicitly authorized.
+
+For every assigned feature or workstream, before the first implementation push of that stage:
+
+1. Inspect the complete user journey and all relevant entry points, screens, navigation, shared components/state, client contracts, backend routes/services, database schema/migrations, external providers, configuration, tests, CI workflows and existing runtime evidence.
+2. Trace cross-feature dependencies and regressions, including authentication/authorization, account and tenant isolation, privacy/retention, offline/reconnect, retry/idempotency, notifications, accessibility, performance and platform-policy implications where relevant.
+3. Build one consolidated acceptance matrix for the entire assigned scope. Each row must be marked **implemented**, **missing**, **defective**, **verified**, or **blocked**, with concrete file/test/CI/runtime evidence and the exact verification still needed.
+4. Identify related gaps, overlapping ownership and shared-contract changes together. Then implement the largest coherent, reviewable batch that safely closes the related gaps. Include the necessary client, backend, schema, migration, tests, configuration, documentation and handoff changes in that batch when they are part of the same outcome.
+5. Do not turn a known, connected body of work into a stream of tiny commits or repeated audits. A small isolated commit is appropriate for a genuinely independent change, an urgent security/data-integrity fix, or a new regression discovered after the consolidated audit; record why it is separate.
+6. Run the complete relevant verification set and monitor exact-head CI to completion before starting the next implementation batch. Inspect and fix root causes of failures; skipped or unavailable checks are not passes. Separate local/contract verification from real live-service verification and state exact blockers honestly.
+7. Update the register and feature handoff with the inventory, acceptance matrix, files/contracts, exact head, checks, runtime evidence, blockers and next action. A replacement session must continue from that evidence and current repository state rather than rediscovering completed work.
+
+Workstream size does not change this standard. A large feature may have several planned stages, but each stage must be internally complete and grouped; splitting is allowed only for genuine ownership/dependency boundaries, not merely to push smaller pieces more frequently. The goal is to reduce total delivery time by finding and closing related work together without sacrificing reviewability, safety or evidence.
+
