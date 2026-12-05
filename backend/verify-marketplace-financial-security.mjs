@@ -12,7 +12,7 @@ const inspection = read('./marketplaceInspectionExpiry.js');
 const checks = [
   ['verification and webhook share one payment transition', reputation.includes('confirmMarketplacePayment') && webhook.includes("confirmMarketplacePayment(client")],
   ['payment transition locks the order row', paymentState.includes('WHERE id=$1') && paymentState.includes('FOR UPDATE')],
-  ['payment transition is idempotent for PAID', paymentState.includes("if (order.status === 'PAID') return { status: 'PAID', idempotent: true }")],
+  ['payment transition is idempotent for PAID', paymentState.includes('isMarketplacePaymentConfirmedStatus(order.status)') && paymentState.includes("'PAID', 'SHIPPED', 'DELIVERED', 'INSPECTION', 'COMPLETED', 'DISPUTED', 'REFUNDED'")],
   ['payment initialization validates provider reference amount and currency', reputation.includes('providerReference !== reference') && reputation.includes('providerAmount !== amount') && reputation.includes('providerCurrency !== String(existing.currency).toUpperCase()')],
   ['payment verification binds provider reference to requested reference', reputation.includes('providerReference === reference')],
   ['payment verification binds provider buyer metadata', reputation.includes('metadataBuyerId === String(order.buyer_id)')],
