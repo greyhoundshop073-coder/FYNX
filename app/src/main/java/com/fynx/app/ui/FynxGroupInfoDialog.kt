@@ -68,7 +68,7 @@ fun FynxGroupInfoDialog(
                     sharedItems=if(nextPage==0)result.items else (sharedItems+result.items).distinctBy{if(category=="links")it.id+":"+it.linkUrl else it.id}
                     page=result.page;hasMore=result.hasMore
                 }
-            }.onFailure{loadError=it.message?:"Unable to load shared content."}
+            }.onFailure{loadError="Shared content could not be loaded. Refresh and try again."}
             loading=false
         }
     }
