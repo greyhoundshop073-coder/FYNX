@@ -190,6 +190,12 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("▼").performClick()
         compose.onNodeWithText("Rivers").performScrollTo().performClick()
         compose.onNodeWithText("Review exact total").performClick()
+        // Quote preview is produced inside a coroutine; wait for its state update before
+        // asserting the fee rows instead of racing the asynchronous Compose recomposition.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Delivery: NGN 1,500.00")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
