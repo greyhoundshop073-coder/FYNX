@@ -182,7 +182,7 @@ export async function notifySocialMentions(pool, { postId, contentId, contentKin
   if (!publicPost.rows[0]) return { notified: 0, skipped: "post is not public" };
   const [author, targets] = await Promise.all([
     pool.query("SELECT username FROM users WHERE id=$1 LIMIT 1", [authorId]),
-    pool.query(\`
+    pool.query(`
       SELECT u.id,u.username
       FROM users u
       WHERE lower(u.username)=ANY($1::text[])
@@ -192,7 +192,7 @@ export async function notifySocialMentions(pool, { postId, contentId, contentKin
           WHERE (b.blocker_id=$2 AND b.blocked_id=u.id)
              OR (b.blocker_id=u.id AND b.blocked_id=$2)
         )
-    \`, [uniqueUsernames, authorId])
+    `, [uniqueUsernames, authorId])
   ]);
   const sourceUsername = author.rows[0]?.username || null;
   let notified = 0;
