@@ -2,7 +2,7 @@ const GIPHY_API_BASE = "https://api.giphy.com/v1";
 const MAX_LIMIT = 24;
 const MAX_OFFSET = 500;
 const REQUEST_TIMEOUT_MS = 10_000;
-const PROVIDER_HOURLY_BUDGET = 90;
+const PROVIDER_HOURLY_BUDGET = Math.min(10_000, Math.max(60, Number(process.env.GIPHY_REQUESTS_PER_HOUR) || 600));
 const SEARCH_CACHE_TTL_MS = 30_000;
 const MEDIA_SOURCE_CACHE_TTL_MS = 60 * 60 * 1000;
 const searchCache = new Map();
@@ -184,8 +184,9 @@ export function registerGiphyRoutes({ app, auth, rateLimit }) {
   }
   const handler = createGiphySearchHandler();
   const mediaHandler = createGiphyMediaHandler();
-  const limiter = rateLimit("giphy", 15);
-  app.get("/api/gifs", limiter, auth, handler);
-  app.get("/api/stickers", limiter, auth, handler);
-  app.get("/api/gifs/media/:id", limiter, auth, mediaHandler);
+  const searchLimiter = rateLimit("giphy-search", 30);
+  const mediaLimiter = rateLimit("giphy-media", 120);
+  app.get("/api/gifs", searchLimiter, auth, handler);
+  app.get("/api/stickers", searchLimiter, auth, handler);
+  app.get("/api/gifs/media/:id", mediaLimiter, auth, mediaHandler);
 }
