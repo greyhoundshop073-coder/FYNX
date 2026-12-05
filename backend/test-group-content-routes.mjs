@@ -220,7 +220,7 @@ try {
   assert.equal(invalidContact.statusCode, 400, "group contact cards must reject missing phone numbers");
 
   const mentionMessageId = randomUUID();
-  const mentionText = `Hi @${memberUsername}, @${adminUsername} and @${outsiderUsername}; email foo@${memberUsername}.example`;
+  const mentionText = `Hi @${memberUsername}. @${adminUsername} and @${outsiderUsername}; email foo@${memberUsername}.example`;
   const mentionSend = await call("POST", messagePath, params, adminId, {
     id: mentionMessageId, text: mentionText
   });
