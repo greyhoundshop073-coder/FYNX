@@ -41,6 +41,15 @@ const invalidResponse = responseRecorder();
 await searchHandler({ path: "/gifs", query: { q: "x".repeat(81) } }, invalidResponse);
 assert.equal(invalidResponse.statusCode, 400);
 
+const stickerResponse = responseRecorder();
+await searchHandler({ path: "/api/stickers", originalUrl: "/api/stickers?q=celebrate", query: { q: "celebrate", limit: "12", offset: "0" } }, stickerResponse);
+assert.equal(stickerResponse.statusCode, 200);
+assert.match(requestedUrl, /\/stickers\/search/);
+
+const invalidMediaId = responseRecorder();
+await mediaHandler({ params: { id: "../evil" }, query: {} }, invalidMediaId);
+assert.equal(invalidMediaId.statusCode, 400);
+
 const missingKey = responseRecorder();
 await createGiphySearchHandler({ apiKey: "" })({ path: "/gifs", query: {} }, missingKey);
 assert.equal(missingKey.statusCode, 503);
