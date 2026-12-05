@@ -1,45 +1,40 @@
-# Current Chat & Groups Delivery Snapshot — 2026-12-03
+# Current Chat & Groups Delivery Snapshot — 2026-12-05
 
 > Read this section first. The historical foundation notes below explain earlier ownership and decisions; they are not the current branch/PR status. Always re-fetch GitHub state before editing.
 
 **Current workstream:** Chat & Groups consolidated delivery  
 **Current branch:** `feat/chat-groups-professional-layout-20261203`  
 **Current PR:** [#638](https://github.com/greyhoundshop073-coder/FYNX/pull/638) → `integration/fynx-single-apk-20261013`  
-**Current branch head:** re-fetch PR #638 before editing; this handoff is updated in the consolidated acceptance batch based on pre-batch head `80ea9593288da646ac63eec787b494ce90df46f1`.  
-**PR state:** open, draft, mergeable, not merged. No release/deploy performed.  
-**Exact-head CI:** all five required runs passed: Push Android Build `47152214292`; PR Android Build `47152228618`; Backend CI `47152228616`; Chat Final Closure `47152228553`; Chat Group Parity + Layout Safety `47152228567`.
+**Current branch head before this documentation update:** `94b24d989817f7ffa41acf040bd3c7245ae0de20`; documentation update commit follows. Re-fetch PR #638 for the final exact head.  
+**PR state:** open, draft, unmerged. GitHub currently reports `mergeable=false`, `mergeable_state=dirty`. The PR's recorded base is `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571`; the integration branch has advanced to `ba8991776b64ce9ba72e9131a2dcc7593d21c610` (two commits). Resolve this drift deliberately with the integration owner before merge; do not overwrite other workstreams.  
+**Latest backend evidence:** Backend CI run `47511122161` passed on commit `98f14982a22e3014ee7b979495b745f4d8f9295e`, including group contact/location/mention route integration tests.  
+**Latest Android/parity/closure evidence before the documentation update:** Android Build `47511859129`, Chat Group Parity + Layout Safety `47511859134`, Chat Final Closure `47511859155` were queued/running on source head `94b24d989817f7ffa41acf040bd3c7245ae0de20`. The documentation update triggers fresh exact-head checks; record those new IDs and inspect every job before declaring green.
 
 ## Owner's working expectation — mandatory
 
-The owner expects professional, consolidated engineering: gather the full scope and relevant information first, identify related gaps together, implement them in one coherent batch, verify the whole batch, and then move forward. Do not repeatedly rediscover or re-list already-known areas, do not drip-feed obvious related fixes as separate commits, and do not reopen verified work without a demonstrated regression or new requirement. When a genuinely new failure is discovered by CI/runtime after the audit, fix its root cause and rerun the affected checks.
+The owner expects professional, consolidated engineering: investigate the actual active user journeys and their connected UI, state, API, backend, persistence, notifications and tests; fix root causes without breaking existing behavior; then verify the full batch. Do not confuse legacy/unwired components with the screen users actually reach. Do not report a feature complete merely because a control or composable exists.
 
-## Current evidence and honest limits
+## Active user-journey repairs in this batch
 
-- Current pre-batch head: `80ea9593288da646ac63eec787b494ce90df46f1`.
-- Exact-head pull-request CI on that head: Backend CI run `47165893379`, Android Build run `47165893406`, Chat Group Parity + Layout Safety run `47165893384`, and Chat Final Closure run `47165893308` — all completed successfully.
-- Android Build executed fast build/test/lint and the emulator instrumentation suite: **104 tests, 0 failed, 1 skipped**. The skipped test was `debugAndroidRuntimeCanReachLiveNeonFunction`. The workflow's separate full-build step was skipped.
-- The same Android job captured Chat/Groups UI screenshots and UI hierarchies using a disposable local fixture. The log explicitly says backend probing was disabled and the capture does not certify server behavior.
-- The Android workflow's full-build condition did not originally include this feature branch. This batch adds explicit PR/push coverage so the final exact-head run must execute the full build/test/lint step in addition to emulator instrumentation.
-- Backend CI exercised private-message pagination/isolation, group search/cursor pagination, group content/membership authorization and route registration. Production backend reachability was skipped.
-- Source review confirmed group expiry, viewer-specific group blocks, history/search/reply/read-receipt filters, shared-content authorization, permissions, invites, member actions, offline retry and account-scoped local persistence are present. See the acceptance matrix for the evidence-to-scope mapping.
-- A real two-account production run for message delivery, read receipts, realtime, FCM and remote media remains **unverified**. Do not call the feature fully live-certified on the strength of local fixtures or green CI.
-- Group calls remain deliberately disabled until genuine multi-party transport exists.
+- **Contact sharing:** Private and active Group conversations use the Android system contact picker, preview the selected contact, optionally match a FYNX username, and send a structured contact card. Both render the same Call (dialer), Save contact (Android contact editor) and View FYNX profile actions. Picker state is scoped to account/conversation, account changes are guarded, and cancellation is preserved.
+- **Group location:** The active Group screen no longer sends a manually typed place string. It requests approximate/precise location permission, gets a fresh current fix, shows a coordinate confirmation and sends a structured location card with a validated Open map action. The shared location helper has a 12-second timeout and rejects stale/future timestamps.
+- **Group `@mentions`:** Suggestions are drawn from current group members; valid mentions are highlighted and tappable to open the member profile. The backend sends a stable-ID group notification only to the named current member, excluding the sender, non-members and blocked pairs. Failed device delivery can retry; devices already marked SENT do not receive duplicate pushes. Existing group notification and per-group mute preferences are retained.
+- **Video notes:** Private and Group message renderers clip video notes to a circle. Group capture retains the `video_note` type and sends no incorrect “Photo” text caption, keeping the circle media-only.
+- **Recovery and drafts:** Raw exception text is no longer exposed by the active private contact picker, Group conversation, Group Settings, Group tools or Group Info. Structured contact/location shares do not overwrite or clear the text composer draft. Group refresh merges against the latest Compose message snapshot so a queued unsent message survives a refresh.
+- **Unavailable group calls:** Multiparty group voice/video calls remain intentionally unavailable until genuine multiparty signaling and media transport exist. The inert Call button was removed; do not represent group calls as working.
 
-## Consolidated audit and implementation batch
+The detailed evidence-to-acceptance mapping is in `docs/CHAT_GROUPS_ACCEPTANCE_MATRIX_20261203.md`.
 
-The full PR #638 changed-file inventory and diff were inspected alongside the active Chat/Groups UI, clients, backend routes, workflow jobs and existing backend/runtime evidence. The current acceptance matrix is `docs/CHAT_GROUPS_ACCEPTANCE_MATRIX_20261203.md`.
+## Exact remaining acceptance
 
-This batch closes a discovered UI/API mismatch in `FynxGroupMembersDialog`:
-- The previous member dialog loaded the account-wide block list, showed “Block unavailable” for new blocks, and used the global unblock endpoint for existing blocks.
-- It now loads the group-scoped block list and authoritative member user IDs, exposes “Block for me” / “Unblock for me” for other members, and calls only `FynxGroupRemoteClient.blockMember/unblockMember`.
-- Member/block reads and block mutations are checked against the initiating account key and access token so a late response cannot update a different signed-in account's dialog.
-- The Chat/Groups parity gate now asserts this group-scoped behavior and rejects the old global-block wiring.
+- Wait for Android Build, Chat Group Parity + Layout Safety and Chat Final Closure on the final exact PR head; inspect logs, not only the summary badge.
+- Run approved two-account/device journeys for private/group message delivery, receipts, reconnect, contact picker/card handoff, `@mention` FCM delivery/suppression, GPS permission/current fix/map handoff, camera/microphone/video-note recording/playback, protected remote media and account switching.
+- Test process-kill/offline recovery on a physical device. Local fixture screenshots and CI do not certify production backend behavior.
+- Resolve the two-commit integration branch drift with the integration owner and rerun exact-head checks after conflict resolution.
+- Keep PR #638 open and unmerged. Do not merge, release, deploy or publish an APK without explicit owner approval. Marketplace production code remains outside this workstream and untouched.
 
-The matrix separates implementation/source coverage, backend contract tests, local emulator capture and live-service verification. Do not reopen already implemented capabilities unless the new CI/runtime evidence reveals a regression.
+**Guardrails:** Do not take over Wallet/Paystack/CAC, Home/Feed, Marketplace or other parallel workstreams. Do not merge PR #638, release, deploy, or publish a canonical APK without explicit owner approval.
 
-**Remaining acceptance gate:** run the complete relevant CI on the final exact PR head and inspect every job. Confirm the member-block change compiles and passes the parity gate. Live two-account delivery/receipts/realtime/FCM/media remain blocked until a deliberately enabled authenticated backend test is run with valid test accounts and services. No fabricated production evidence.
-
-**Guardrails:** Do not touch Marketplace. Do not merge PR #638, release, deploy, or publish a canonical APK without explicit owner approval.
 ---
 
 # FYNX Chat & Groups Foundation — Cross-Chat Handoff
