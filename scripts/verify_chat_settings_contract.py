@@ -61,7 +61,7 @@ checks = {
         "messageType==='gif'" in group_routes and "messagePayload.giphyId" in group_routes and "messageType==='sticker'" in group_routes,
         "messageType==='gif')&&!groupSettings.send_media" in group_routes and "GROUP_SEND_MEDIA_DISABLED" in group_routes,
         'groupHistory' in group_routes and 'ON CONFLICT(id) DO NOTHING' in group_routes,
-        'messageType: "gif"' in group_tests and "messageType: \"sticker\"" in group_tests and "invalid GIPHY media IDs" in group_tests,
+        'messageType: "gif"' in group_tests and "messageType: \"sticker\"" in group_tests and "malformed GIPHY media IDs" in group_tests,
     ],
     "Group Chat sends and renders FYNX Essentials stickers as structured messages": [
         'messageType = "sticker"' in groups and 'messagePayload = mapOf("emoji" to sticker, "pack" to "FYNX Essentials")' in groups,
