@@ -1616,11 +1616,13 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                                         if (contactUsername.isNotBlank()) Text("@$contactUsername", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                                     }
                                                 }
-                                                if (contactUsername.isNotBlank()) {
-                                                    TextButton(onClick = { onOpenProfile(contactUsername) }, modifier = Modifier.fillMaxWidth()) {
-                                                        Text("View FYNX profile")
-                                                    }
-                                                }
+                                                FynxSharedContactActions(
+                                                    displayName = contactName,
+                                                    phone = contactPhone,
+                                                    username = contactUsername,
+                                                    onOpenProfile = onOpenProfile,
+                                                    onError = { networkError = it }
+                                                )
                                             }
                                         }
                                     } else if (message.messageType == "poll") {
