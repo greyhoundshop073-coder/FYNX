@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -1827,14 +1828,21 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         }
                                     }
                                 } else if (message.text.isNotBlank() && message.attachmentType != "audio") {
-                                    Text(
-                                        buildFynxGroupMentionAnnotatedString(
-                                            message.text,
-                                            selectedGroup?.members?.map { it.username }.orEmpty(),
-                                            MaterialTheme.colorScheme.primary
+                                    val mentionText = buildFynxGroupMentionAnnotatedString(
+                                        message.text,
+                                        selectedGroup?.members?.map { it.username }.orEmpty(),
+                                        MaterialTheme.colorScheme.primary
+                                    )
+                                    ClickableText(
+                                        text = mentionText,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            color = glassPalette.messageText,
+                                            fontSize = messageTextSizeSp.sp
                                         ),
-                                        color = glassPalette.messageText,
-                                        fontSize = messageTextSizeSp.sp
+                                        onClick = { offset ->
+                                            mentionText.getStringAnnotations("fynx_group_mention", offset, offset)
+                                                .firstOrNull()?.let { annotation -> onOpenProfile(annotation.item) }
+                                        }
                                     )
                                 }
                                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
