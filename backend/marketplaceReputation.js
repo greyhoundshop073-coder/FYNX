@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { confirmMarketplacePayment } from './marketplacePaymentState.js';
+import { confirmMarketplacePayment, isMarketplacePaymentConfirmedStatus } from './marketplacePaymentState.js';
 import { ensureMarketplaceSchemaForPool } from './marketplaceSchema.js';
 
 export function registerMarketplaceReputationRoutes({ app, pool, auth }) {
@@ -676,7 +676,7 @@ export function registerMarketplaceReputationRoutes({ app, pool, auth }) {
           return res.status(409).json({ error: 'checkout group accounting does not reconcile' });
         }
 
-        if (group.status === 'PAID' && children.every((row) => row.status === 'PAID')) {
+        if (group.status === 'PAID' && children.every((row) => isMarketplacePaymentConfirmedStatus(row.status))) {
           await client.query('COMMIT');
           return res.json({ verified: true, idempotent: true, checkoutId: String(group.id), status: 'PAID', currency: String(group.currency).toUpperCase(), amountSubunit: expectedAmount });
         }

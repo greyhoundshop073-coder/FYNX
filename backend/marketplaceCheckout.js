@@ -37,7 +37,7 @@ export function registerMarketplaceCheckoutRoutes({ app, pool, auth }) {
     const listingId = parsePositiveInt(req.body?.listingId); const quantity = parsePositiveInt(req.body?.quantity); const fulfillmentMethod = normalizeMethod(req.body?.fulfillmentMethod);
     if (!listingId || !quantity || !fulfillmentMethod) return res.status(400).json({ error: 'listing, quantity and fulfillment method are required' });
     const shippingAddress = fulfillmentMethod === 'DELIVERY' ? normalizeAddress(req.body?.shippingAddress) : null;
-    if (fulfillmentMethod === 'DELIVERY' && !shippingAddress) return res.status(400).json({ error: 'delivery requires name, phone and address' });
+    if (fulfillmentMethod === 'DELIVERY' && (!shippingAddress || !shippingAddress.city || !shippingAddress.state)) return res.status(400).json({ error: 'delivery requires name, phone, street address, city and Nigerian state', code: 'INVALID_DELIVERY_ADDRESS' });
     const client = await pool.connect();
     try {
       await ensureMarketplaceShippingSchema(pool);
@@ -126,8 +126,8 @@ export function registerMarketplaceCheckoutRoutes({ app, pool, auth }) {
     if (new Set(normalizedItems.map((item) => item.listingId)).size !== normalizedItems.length) {
       return res.status(400).json({ error: 'a listing may appear only once in a multi-product checkout' });
     }
-    if (normalizedItems.some((item) => item.fulfillmentMethod === 'DELIVERY' && !item.shippingAddress)) {
-      return res.status(400).json({ error: 'delivery items require name, phone and address' });
+    if (normalizedItems.some((item) => item.fulfillmentMethod === 'DELIVERY' && (!item.shippingAddress || !item.shippingAddress.city || !item.shippingAddress.state))) {
+      return res.status(400).json({ error: 'delivery items require name, phone, street address, city and Nigerian state', code: 'INVALID_DELIVERY_ADDRESS' });
     }
 
     const client = await pool.connect();

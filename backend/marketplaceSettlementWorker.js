@@ -1,7 +1,7 @@
 import { getFynxDatabasePool } from "./databasePool.js";
 import pg from 'pg';
 import { settleBuyerWalletMarketplaceOrder } from './buyerWalletMarketplace.js';
-import { marketplacePayoutsEnabled, marketplacePayoutsNotice } from './marketplacePayoutEligibility.js';
+import { marketplacePayoutsEnabled, marketplacePayoutsNotice, marketplacePayoutCurrencyNotice } from './marketplacePayoutEligibility.js';
 
 const { Pool } = pg;
 
@@ -217,6 +217,20 @@ async function initiatePayout(payload) {
     // second transfer. Paystack explicitly recommends retrying with the same reference.
     const reference = payoutReferenceForOperation(operation);
     let existingTransfer = await verifyTransferByReference(reference);
+    // A prior attempt may have reached Paystack before FYNX saved its provider
+    // reference. Always reconcile that deterministic reference first. Only
+    // fail a legacy unsupported-currency operation when no provider transfer
+    // exists; never release escrow for a transfer that may already have moved.
+    const currencyNotice = marketplacePayoutCurrencyNotice(operation.currency);
+    if (!existingTransfer.found && currencyNotice) {
+      await client.query('BEGIN');
+      const current = (await client.query(`SELECT * FROM marketplace_financial_operations WHERE id=$1 FOR UPDATE`, [operation.id])).rows[0];
+      if (current?.status === 'PENDING' && !current.provider_reference) {
+        await markPayoutFailed(client, current, currencyNotice);
+      }
+      await client.query('COMMIT');
+      return;
+    }
     let response;
     let data;
     if (existingTransfer.found) {

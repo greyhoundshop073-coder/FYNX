@@ -69,7 +69,7 @@ internal fun NigerianStatePicker(
     onValueChange: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier = modifier) {
         OutlinedTextField(
             value = value,
             onValueChange = {},
@@ -77,14 +77,13 @@ internal fun NigerianStatePicker(
             enabled = enabled,
             label = { Text(label) },
             singleLine = true,
-            modifier = modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("fynx-nigerian-state-picker-value").semantics { contentDescription = "$label: $value" },
             trailingIcon = {
                 Box {
                     TextButton(
                         onClick = { expanded = true },
                         enabled = enabled,
-                        modifier = Modifier
-                            .testTag("marketplace-state-picker-open")
+                        modifier = Modifier.testTag("marketplace-state-picker-open")
                             .semantics { contentDescription = "Choose $label" }
                     ) {
                         Text("▼", style = MaterialTheme.typography.labelMedium)
@@ -92,9 +91,9 @@ internal fun NigerianStatePicker(
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         FYNX_NIGERIAN_STATES.forEach { state ->
                             DropdownMenuItem(
+                                modifier = Modifier.testTag("marketplace-state-option-$state"),
                                 text = { Text(state) },
-                                onClick = { onValueChange(state); expanded = false },
-                                modifier = Modifier.testTag("marketplace-state-option-$state")
+                                onClick = { onValueChange(state); expanded = false }
                             )
                         }
                     }

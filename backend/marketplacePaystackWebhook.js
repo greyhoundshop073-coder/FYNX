@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { confirmMarketplacePayment } from './marketplacePaymentState.js';
+import { confirmMarketplacePayment, isMarketplacePaymentConfirmedStatus } from './marketplacePaymentState.js';
 import { handleBuyerWalletPaystackEvent, reconcileBuyerWalletTransferEvent } from './buyerWallet.js';
 import { settleBuyerWalletMarketplaceOrder } from './buyerWalletMarketplace.js';
 
@@ -121,7 +121,20 @@ async function reconcileRefundEvent(client, eventName, refund) {
   return true;
 }
 
-async function reconcileTransferEvent(client, eventName, transfer) {
+export function marketplacePayoutWebhookAccountingMatches(operation, escrow) {
+  const operationAmount = Number(operation?.amount);
+  const marketplaceFee = Number(operation?.metadata?.marketplaceFee ?? 0);
+  const escrowAmount = Number(escrow?.amount);
+  const operationCurrency = String(operation?.currency || '').trim().toUpperCase();
+  const escrowCurrency = String(escrow?.currency || '').trim().toUpperCase();
+  return Boolean(escrow && Number.isFinite(operationAmount) && operationAmount > 0
+    && Number.isFinite(marketplaceFee) && marketplaceFee >= 0
+    && Number.isFinite(escrowAmount) && escrowAmount > 0
+    && operationCurrency && operationCurrency === escrowCurrency
+    && Math.round((operationAmount + marketplaceFee) * 100) === Math.round(escrowAmount * 100));
+}
+
+export async function reconcileTransferEvent(client, eventName, transfer) {
   const reference = typeof transfer?.reference === 'string' ? transfer.reference.trim() : '';
   const transferCode = typeof transfer?.transfer_code === 'string' ? transfer.transfer_code.trim() : '';
   if (!reference && !transferCode) return false;
@@ -133,32 +146,90 @@ async function reconcileTransferEvent(client, eventName, transfer) {
   `, [reference || null, transferCode || null]);
   const operation = operationResult.rows[0];
   if (!operation) return false;
+  const operationStatus = String(operation.status || '').toUpperCase();
+  if (operationStatus === 'SUCCEEDED' || operationStatus === 'BLOCKED') return true;
+  if (!['PENDING', 'FAILED'].includes(operationStatus)) return true;
+  if (operationStatus === 'FAILED' && eventName !== 'transfer.success') return true;
+
   const providerStatus = String(transfer?.status || '').toLowerCase();
   const eventReference = reference || transferCode;
-  const metadata = { ...(operation.metadata || {}), transferEvent: eventName, transferStatus: providerStatus, transferReference: reference || null, transferCode: transferCode || null, transferUpdatedAt: new Date().toISOString() };
-  const providerAmount = Number(transfer?.amount), expectedAmount = amountSubunit(operation.amount, operation.currency), providerCurrency = String(transfer?.currency || '').toUpperCase();
-  if (!(Number.isFinite(providerAmount) && expectedAmount !== null && providerAmount === expectedAmount) || providerCurrency !== String(operation.currency || '').toUpperCase()) {
-    await client.query(`UPDATE marketplace_financial_operations SET status='BLOCKED',failure_reason=$1,metadata=$2::jsonb,updated_at=NOW() WHERE id=$3 AND status='PENDING'`, ['Paystack transfer webhook amount or currency does not match payout operation', JSON.stringify({ ...metadata, providerAmount, expectedAmount, providerCurrency }), operation.id]);
-    await client.query(`UPDATE marketplace_escrows SET status='DISPUTED',updated_at=NOW() WHERE order_id=$1 AND status='RELEASE_PENDING'`, [operation.order_id]);
+  const metadata = { ...(operation.metadata || {}), transferEvent: eventName, transferStatus: providerStatus,
+    transferReference: reference || null, transferCode: transferCode || null, transferUpdatedAt: new Date().toISOString() };
+  const expectedEventStatus = {
+    'transfer.success': 'success',
+    'transfer.failed': 'failed',
+    'transfer.reversed': 'reversed'
+  }[eventName];
+  if (expectedEventStatus && providerStatus !== expectedEventStatus) {
+    await client.query(`UPDATE marketplace_financial_operations SET status='BLOCKED',failure_reason=$1,metadata=$2::jsonb,updated_at=NOW()
+      WHERE id=$3 AND status IN ('PENDING','FAILED')`, [
+      'Paystack transfer webhook event and transfer status do not agree; manual financial reconciliation is required',
+      JSON.stringify({ ...metadata, expectedEventStatus, payoutSuccessNeedsManualReconciliation: true }),
+      operation.id
+    ]);
+    await client.query(`UPDATE marketplace_escrows SET status='DISPUTED',updated_at=NOW()
+      WHERE order_id=$1 AND status IN ('HELD','RELEASE_ELIGIBLE','RELEASE_PENDING')`, [operation.order_id]);
     return true;
   }
+  const providerAmount = Number(transfer?.amount);
+  const expectedAmount = amountSubunit(operation.amount, operation.currency);
+  const providerCurrency = String(transfer?.currency || '').trim().toUpperCase();
+  if (!(Number.isFinite(providerAmount) && expectedAmount !== null && providerAmount === expectedAmount)
+      || providerCurrency !== String(operation.currency || '').trim().toUpperCase()) {
+    await client.query(`UPDATE marketplace_financial_operations SET status='BLOCKED',failure_reason=$1,metadata=$2::jsonb,updated_at=NOW()
+      WHERE id=$3 AND status IN ('PENDING','FAILED')`, [
+      'Paystack transfer webhook amount or currency does not match payout operation',
+      JSON.stringify({ ...metadata, providerAmount, expectedAmount, providerCurrency, payoutSuccessNeedsManualReconciliation: eventName === 'transfer.success' }),
+      operation.id
+    ]);
+    await client.query(`UPDATE marketplace_escrows SET status='DISPUTED',updated_at=NOW()
+      WHERE order_id=$1 AND status IN ('HELD','RELEASE_ELIGIBLE','RELEASE_PENDING')`, [operation.order_id]);
+    return true;
+  }
+
   if (eventName === 'transfer.success') {
-    await client.query(`UPDATE marketplace_financial_operations SET status='SUCCEEDED',provider_reference=COALESCE($1,provider_reference),failure_reason=NULL,metadata=$2::jsonb,updated_at=NOW() WHERE id=$3 AND status='PENDING'`, [eventReference || null, JSON.stringify(metadata), operation.id]);
     const escrow = (await client.query(`SELECT id,amount,currency,status FROM marketplace_escrows WHERE order_id=$1 FOR UPDATE`, [operation.order_id])).rows[0];
-    if (escrow?.status === 'RELEASE_PENDING') {
-      const operationAmount = Number(operation.amount), marketplaceFee = Number(operation.metadata?.marketplaceFee || 0), escrowAmount = Number(escrow.amount);
-      if (!Number.isFinite(operationAmount) || !Number.isFinite(marketplaceFee) || Math.round((operationAmount + marketplaceFee) * 100) / 100 !== escrowAmount) {
-        await client.query(`UPDATE marketplace_financial_operations SET status='BLOCKED',failure_reason=$1,updated_at=NOW() WHERE id=$2`, ['payout settlement accounting does not reconcile with the protected escrow', operation.id]);
-        await client.query(`UPDATE marketplace_escrows SET status='DISPUTED',updated_at=NOW() WHERE id=$1 AND status='RELEASE_PENDING'`, [escrow.id]);
-        return true;
-      }
-      await client.query(`UPDATE marketplace_escrows SET status='RELEASED',released_at=COALESCE(released_at,NOW()),updated_at=NOW() WHERE id=$1 AND status='RELEASE_PENDING'`, [escrow.id]);
-      await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'seller_payout','RELEASE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, operation.order_id, operationAmount, escrow.currency, `PAYOUT-RELEASE-${operation.order_id}`, JSON.stringify({ provider: 'paystack', providerReference: eventReference, providerStatus, protectedAmount: escrowAmount, sellerNetAmount: operationAmount, marketplaceFee })]);
-      if (marketplaceFee > 0) await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'fynx_marketplace_fee','FEE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, operation.order_id, marketplaceFee, escrow.currency, `MARKETPLACE-FEE-${operation.order_id}`, JSON.stringify({ provider: 'paystack', providerReference: eventReference, feePolicy: operation.metadata?.feePolicy || null, feePolicyVersion: operation.metadata?.feePolicyVersion || null })]);
+    if (!escrow || escrow.status !== 'RELEASE_PENDING') {
+      await client.query(`UPDATE marketplace_financial_operations SET status='BLOCKED',failure_reason=$1,metadata=$2::jsonb,updated_at=NOW()
+        WHERE id=$3 AND status IN ('PENDING','FAILED')`, [
+        'Paystack confirmed seller transfer but escrow was not release-pending; manual financial reconciliation is required',
+        JSON.stringify({ ...metadata, payoutSuccessNeedsManualReconciliation: true, observedEscrowStatus: escrow?.status || 'MISSING' }),
+        operation.id
+      ]);
+      await client.query(`UPDATE marketplace_escrows SET status='DISPUTED',updated_at=NOW()
+        WHERE order_id=$1 AND status IN ('HELD','RELEASE_ELIGIBLE','RELEASE_PENDING')`, [operation.order_id]);
+      return true;
     }
+    if (!marketplacePayoutWebhookAccountingMatches(operation, escrow)) {
+      await client.query(`UPDATE marketplace_financial_operations SET status='BLOCKED',failure_reason=$1,metadata=$2::jsonb,updated_at=NOW()
+        WHERE id=$3 AND status IN ('PENDING','FAILED')`, [
+        'payout settlement accounting does not reconcile with the protected escrow',
+        JSON.stringify({ ...metadata, payoutSuccessNeedsManualReconciliation: true, escrowAmount: Number(escrow.amount), escrowCurrency: String(escrow.currency || '').toUpperCase() }),
+        operation.id
+      ]);
+      await client.query(`UPDATE marketplace_escrows SET status='DISPUTED',updated_at=NOW() WHERE id=$1 AND status='RELEASE_PENDING'`, [escrow.id]);
+      return true;
+    }
+    const operationAmount = Number(operation.amount), marketplaceFee = Number(operation.metadata?.marketplaceFee || 0), escrowAmount = Number(escrow.amount);
+    await client.query(`UPDATE marketplace_financial_operations SET status='SUCCEEDED',provider_reference=COALESCE($1,provider_reference),failure_reason=NULL,metadata=$2::jsonb,updated_at=NOW()
+      WHERE id=$3 AND status IN ('PENDING','FAILED')`, [eventReference || null, JSON.stringify(metadata), operation.id]);
+    await client.query(`UPDATE marketplace_escrows SET status='RELEASED',released_at=COALESCE(released_at,NOW()),updated_at=NOW()
+      WHERE id=$1 AND status='RELEASE_PENDING'`, [escrow.id]);
+    await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata)
+      VALUES ($1,$2,'seller_payout','RELEASE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [
+      escrow.id, operation.order_id, operationAmount, escrow.currency, `PAYOUT-RELEASE-${operation.order_id}`,
+      JSON.stringify({ provider: 'paystack', providerReference: eventReference, providerStatus, protectedAmount: escrowAmount, sellerNetAmount: operationAmount, marketplaceFee })
+    ]);
+    if (marketplaceFee > 0) await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata)
+      VALUES ($1,$2,'fynx_marketplace_fee','FEE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [
+      escrow.id, operation.order_id, marketplaceFee, escrow.currency, `MARKETPLACE-FEE-${operation.order_id}`,
+      JSON.stringify({ provider: 'paystack', providerReference: eventReference, feePolicy: operation.metadata?.feePolicy || null, feePolicyVersion: operation.metadata?.feePolicyVersion || null })
+    ]);
     await settleBuyerWalletMarketplaceOrder(client, operation.order_id);
   } else if (eventName === 'transfer.failed' || eventName === 'transfer.reversed') {
-    await client.query(`UPDATE marketplace_financial_operations SET status='FAILED',provider_reference=COALESCE($1,provider_reference),failure_reason=$2,metadata=$3::jsonb,updated_at=NOW() WHERE id=$4 AND status='PENDING'`, [eventReference || null, `Paystack transfer ${eventName === 'transfer.reversed' ? 'reversed' : 'failed'}`, JSON.stringify(metadata), operation.id]);
+    if (operationStatus !== 'PENDING') return true;
+    await client.query(`UPDATE marketplace_financial_operations SET status='FAILED',provider_reference=COALESCE($1,provider_reference),failure_reason=$2,metadata=$3::jsonb,updated_at=NOW()
+      WHERE id=$4 AND status='PENDING'`, [eventReference || null, `Paystack transfer ${eventName === 'transfer.reversed' ? 'reversed' : 'failed'}`, JSON.stringify(metadata), operation.id]);
     await client.query(`UPDATE marketplace_escrows SET status='RELEASE_ELIGIBLE',updated_at=NOW() WHERE order_id=$1 AND status='RELEASE_PENDING'`, [operation.order_id]);
   }
   return true;
@@ -245,7 +316,7 @@ export function registerMarketplacePaystackWebhook({ app, pool }) {
         const childCurrencyValid = children.length > 0 && children.every((row) => String(row.currency || '').toUpperCase() === String(group.currency || '').toUpperCase());
         const valid = transaction.status === 'success' && String(transaction.reference) === reference && expectedAmount !== null && expectedAmount === paidAmount && paidCurrency === String(group.currency).toUpperCase() && metadataCheckoutId === String(group.id) && metadataBuyerId === String(group.buyer_id) && Math.round(childTotal * 100) / 100 === Number(group.buyer_total) && childCurrencyValid;
         if (!valid) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'checkout group payment data does not match' }); }
-        if (group.status === 'PAID' && children.every((row) => row.status === 'PAID')) { await client.query('COMMIT'); return res.status(200).json({ received: true, matched: true, idempotent: true, status: 'PAID', checkoutId: String(group.id) }); }
+        if (group.status === 'PAID' && children.every((row) => isMarketplacePaymentConfirmedStatus(row.status))) { await client.query('COMMIT'); return res.status(200).json({ received: true, matched: true, idempotent: true, status: 'PAID', checkoutId: String(group.id) }); }
         const providerFee = Number(transaction.fees);
         if (!Number.isFinite(providerFee) || providerFee < 0) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'checkout group payment provider fee is invalid' }); }
         const feeCents = Math.round(providerFee);
