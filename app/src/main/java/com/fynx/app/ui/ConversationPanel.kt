@@ -75,9 +75,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     val context = LocalContext.current
     val currentAccountKey = FynxAuthStore.accountStorageKey(context)
     val screenWidthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
-    val messageBubbleMaxWidth = (screenWidthDp.dp * 0.82f).coerceAtMost(360.dp)
+    val messageBubbleMaxWidth = (screenWidthDp.dp * FynxConversationPreferences.chatBubbleWidth(context, chat.username)).coerceAtMost(420.dp)
     val voiceNoteMaxWidth = (screenWidthDp.dp * 0.68f).coerceAtMost(300.dp)
-    val glassThemeId = FynxGlassThemeId.entries.firstOrNull { it.label == FynxConversationPreferences.chatWallpaper(context, chat.username) } ?: FynxGlassThemeId.PURE_BLACK
+    val selectedChatTheme = FynxGlassThemeId.entries.firstOrNull { it.label == FynxConversationPreferences.chatWallpaper(context, chat.username) } ?: FynxGlassThemeId.PURE_BLACK
+    val glassThemeId = if (FynxConversationPreferences.chatNightMode(context, chat.username) && selectedChatTheme == FynxGlassThemeId.LIGHT) FynxGlassThemeId.AURORA else selectedChatTheme
     val glassPalette = fynxGlassPalette(glassThemeId)
     val messageTextSizeSp = FynxConversationPreferences.chatTextSizeSp(context, chat.username)
     var messageStyle by remember { mutableStateOf(FynxPreferencesStore.loadSettingsMessageStyle(context)) }
@@ -91,7 +92,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
     }
     val messageHorizontalPadding = when (messageStyle) { "Compact" -> 7.dp; "Comfortable" -> 13.dp; else -> 9.dp }
     val messageVerticalPadding = when (messageStyle) { "Compact" -> 3.dp; "Comfortable" -> 8.dp; else -> 5.dp }
-    val messageCornerRadius = when (messageStyle) { "Compact" -> 12.dp; "Comfortable" -> 21.dp; else -> 16.dp }
+    val messageCornerRadius = FynxConversationPreferences.chatBubbleCornerRadius(context, chat.username).dp
     val bubbleTransparency = FynxConversationPreferences.chatBubbleTransparency(context, chat.username)
     val bubbleLighting = FynxConversationPreferences.chatBubbleLighting(context, chat.username)
     val bubbleGradient = FynxConversationPreferences.chatBubbleGradient(context, chat.username)
@@ -1248,7 +1249,14 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         }.padding(vertical = 3.dp),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        color = glassPalette.messageText,
+                        color = when (FynxConversationPreferences.chatNameColor(context, chat.username)) {
+                            "Violet" -> Color(0xFF8B5CF6)
+                            "Emerald" -> Color(0xFF059669)
+                            "Coral" -> Color(0xFFEF647A)
+                            "Gold" -> Color(0xFFD69A20)
+                            "Auto" -> glassPalette.messageText
+                            else -> Color(0xFF2695D6)
+                        },
                         maxLines = 1
                     )
                     Text(
