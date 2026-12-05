@@ -1,4 +1,4 @@
-const BASE_URL = (process.env.FYNX_PRODUCTION_BASE_URL || "").trim().replace(/\/$/, "");
+const BASE_URL = (process.env.FYNX_PRODUCTION_BACKEND_URL || "").trim().replace(/\/$/, "");
 // Keep certification strict: require an explicitly configured production URL,
 // then verify health and all core readiness dependencies without exposing secrets.
 const TIMEOUT_MS = 120_000;
@@ -9,7 +9,7 @@ const TESTING_HOSTS = new Set([
   "fynx-backend-testing-testing.up.railway.app",
 ]);
 
-if (!BASE_URL) throw new Error("FYNX_PRODUCTION_BASE_URL must be configured for the live production probe.");
+if (!BASE_URL) throw new Error("FYNX_PRODUCTION_BACKEND_URL must be configured for the live production probe.");
 if (!BASE_URL.startsWith("https://")) throw new Error(`Production backend URL must use HTTPS: ${BASE_URL}`);
 const host = new URL(BASE_URL).hostname.toLowerCase();
 if (TESTING_HOSTS.has(host)) throw new Error("A testing backend cannot be used for production reachability certification.");
