@@ -188,13 +188,15 @@ private fun CameraEditorRailAction(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    Surface(
+    FynxClickableSurface(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.width(58.dp).semantics(mergeDescendants = true) { contentDescription = label },
+        style = if (selected) FynxSurfaceStyle.SELECTED else FynxSurfaceStyle.GLASS,
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) Color(0xFF007FFF).copy(alpha = 0.82f) else Color(0xFF25364A).copy(alpha = 0.38f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+        containerColor = if (selected) Color(0xFF007FFF).copy(alpha = 0.82f) else Color(0xFF25364A).copy(alpha = 0.38f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        contentColor = Color.White
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
