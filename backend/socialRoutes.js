@@ -788,7 +788,7 @@ export function registerSocialRoutes({ app, pool, auth, findUserByUsername }) {
       if (!/^[a-z0-9_]{1,30}$/.test(tag)) return res.status(400).json({ error: "invalid hashtag" });
       const limit = Math.min(Math.max(Number.parseInt(req.query?.limit, 10) || 20, 1), 50);
       const offset = Math.min(Math.max(Number.parseInt(req.query?.offset, 10) || 0, 0), 10000);
-      const result = await pool.query(\`
+      const result = await pool.query(`
         SELECT p.id,p.author_id,u.username AS author_username,u.display_name AS author_display_name,
           p.text,p.visibility,p.media_id,p.media_type,p.created_at,
           COALESCE((SELECT COUNT(*)::int FROM social_post_likes l WHERE l.post_id=p.id),0) AS like_count,
@@ -798,7 +798,7 @@ export function registerSocialRoutes({ app, pool, auth, findUserByUsername }) {
           AND p.text ~* ('(^|[^[:alnum:]_])#' || $1 || '([^[:alnum:]_]|$)')
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=$2))
         ORDER BY p.created_at DESC,p.id DESC LIMIT $3 OFFSET $4
-      \`, [tag, req.user.sub, limit + 1, offset]);
+      `, [tag, req.user.sub, limit + 1, offset]);
       const hasMore = result.rows.length > limit;
       const rows = result.rows.slice(0, limit);
       return res.json({ posts: rows.map(row => ({

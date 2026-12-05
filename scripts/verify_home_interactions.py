@@ -31,6 +31,7 @@ ai_conversation_client = read("app/src/main/java/com/fynx/app/ui/FynxAiConversat
 comments_panel = read("app/src/main/java/com/fynx/app/ui/FynxHomeCommentsPanel.kt")
 reaction_bootstrap = read("backend/homeCommentReactionBootstrap.js")
 client = read("app/src/main/java/com/fynx/app/ui/FynxRemoteSocialClient.kt")
+caption = read("app/src/main/java/com/fynx/app/ui/FynxExpandableCaption.kt")
 saved_panel = read("app/src/main/java/com/fynx/app/ui/FynxSavedPostsPanel.kt")
 privacy_bootstrap = read("backend/homeCommentsPrivacyBootstrap.js")
 realtime_bootstrap = read("backend/realtimeIsolationBootstrap.js")
