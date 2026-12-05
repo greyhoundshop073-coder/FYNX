@@ -32,16 +32,22 @@ internal fun buildFynxGroupMentionAnnotatedString(
     memberUsernames: Collection<String>,
     mentionColor: Color
 ): AnnotatedString {
-    val ranges = fynxGroupMentionRanges(text, memberUsernames)
-    if (ranges.isEmpty()) return AnnotatedString(text)
+    val members = memberUsernames.map(::normalizeFynxMentionUsername).filter { it.isNotBlank() }.toSet()
+    val matches = Regex("""(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})(?![A-Za-z0-9_.-])""")
+        .findAll(text)
+        .filter { normalizeFynxMentionUsername(it.groupValues[1]) in members }
+        .toList()
+    if (matches.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
         var cursor = 0
-        ranges.forEach { range ->
-            if (range.first > cursor) append(text.substring(cursor, range.first))
+        matches.forEach { match ->
+            if (match.range.first > cursor) append(text.substring(cursor, match.range.first))
             withStyle(SpanStyle(color = mentionColor, fontWeight = FontWeight.SemiBold)) {
-                append(text.substring(range.first, range.last + 1))
+                pushStringAnnotation(tag = "fynx_group_mention", annotation = match.groupValues[1])
+                append(match.value)
+                pop()
             }
-            cursor = range.last + 1
+            cursor = match.range.last + 1
         }
         if (cursor < text.length) append(text.substring(cursor))
     }
