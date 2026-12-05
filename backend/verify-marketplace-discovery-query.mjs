@@ -33,3 +33,15 @@ for (const filterCount of [0, 1, 2, 3]) {
 }
 
 console.log("Marketplace discovery bind-parameter regression checks passed.");
+
+// Regression for the legacy Marketplace listing endpoint used by existing APK clients.
+// Keep PostgreSQL LIMIT/OFFSET parameters interpolated as numbered bind placeholders;
+// emitting literal placeholder text causes PostgreSQL syntax errors at "$".
+const socialSource = await readFile(new URL("./socialRoutes.js", import.meta.url), "utf8");
+const legacyStart = socialSource.indexOf('app.get("/api/marketplace/listings"');
+assert.notEqual(legacyStart, -1, "legacy Marketplace listings route must remain available");
+const legacyEnd = socialSource.indexOf('app.get("/api/marketplace/my-listings"', legacyStart);
+assert.ok(legacyEnd > legacyStart, "legacy Marketplace listings route must have a clear boundary");
+const legacyRoute = socialSource.slice(legacyStart, legacyEnd);
+assert.ok(legacyRoute.includes('LIMIT $${params.length - 1} OFFSET $${params.length}'), "legacy listing pagination must interpolate numbered PostgreSQL placeholders");
+assert.ok(!legacyRoute.includes('LIMIT ${"${params.length - 1}"} OFFSET'), "legacy listing pagination must not send escaped placeholder text to PostgreSQL");
