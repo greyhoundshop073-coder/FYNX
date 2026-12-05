@@ -50,7 +50,7 @@ checks = {
         'registerGiphyRoutes({ app, auth, rateLimit })' in server and 'process.env.GIPHY_API_KEY' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
         'mediaPicker.launch(arrayOf("image/gif"))' in conversation,
         'autoPlay = message.messageType == "gif"' in conversation,
-        'PROVIDER_HOURLY_BUDGET = 90' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
+        'GIPHY_REQUESTS_PER_HOUR' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8") and 'rateLimit("giphy-search", 30)' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8") and 'rateLimit("giphy-media", 120)' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
     ],
     "Group Chat searches GIPHY, sends GIFs through the durable group message path, and renders them from authenticated media IDs": [
         'onGifSelected = { giphyId, title ->' in groups and 'shareGroupTextMessage(' in groups,
