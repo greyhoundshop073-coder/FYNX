@@ -35,7 +35,7 @@ assert.equal(noMedia.checks.mediaStorage, "not-configured");
 const unknownProvider = assessFynxBackendReadiness({
   databaseStatus: "ready", jwtSecretConfigured: true, mediaStorageConfigured: true, mediaStorageProvider: "other"
 });
-assert.equal(unknownProvider.ready, true);
+assert.equal(unknownProvider.ready, false);
 assert.equal(unknownProvider.checks.mediaStorageProvider, "unknown");
 
 const invalidDatabase = assessFynxBackendReadiness({
