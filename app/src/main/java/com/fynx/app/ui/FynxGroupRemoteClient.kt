@@ -599,6 +599,7 @@ object FynxGroupRemoteClient {
                 val allowed = key in setOf("latitude","longitude","displayName","phone","username") ||
                     (key == "provider" && value == "giphy") ||
                     (key == "giphyId" && value is String && value.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) ||
+                    (key == "mediaKind" && value == "sticker") ||
                     (key == "title" && value is String && value.length <= 120) ||
                     (key == "emoji" && value is String && value.isNotBlank() && value.codePointCount(0, value.length) <= 8) ||
                     (key == "pack" && value == "FYNX Essentials")
