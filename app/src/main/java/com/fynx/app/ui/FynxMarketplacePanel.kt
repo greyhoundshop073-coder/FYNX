@@ -2172,7 +2172,7 @@ private fun MarketplaceCard(l: FynxRemoteSocialClient.MarketplaceListing, onProf
     val username = l.sellerUsername.removePrefix("@").trim()
     var photoId by remember(username) { mutableStateOf<String?>(null) }
     LaunchedEffect(username) { if (username.isNotBlank()) FynxProfileRemoteClient.get(context, username).onSuccess { photoId = it.profilePhotoMediaId } }
-    Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Shop this product: ${l.title}" }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+    FynxClickableSurface(onClick = onOpen, modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Shop this product: ${l.title}" }, style = FynxSurfaceStyle.GLASS, shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = onProfile, modifier = Modifier.size(34.dp)) { FynxRemoteProfileAvatar(photoId, l.sellerDisplayName.ifBlank { l.sellerUsername }, Modifier.size(30.dp).clip(RoundedCornerShape(50)), ownerUsername = l.sellerUsername) }
