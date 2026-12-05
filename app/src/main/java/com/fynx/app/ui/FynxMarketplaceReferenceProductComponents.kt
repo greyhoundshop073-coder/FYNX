@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,9 +55,9 @@ internal fun MarketplaceReferenceProductCard(
         Column {
             Box {
                 if (listing.mediaIds.isNotEmpty()) {
-                    RemoteMarketMedia(context, listing.mediaIds.first(), Modifier.fillMaxWidth().aspectRatio(0.92f).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)))
+                    RemoteMarketMedia(context, listing.mediaIds.first(), Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)))
                 } else {
-                    Box(Modifier.fillMaxWidth().aspectRatio(0.92f).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)), Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)), Alignment.Center) {
                         Icon(Icons.Default.ShoppingBag, "Product", Modifier.size(42.dp), tint = FynxMarketplaceReferenceStyle.primarySoft)
                     }
                 }
@@ -73,32 +74,50 @@ internal fun MarketplaceReferenceProductCard(
                     }
                 }
             }
-            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(listing.title, color = FynxMarketplaceReferenceStyle.text, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(listing.currency.uppercase() + " " + String.format(Locale.US, "%,.2f", listing.price), color = FynxMarketplaceReferenceStyle.primarySoft, fontWeight = FontWeight.Bold, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    FynxRemoteProfileAvatar(sellerPhotoId, listing.sellerDisplayName.ifBlank { listing.sellerUsername }, Modifier.size(24.dp).clip(CircleShape), ownerUsername = listing.sellerUsername)
-                    Spacer(Modifier.width(6.dp))
-                    Text(listing.sellerDisplayName.ifBlank { listing.sellerUsername.removePrefix("@") }, modifier = Modifier.weight(1f), color = FynxMarketplaceReferenceStyle.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    listing.title.trim(),
+                    color = FynxMarketplaceReferenceStyle.text,
+                    fontWeight = FontWeight.SemiBold,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    listing.currency.uppercase(Locale.US) + " " + String.format(Locale.US, "%,.2f", listing.price),
+                    color = FynxMarketplaceReferenceStyle.primarySoft,
+                    fontWeight = FontWeight.Bold,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FynxRemoteProfileAvatar(sellerPhotoId, listing.sellerDisplayName.ifBlank { listing.sellerUsername }, Modifier.size(28.dp).clip(CircleShape), ownerUsername = listing.sellerUsername)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(listing.sellerDisplayName.ifBlank { listing.sellerUsername.removePrefix("@") }, color = FynxMarketplaceReferenceStyle.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                        Text("Seller", color = FynxMarketplaceReferenceStyle.textMuted, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                    }
                     sellerRating?.takeIf { it.reviewCount > 0 }?.let {
-                        Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = androidx.compose.material3.MaterialTheme.colorScheme.tertiary)
-                        Spacer(Modifier.width(2.dp))
-                        Text(String.format(Locale.US, "%.1f", it.averageRating), color = FynxMarketplaceReferenceStyle.textMuted, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = androidx.compose.material3.MaterialTheme.colorScheme.tertiary)
+                            Text(String.format(Locale.US, "%.1f", it.averageRating), color = FynxMarketplaceReferenceStyle.textMuted, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
                 if (listing.location.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Default.LocationOn, contentDescription = "Seller location", modifier = Modifier.size(15.dp), tint = FynxMarketplaceReferenceStyle.primarySoft)
+                        Icon(Icons.Default.LocationOn, contentDescription = "Seller location", modifier = Modifier.size(14.dp), tint = FynxMarketplaceReferenceStyle.primarySoft)
                         Text(listing.location.trim(), color = FynxMarketplaceReferenceStyle.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.TextButton(onClick = onProfile, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                        Text("View seller", color = FynxMarketplaceReferenceStyle.primarySoft, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+                    androidx.compose.material3.TextButton(onClick = onProfile, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 2.dp)) {
+                        Text("View shop", color = FynxMarketplaceReferenceStyle.primarySoft, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
                     }
+                    Spacer(Modifier.weight(1f))
                     if (onContact != null) {
-                        Spacer(Modifier.weight(1f))
-                        androidx.compose.material3.TextButton(onClick = onContact, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                        androidx.compose.material3.TextButton(onClick = onContact, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 2.dp)) {
                             Text("Contact", color = FynxMarketplaceReferenceStyle.primarySoft, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -136,5 +155,5 @@ internal fun MarketplaceReferenceDealBanner(
 @Composable
 private fun RemoteMarketMedia(context: android.content.Context, mediaId: String, modifier: Modifier) {
     val mediaUrl = remember(mediaId) { FynxMarketplaceClient.mediaUrl(context, mediaId) }
-    FynxRemoteMedia(mediaUrl, "auto", modifier)
+    FynxRemoteMedia(mediaUrl, "auto", modifier, contentScale = ContentScale.Crop)
 }
