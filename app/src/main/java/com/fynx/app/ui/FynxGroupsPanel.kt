@@ -1039,9 +1039,9 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 pendingContactPhone = phone
                 pendingContactUsername = matchedUsername
                 showContactShare = true
-            } catch (error: Exception) {
+            } catch (_: Exception) {
                 if (isCurrentGroupAccount(expectedAccountKey)) {
-                    syncMessage = error.message ?: "Contact could not be selected. Please try again."
+                    syncMessage = "Contact could not be selected. Check that it has a phone number and try again."
                 }
             }
         }
