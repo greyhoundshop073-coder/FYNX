@@ -469,8 +469,11 @@ object FynxProductionMessaging {
         if (normalizedMediaId != null && (normalizedMediaId.toLongOrNull() == null || normalizedMediaType !in VALID_MEDIA_TYPES)) {
             return Result.failure(IllegalArgumentException("Message media is invalid."))
         }
-        if (normalizedType == "gif" && normalizedMediaId == null) {
-            return Result.failure(IllegalArgumentException("GIF messages require an uploaded animated image."))
+        val validGiphyGif = normalizedType == "gif" &&
+            payload["provider"] == "giphy" &&
+            Regex("^[A-Za-z0-9_-]{1,80}$").matches(payload["giphyId"].orEmpty())
+        if (normalizedType == "gif" && normalizedMediaId == null && !validGiphyGif) {
+            return Result.failure(IllegalArgumentException("Choose a GIF from GIPHY or upload an animated image."))
         }
         if (normalizedType == "sticker" && normalizedMediaId == null && payload["emoji"].isNullOrBlank()) {
             return Result.failure(IllegalArgumentException("Choose a sticker from the FYNX pack or upload a sticker image."))
@@ -625,7 +628,19 @@ object FynxProductionMessaging {
     fun fromJson(item: JSONObject): RemoteMessage {
         val parsedMediaId = if (item.isNull("media_id") && item.isNull("mediaId")) null else item.optString("media_id", item.optString("mediaId")).takeIf { it.isNotBlank() }
         val parsedMediaType = item.optString("media_type", item.optString("mediaType")).trim().lowercase().takeIf { it in VALID_MEDIA_TYPES }
+        val parsedPayload = (item.optJSONObject("message_payload") ?: item.optJSONObject("messagePayload"))?.let { obj ->
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = obj.opt(key)
+                    if (value != null && value != JSONObject.NULL) put(key, value.toString())
+                }
+            }
+        } ?: emptyMap()
+        val giphyId = parsedPayload["giphyId"].orEmpty()
         val parsedMediaUrl = item.optString("mediaUrl").trim().takeIf { it.isNotBlank() && parsedMediaId != null && parsedMediaType != null }
+            ?: giphyId.takeIf { item.optString("message_type", item.optString("messageType")) == "gif" && parsedPayload["provider"] == "giphy" && Regex("^[A-Za-z0-9_-]{1,80}$").matches(it) }?.let { "/api/gifs/media/$it" }
         return RemoteMessage(
             id = item.optString("id"),
             senderId = item.optString("sender_id", item.optString("senderId")),
@@ -643,16 +658,7 @@ object FynxProductionMessaging {
             reaction = item.optString("reaction").takeIf { it.isNotBlank() },
             replyToId = if (item.isNull("reply_to_id") && item.isNull("replyToId")) null else item.optString("reply_to_id", item.optString("replyToId")).takeIf { it.isNotBlank() },
             messageType = item.optString("message_type", item.optString("messageType", "text")),
-            messagePayload = (item.optJSONObject("message_payload") ?: item.optJSONObject("messagePayload"))?.let { obj ->
-                buildMap {
-                    val keys = obj.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        val value = obj.opt(key)
-                        if (value != null && value != JSONObject.NULL) put(key, value.toString())
-                    }
-                }
-            } ?: emptyMap(),
+            messagePayload = parsedPayload,
             mediaId = parsedMediaId,
             mediaType = parsedMediaType,
             mediaUrl = parsedMediaUrl,
