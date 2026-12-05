@@ -167,6 +167,54 @@ export async function queueFynxNotification(pool, {
   }
 }
 
+/**
+ * Notify only current group members explicitly named in a group message.
+ * Notification IDs are stable per message/member so retries cannot create duplicates.
+ */
+export async function notifyGroupMessageMentions(pool, {
+  groupId,
+  messageId,
+  authorId,
+  authorUsername,
+  text
+}) {
+  const mentioned = [...String(text || "").matchAll(/(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})(?![A-Za-z0-9_.-])/g)]
+    .map(match => match[1].toLowerCase());
+  const usernames = [...new Set(mentioned)];
+  if (!pool || !usernames.length) return [];
+  await ensureSchema(pool);
+  const recipients = await pool.query(
+    `SELECT u.id,u.username
+       FROM fynx_group_members gm
+       JOIN users u ON u.id=gm.user_id
+      WHERE gm.group_id=$1
+        AND gm.user_id<>$2
+        AND lower(u.username)=ANY($3::text[])
+        AND NOT EXISTS (
+          SELECT 1 FROM fynx_group_member_blocks block
+           WHERE block.group_id=gm.group_id
+             AND ((block.blocker_user_id=$2 AND block.blocked_user_id=gm.user_id)
+               OR (block.blocker_user_id=gm.user_id AND block.blocked_user_id=$2))
+        )`,
+    [String(groupId), String(authorId), usernames]
+  );
+  const actor = safeText(authorUsername, "A group member", 80).replace(/^@+/, "");
+  const queued = [];
+  for (const recipient of recipients.rows) {
+    queued.push(await queueFynxNotification(pool, {
+      userId: recipient.id,
+      type: "GROUP",
+      title: `@${actor} mentioned you`,
+      message: "You were mentioned in a group conversation.",
+      targetId: String(groupId),
+      sourceUsername: actor,
+      route: `fynx://group/${encodeURIComponent(String(groupId))}`,
+      notificationId: `group-mention-${String(messageId)}-${String(recipient.id)}`
+    }));
+  }
+  return queued;
+}
+
 async function sendFcm(pool, { userId, device, notificationId, type, title, message, route }) {
   const key = { notificationId, userId, provider: device.provider, token: device.token };
   let attempt = 0;
