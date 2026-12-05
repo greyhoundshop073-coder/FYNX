@@ -36,6 +36,16 @@ class FynxGroupMentionTest {
     }
 
     @Test
+    fun mentionFollowedBySentencePunctuationStillMatchesMember() {
+        val text = "Thanks @ada. Please reply, @ada-smith!"
+        val ranges = fynxGroupMentionRanges(text, listOf("ada", "ada-smith"))
+        assertEquals(
+            listOf("@ada", "@ada-smith"),
+            ranges.map { text.substring(it.first, it.last + 1) }
+        )
+    }
+
+    @Test
     fun validMentionCarriesProfileNavigationAnnotation() {
         val annotated = buildFynxGroupMentionAnnotatedString("Hello @Ada!", listOf("ada"), Color.Blue)
         val annotations = annotated.getStringAnnotations("fynx_group_mention", 0, annotated.length)
