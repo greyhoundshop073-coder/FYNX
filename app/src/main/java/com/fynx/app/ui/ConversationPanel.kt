@@ -1217,7 +1217,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
 
     FynxChatWallpaperBackground(
         modifier = Modifier.fillMaxSize(),
-        wallpaperOverride = FynxConversationPreferences.chatWallpaper(context, chat.username), settingsKey = chat.username
+        wallpaperOverride = if (FynxConversationPreferences.chatNightMode(context, chat.username) && FynxConversationPreferences.chatWallpaper(context, chat.username) == FynxGlassThemeId.LIGHT.label) FynxGlassThemeId.AURORA.label else FynxConversationPreferences.chatWallpaper(context, chat.username), settingsKey = chat.username
     ) {
     Column(Modifier.fillMaxSize()) {
         Box(
