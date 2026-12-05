@@ -187,6 +187,58 @@ try {
   const linkMessageId = randomUUID();
   const linkMessage = await call("POST", messagePath, params, adminId, { id: linkMessageId, text: "Guide https://example.com/fynx-guide" });
   assert.equal(linkMessage.statusCode, 201);
+
+  const contactMessageId = randomUUID();
+  const contactPayload = { displayName: "Ada Lovelace", phone: "+2348000000000", username: "ada_lovelace" };
+  const contactSend = await call("POST", messagePath, params, adminId, {
+    id: contactMessageId,
+    text: "Shared contact: Ada Lovelace",
+    messageType: "contact",
+    messagePayload: contactPayload
+  });
+  assert.equal(contactSend.statusCode, 201, "group contacts must be accepted as structured contact cards");
+  assert.deepEqual(contactSend.body?.message?.messagePayload, contactPayload);
+  const contactHistory = await call("GET", messagePath, params, memberId, {}, { q: "Shared contact: Ada Lovelace" });
+  assert.deepEqual(contactHistory.body?.messages?.find(item => item.id === contactMessageId)?.messagePayload, contactPayload);
+  const invalidContact = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Shared contact: missing phone", messageType: "contact",
+    messagePayload: { displayName: "No Phone" }
+  });
+  assert.equal(invalidContact.statusCode, 400, "group contact cards must reject missing phone numbers");
+
+  const mentionMessageId = randomUUID();
+  const mentionText = `Hi @${memberUsername}, @${adminUsername} and @${outsiderUsername}; email foo@${memberUsername}.example`;
+  const mentionSend = await call("POST", messagePath, params, adminId, {
+    id: mentionMessageId, text: mentionText
+  });
+  assert.equal(mentionSend.statusCode, 201);
+  const mentionNotificationId = `group-mention-${mentionMessageId}-${memberId}`;
+  const mentionNotification = await client.query(
+    "SELECT id,type,title,route FROM fynx_notifications WHERE id=$1 AND user_id=$2",
+    [mentionNotificationId, memberId]
+  );
+  assert.equal(mentionNotification.rowCount, 1, "only the named current group member receives a mention notification");
+  assert.equal(mentionNotification.rows[0].type, "GROUP");
+  assert.equal(mentionNotification.rows[0].route, `fynx://group/${encodeURIComponent(groupId)}`);
+  const selfMentionNotification = await client.query(
+    "SELECT id FROM fynx_notifications WHERE id=$1 AND user_id=$2",
+    [`group-mention-${mentionMessageId}-${adminId}`, adminId]
+  );
+  assert.equal(selfMentionNotification.rowCount, 0, "the author must not receive a notification for mentioning themselves");
+  const outsiderMentionNotification = await client.query(
+    "SELECT id FROM fynx_notifications WHERE id=$1 AND user_id=$2",
+    [`group-mention-${mentionMessageId}-${outsiderId}`, outsiderId]
+  );
+  assert.equal(outsiderMentionNotification.rowCount, 0, "non-members must not receive group mention notifications");
+  const mentionRetry = await call("POST", messagePath, params, adminId, {
+    id: mentionMessageId, text: mentionText
+  });
+  assert.equal(mentionRetry.statusCode, 201, "idempotent group-message retry must remain accepted");
+  const mentionCount = await client.query(
+    "SELECT COUNT(*)::int AS count FROM fynx_notifications WHERE id=$1 AND user_id=$2",
+    [mentionNotificationId, memberId]
+  );
+  assert.equal(mentionCount.rows[0].count, 1, "idempotent retries must not create duplicate mention notifications");
   const sharedLinks = await call("GET", sharedPath, params, memberId, {}, { category: "links", page: "0", limit: "10" });
   assert.equal(sharedLinks.statusCode, 200);
   assert.ok(sharedLinks.body.items.some(item => item.id === linkMessageId && item.linkUrl === "https://example.com/fynx-guide"));
