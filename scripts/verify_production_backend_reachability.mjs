@@ -1,9 +1,18 @@
-const BASE_URL = (process.env.FYNX_PRODUCTION_BASE_URL || "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech").replace(/\/$/, "");
-// Keep certification strict: HTTP health and database readiness are both required.
-// The URL is configurable so certification can target the active FYNX Neon Function.
+const BASE_URL = (process.env.FYNX_PRODUCTION_BASE_URL || "").trim().replace(/\/$/, "");
+// Keep certification strict: require an explicitly configured production URL,
+// then verify health and all core readiness dependencies without exposing secrets.
 const TIMEOUT_MS = 120_000;
 const RETRIES = 3;
 const RETRY_DELAY_MS = 10_000;
+const TESTING_HOSTS = new Set([
+  "br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech",
+  "fynx-backend-testing-testing.up.railway.app",
+]);
+
+if (!BASE_URL) throw new Error("FYNX_PRODUCTION_BASE_URL must be configured for the live production probe.");
+if (!BASE_URL.startsWith("https://")) throw new Error(`Production backend URL must use HTTPS: ${BASE_URL}`);
+const host = new URL(BASE_URL).host.toLowerCase();
+if (TESTING_HOSTS.has(host)) throw new Error("A testing backend cannot be used for production reachability certification.");
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -35,16 +44,16 @@ async function request(path) {
   throw lastError || new Error(`${path} request failed`);
 }
 
-if (!BASE_URL.startsWith("https://")) throw new Error(`Production backend URL must use HTTPS: ${BASE_URL}`);
-
 const health = await request("/health");
 if (health?.ok !== true || health?.service !== "fynx-backend" || health?.database !== "ready") {
   throw new Error(`Production /health is not ready: ${JSON.stringify(health)}`);
 }
 
 const ready = await request("/ready");
-if (ready?.ok !== true || ready?.service !== "fynx-backend" || ready?.database !== "ready") {
+if (ready?.ok !== true || ready?.service !== "fynx-backend" ||
+    ready?.database !== "ready" || ready?.authentication !== "ready" ||
+    ready?.mediaStorage !== "ready" || !["postgres", "neon", "r2"].includes(ready?.mediaStorageProvider)) {
   throw new Error(`Production /ready is not ready: ${JSON.stringify(ready)}`);
 }
 
-console.log(`GREEN: production backend reachable at ${BASE_URL}; health and database readiness are confirmed.`);
+console.log(`GREEN: production backend reachable at ${BASE_URL}; database, authentication and media readiness are confirmed.`);
