@@ -1,5 +1,6 @@
 package com.fynx.app.ui
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -32,6 +33,13 @@ class FynxGroupMentionTest {
         val text = "Thanks @ada, @bob and @ada!"
         val ranges = fynxGroupMentionRanges(text, listOf("ada", "bob"))
         assertEquals(listOf("@ada", "@bob", "@ada"), ranges.map { text.substring(it.first, it.last + 1) })
+    }
+
+    @Test
+    fun validMentionCarriesProfileNavigationAnnotation() {
+        val annotated = buildFynxGroupMentionAnnotatedString("Hello @Ada!", listOf("ada"), Color.Blue)
+        val annotations = annotated.getStringAnnotations("fynx_group_mention", 0, annotated.length)
+        assertEquals(listOf("Ada"), annotations.map { it.item })
     }
 
     private val sampleText = "Hello @Ada and @BOB, welcome!"
