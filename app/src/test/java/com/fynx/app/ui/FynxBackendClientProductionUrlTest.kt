@@ -26,12 +26,12 @@ class FynxBackendClientProductionUrlTest {
             "https://api.fynx.example",
             "https://fynx-production.example/api"
         ).forEach { url ->
-            assertFalse("$url must not be classified as the Neon testing host", FynxBackendClient.isNeonTestingBackendUrl(url))
+            assertFalse("$url must not be classified as any testing host", FynxBackendClient.isKnownTestingBackendUrl(url))
         }
     }
 
     @Test
     fun malformedUrlsAreNotMisclassifiedAsTheTestingHost() {
-        assertFalse(FynxBackendClient.isNeonTestingBackendUrl("not a URL"))
+        assertFalse(FynxBackendClient.isKnownTestingBackendUrl("not a URL"))
     }
 }
