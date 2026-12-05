@@ -69,7 +69,7 @@ check('FCM notification gate remains present', 'notification deep-link routing' 
 check('AI security gate remains present', ('Gemini text provider key stays server-side' in ai_security or 'AI provider key stays server-side' in ai_security) and 'AI security gate GREEN' in ai_security)
 check('Chat/Group glass theme catalog contains all eight approved themes', all(label in glass_theme for label in ['Pure Black Glass', 'Aurora Glass', 'Light Glass', 'Deep Emerald Glass', 'Sunset Glass', 'Rose Glass', 'Golden Glass', 'Turquoise Glass']))
 check('Chat wallpaper resolves every glass theme through the shared palette', 'FynxGlassThemeId.entries.firstOrNull' in glass_wallpaper and 'fynxGlassPalette(themeId)' in glass_wallpaper)
-check('Chat settings exposes the complete glass theme catalog', 'FynxGlassThemeId.entries.map { it.label }' in chat_settings)
+check('Chat settings exposes the complete glass theme catalog as selectable visual swatches', 'FynxGlassThemeId.entries.forEach' in chat_settings and 'horizontalScroll(rememberScrollState())' in chat_settings and 'fynxGlassPalette(option)' in chat_settings)
 check('Group chat uses its shared wallpaper runtime and active glass palette surfaces', 'FynxGroupWallpaperBackground' in group_panel and 'glassPalette' in group_panel)
 check('Private conversation uses the shared themed wallpaper runtime', 'FynxChatWallpaperBackground' in conversation and 'glassPalette' in conversation)
 check('private chat history reconciles remote messages with the existing local store', ('mergeLocalHistory(context, username, remote)' in production_messaging or 'mergeLocalHistory(context, username, remote, currentUserId)' in production_messaging) and 'val local = FynxChatStore.load(context, username)' in production_messaging)
