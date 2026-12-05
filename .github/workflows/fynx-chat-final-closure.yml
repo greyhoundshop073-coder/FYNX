@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "fynx-chat-final-closure-mainline"
+      - "feat/chat-groups-professional-layout-20261203"
   pull_request:
     branches: ["main", "integration/fynx-single-apk-20261013"]
   workflow_dispatch:
