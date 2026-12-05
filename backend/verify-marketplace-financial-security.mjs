@@ -8,6 +8,7 @@ const settlement = read('./marketplaceSettlement.js');
 const worker = read('./marketplaceSettlementWorker.js');
 const resolution = read('./marketplaceProtectionResolution.js');
 const inspection = read('./marketplaceInspectionExpiry.js');
+const payoutWebhook = webhook.slice(webhook.indexOf('export async function reconcileTransferEvent'), webhook.indexOf('export function registerMarketplacePaystackWebhook'));
 
 const checks = [
   ['verification and webhook share one payment transition', reputation.includes('confirmMarketplacePayment') && webhook.includes("confirmMarketplacePayment(client")],
@@ -28,7 +29,8 @@ const checks = [
   ['seller release is blocked by active refund', resolution.includes('resolution === \'SELLER\' && refundConflict')],
   ['refund webhook locks the refund operation', webhook.includes("WHERE f.operation_type='REFUND'") && webhook.includes('FOR UPDATE')],
   ['payout webhook locks payout operation', webhook.includes("WHERE f.operation_type='PAYOUT_RELEASE'") && webhook.includes('FOR UPDATE')],
-  ['successful payout requires release-pending escrow', webhook.includes("escrow?.status === 'RELEASE_PENDING'")],
+  ['payout webhook validates escrow state and complete accounting before success', payoutWebhook.includes("escrow.status !== 'RELEASE_PENDING'") && payoutWebhook.includes('marketplacePayoutWebhookAccountingMatches(operation, escrow)') && payoutWebhook.indexOf('marketplacePayoutWebhookAccountingMatches(operation, escrow)') < payoutWebhook.indexOf("SET status='SUCCEEDED'")],
+  ['late payout success is frozen when prior failure or escrow state is inconsistent', payoutWebhook.includes("status IN ('PENDING','FAILED')") && payoutWebhook.includes('payoutSuccessNeedsManualReconciliation') && payoutWebhook.includes("SET status='BLOCKED'")],
   ['refund ledger is idempotent', webhook.includes("entry_type,amount,currency,idempotency_key") && webhook.includes('ON CONFLICT (idempotency_key) DO NOTHING')],
   ['payout ledger is idempotent', worker.includes('PAYOUT-RELEASE-${operation.order_id}') && worker.includes('ON CONFLICT (idempotency_key) DO NOTHING')],
   ['inspection auto-completion blocks disputes', inspection.includes('marketplace_order_disputes') && inspection.includes('marketplace_protection_cases')],

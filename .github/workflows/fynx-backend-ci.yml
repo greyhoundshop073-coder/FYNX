@@ -301,6 +301,8 @@ jobs:
         run: node test-marketplace-payout-eligibility.mjs
       - name: Test Marketplace payout currency eligibility
         run: node test-marketplace-payout-currency.mjs
+      - name: Test Marketplace payout webhook reconciliation
+        run: node test-marketplace-transfer-webhook-reconciliation.mjs
       - name: Run Marketplace end-to-end verification
         run: node verify-marketplace-end-to-end.mjs
       - name: Run Marketplace refund dispute isolation guard
