@@ -993,19 +993,21 @@ fun GroupChatPanel(
                     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                     if (!fine && !coarse) { error = "Location permission is required."; return@TextButton }
-                    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                    @Suppress("MissingPermission")
-                    val location = runCatching { if (fine) manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null }.getOrNull()
-                        ?: runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
-                    if (location == null) { error = "Current location is not available yet. Turn on device location and try again."; return@TextButton }
-                    val message = ChatMessage(
-                        text = "Location",
-                        fromMe = true,
-                        id = UUID.randomUUID().toString(),
-                        messageType = "location",
-                        messagePayload = mapOf("latitude" to location.latitude.toString(), "longitude" to location.longitude.toString())
-                    )
-                    sendMessage(message)
+                    scope.launch {
+                        val location = getFynxCurrentLocation(context, fine, coarse)
+                        if (location == null) {
+                            error = "FYNX could not get a current location fix. Turn on device location and try again."
+                            return@launch
+                        }
+                        val message = ChatMessage(
+                            text = "Location",
+                            fromMe = true,
+                            id = UUID.randomUUID().toString(),
+                            messageType = "location",
+                            messagePayload = mapOf("latitude" to location.latitude.toString(), "longitude" to location.longitude.toString())
+                        )
+                        sendMessage(message)
+                    }
                 }) { Text("Share") }
             },
             dismissButton = { TextButton(onClick = { showLocationDialog = false }) { Text("Cancel") } }
