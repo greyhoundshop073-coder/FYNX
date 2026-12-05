@@ -232,6 +232,14 @@ try {
   assert.equal(restoredGif?.messageType, "gif", "group history must preserve GIPHY message type");
   assert.deepEqual(restoredGif?.messagePayload, gifPayload, "group history must preserve provider ID and title");
 
+  await client.query("UPDATE fynx_groups SET send_media=FALSE WHERE id=$1", [groupId]);
+  const blockedGifSend = await call("POST", messagePath, params, memberId, {
+    id: randomUUID(), text: "GIF blocked by settings", messageType: "gif", messagePayload: gifPayload
+  });
+  assert.equal(blockedGifSend.statusCode, 403, "group media permission must block GIPHY GIF messages");
+  assert.equal(blockedGifSend.body?.code, "GROUP_SEND_MEDIA_DISABLED");
+  await client.query("UPDATE fynx_groups SET send_media=TRUE WHERE id=$1", [groupId]);
+
   const invalidGif = await call("POST", messagePath, params, adminId, {
     id: randomUUID(), text: "Invalid GIF", messageType: "gif",
     messagePayload: { provider: "giphy", giphyId: "../external" }
