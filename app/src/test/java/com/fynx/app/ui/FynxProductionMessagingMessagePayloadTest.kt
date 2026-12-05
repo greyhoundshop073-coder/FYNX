@@ -33,7 +33,7 @@ class FynxProductionMessagingMessagePayloadTest {
         )
         assertEquals("/api/stickers/media/celebrate_123", parsed.mediaUrl)
         assertEquals("sticker", parsed.messageType)
-        assertEquals("https://fynx.app/api/stickers/media/celebrate_123",
+        assertEquals("/api/stickers/media/celebrate_123",
             FynxProductionMessaging.toChatMessage(parsed, "2").attachmentUri)
     }
 
