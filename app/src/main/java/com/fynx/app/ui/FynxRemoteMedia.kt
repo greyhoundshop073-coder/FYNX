@@ -593,6 +593,13 @@ fun FynxRemoteProfileAvatar(
     }
 }
 
+internal fun resolveFynxDocumentMimeType(cachedMime: String?, mimeTypeHint: String?): String {
+    fun validMime(value: String?): String? = value?.trim()?.lowercase()?.takeIf {
+        it.matches(Regex("^[a-z0-9!#private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }^_.+-]+/[a-z0-9!#private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }^_.+-]+$"))
+    }
+    return validMime(cachedMime) ?: validMime(mimeTypeHint) ?: "application/octet-stream"
+}
+
 private sealed interface MediaLoadResult { data class Image(val bitmap: android.graphics.Bitmap) : MediaLoadResult; data class Gif(val drawable: Drawable, val file: File) : MediaLoadResult; data class Video(val file: File) : MediaLoadResult }
 
 
@@ -654,9 +661,7 @@ fun FynxRemoteDocument(
                     check(FynxAuthStore.accountStorageKey(context)?.trim() == accountKey) {
                         "Your account changed while the file was opening. Reopen it from the active account."
                     }
-                    val contentType = mime
-                        ?: mimeTypeHint?.takeIf { it.contains("/") }
-                        ?: "application/octet-stream"
+                    val contentType = resolveFynxDocumentMimeType(mime, mimeTypeHint)
                     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType) ?: "bin"
                     val openedFile = if (target.extension.isBlank()) {
                         val withExtension = File(directory, "fynx_document_${digest.take(32)}.$extension")
