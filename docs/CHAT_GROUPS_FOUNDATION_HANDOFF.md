@@ -5,10 +5,10 @@
 **Current workstream:** Chat & Groups consolidated delivery  
 **Current branch:** `feat/chat-groups-professional-layout-20261203`  
 **Current PR:** [#638](https://github.com/greyhoundshop073-coder/FYNX/pull/638) → `integration/fynx-single-apk-20261013`  
-**Current branch head before this documentation update:** `94b24d989817f7ffa41acf040bd3c7245ae0de20`; documentation update commit follows. Re-fetch PR #638 for the final exact head.  
+**Current branch head before this documentation update:** `375399fdc4ef44cfa09c54b363db189590dcdd1e`; documentation update commit follows. Re-fetch PR #638 for the final exact head.  
 **PR state:** open, draft, unmerged. GitHub currently reports `mergeable=false`, `mergeable_state=dirty`. The PR's recorded base is `f682b25e9d89ab4167a9b1aaf87b9fa38b61d571`; the integration branch has advanced to `ba8991776b64ce9ba72e9131a2dcc7593d21c610` (two commits). Resolve this drift deliberately with the integration owner before merge; do not overwrite other workstreams.  
-**Latest backend evidence:** Backend CI run `47511122161` passed on commit `98f14982a22e3014ee7b979495b745f4d8f9295e`, including group contact/location/mention route integration tests.  
-**Latest Android/parity/closure evidence before the documentation update:** Android Build `47511859129`, Chat Group Parity + Layout Safety `47511859134`, Chat Final Closure `47511859155` were queued/running on source head `94b24d989817f7ffa41acf040bd3c7245ae0de20`. The documentation update triggers fresh exact-head checks; record those new IDs and inspect every job before declaring green.
+**Latest backend evidence:** Backend CI run `47511776232` passed on commit `8085802f02d7e4ce1e26e345b9413276415006aa`, including group contact/location/mention route integration tests.  
+**Latest Android/parity/closure evidence before the documentation update:** Android Build `47512512559`, Chat Group Parity + Layout Safety `47512512527`, Chat Final Closure `47512512525` were queued/running on source head `94b24d989817f7ffa41acf040bd3c7245ae0de20`. The documentation update triggers fresh exact-head checks; record those new IDs and inspect every job before declaring green.
 
 ## Owner's working expectation — mandatory
 
