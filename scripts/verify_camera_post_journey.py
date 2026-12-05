@@ -111,11 +111,12 @@ checks = [
      and "https://fynx.test/camera" in runtime
      and "camera-post-more-options-open" in runtime
      and "saved post draft did not restore its inserted https link" in runtime),
-    ("Camera photo editor tool options toggle closed on a second tap and reopen or switch cleanly",
-     'var showEditorToolOptions by remember { mutableStateOf(true) }' in camera
+     ("Camera photo editor tools start collapsed, toggle closed on a second tap, and reopen or switch cleanly",
+      'var showEditorToolOptions by remember { mutableStateOf(false) }' in camera
      and all(f'if (selectedCameraTool == "{tool}") showEditorToolOptions = !showEditorToolOptions' in camera for tool in ["Looks", "Face FX", "Background", "AI Studio"])
      and all(f'selectedCameraTool = "{tool}"; showEditorToolOptions = true' in camera for tool in ["Looks", "Face FX", "Background", "AI Studio"])
      and "if (showEditorToolOptions) {" in camera
+      and 'else if (showEditorToolOptions && selectedCameraTool == "Text") {' in camera
      and "showEditorToolOptions && selectedCameraTool == \"Looks\"" in camera
      and "showEditorToolOptions && selectedCameraTool == \"Face FX\"" in camera
      and "showEditorToolOptions && selectedCameraTool == \"Background\"" in camera
@@ -153,10 +154,13 @@ checks = [
      and "window.setBackgroundDrawable(ColorDrawable(cameraBackdrop))" in camera
      and "isAppearanceLightStatusBars = false" in camera
      and "previousStatusBarColor" in camera and "window.setBackgroundDrawable(previousBackground)" in camera),
-    ("Camera cards and control trays use a visibly translucent glass tint",
-     "Color(0xFF172438).copy(alpha = 0.62f)" in camera
-     and "Color(0xFF25364A).copy(alpha = 0.32f)" in camera
-     and "Color.White.copy(alpha = 0.25f)" in camera),
+     ("Camera controls use restrained translucency without permanent dark dock slabs",
+      "Color.White.copy(alpha = 0.12f)" in camera
+      and "Color.White.copy(alpha = 0.22f)" in camera
+      and "var showCameraTools by remember { mutableStateOf(false) }" in camera
+      and "showEditorToolOptions by remember { mutableStateOf(false) }" in camera
+      and ".background(Color(0xFF172438).copy(alpha = 0.62f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))" not in camera
+      and ".background(Color(0xFF172438).copy(alpha = 0.62f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))" not in camera),
     ("Camera preview label is replaced by the Add music action in the same centered top position",
      "CameraMusicChip(" in camera and "selectedMusic: FynxMusicCatalogueTrack?" in camera
      and "onChooseMusic = onChooseMusic" in camera
