@@ -56,49 +56,34 @@ suspend fun getFynxCurrentLocation(
     if (providers.isEmpty()) return null
     val executor: Executor = ContextCompat.getMainExecutor(context)
     return withTimeoutOrNull(FYNX_LOCATION_TIMEOUT_MS) {
-        suspendCancellableCoroutine { continuation ->
-            val signals = mutableListOf<CancellationSignal>()
-            var remainingProviders = providers.size
-            var completed = false
-
-            fun finish(location: Location?) {
-                if (completed || !continuation.isActive) return
-                if (location != null) {
-                    completed = true
-                    continuation.resume(location)
-                    signals.forEach { signal -> runCatching { signal.cancel() } }
-                } else {
-                    remainingProviders -= 1
-                    if (remainingProviders <= 0) {
-                        completed = true
-                        continuation.resume(null)
-                    }
-                }
-            }
-
-            continuation.invokeOnCancellation {
-                signals.forEach { signal -> runCatching { signal.cancel() } }
-            }
-
-            // Ask enabled providers concurrently. A slow GPS fix must not prevent a
-            // faster network fix from being used; the first fresh result wins.
-            providers.forEach { provider ->
-                if (completed || !continuation.isActive) return@forEach
-                val signal = CancellationSignal()
-                signals += signal
-                try {
-                    manager.getCurrentLocation(provider, signal, executor) { location ->
-                        val freshLocation = location?.takeIf {
-                            isFynxLocationTimestampFresh(it.time, System.currentTimeMillis())
+        // Give each enabled provider a bounded share of the total budget. If GPS
+        // does not return promptly, continue to network rather than waiting out
+        // the whole timeout while a faster approximate fix is available.
+        val perProviderTimeoutMillis = (FYNX_LOCATION_TIMEOUT_MS / providers.size).coerceAtLeast(1L)
+        for (provider in providers) {
+            val candidate = withTimeoutOrNull(perProviderTimeoutMillis) {
+                suspendCancellableCoroutine<Location?> { continuation ->
+                    val signal = CancellationSignal()
+                    continuation.invokeOnCancellation { signal.cancel() }
+                    try {
+                        manager.getCurrentLocation(provider, signal, executor) { location ->
+                            if (continuation.isActive) continuation.resume(location)
+                            signal.cancel()
                         }
-                        finish(freshLocation)
+                    } catch (_: SecurityException) {
+                        signal.cancel()
+                        if (continuation.isActive) continuation.resume(null)
+                    } catch (_: IllegalArgumentException) {
+                        signal.cancel()
+                        if (continuation.isActive) continuation.resume(null)
                     }
-                } catch (_: SecurityException) {
-                    finish(null)
-                } catch (_: IllegalArgumentException) {
-                    finish(null)
                 }
             }
+            val fresh = candidate?.takeIf {
+                isFynxLocationTimestampFresh(it.time, System.currentTimeMillis())
+            }
+            if (fresh != null) return@withTimeoutOrNull fresh
         }
+        null
     }
 }
