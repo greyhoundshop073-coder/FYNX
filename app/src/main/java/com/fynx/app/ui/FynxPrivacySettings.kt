@@ -175,7 +175,7 @@ fun FynxPrivacySettingsPanel(onBack: () -> Unit = {}) {
             item { FynxSupportHubPanel() }
             item { Text("SAFETY CENTER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)) }
             item {
-                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f))) {
+                FynxSurface(modifier = Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("Safety Center", style = MaterialTheme.typography.titleMedium)
                         val state = safety
@@ -189,7 +189,7 @@ fun FynxPrivacySettingsPanel(onBack: () -> Unit = {}) {
                 }
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f))) {
+                FynxSurface(modifier = Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("Report an account", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(value = reportTarget, onValueChange = { reportTarget = it.take(64) }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
@@ -200,7 +200,7 @@ fun FynxPrivacySettingsPanel(onBack: () -> Unit = {}) {
                 }
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f))) {
+                FynxSurface(modifier = Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("My reports", style = MaterialTheme.typography.titleMedium)
                         if (reports.isEmpty()) Text("No submitted reports yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
@@ -211,7 +211,7 @@ fun FynxPrivacySettingsPanel(onBack: () -> Unit = {}) {
                 }
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f))) {
+                FynxSurface(modifier = Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("Appeal a decision or report", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(value = appealReportId, onValueChange = { appealReportId = it.filter(Char::isDigit).take(18) }, label = { Text("Report ID (optional)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
@@ -240,7 +240,7 @@ fun FynxPrivacySettingsPanel(onBack: () -> Unit = {}) {
                 }
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f))) {
+                FynxSurface(modifier = Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("Blocked users", style = MaterialTheme.typography.titleMedium)
                         Text("Blocked accounts cannot interact with you. You can unblock them here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
@@ -309,7 +309,7 @@ private fun SafetyToggle(title: String, checked: Boolean, disabled: Boolean, onC
 
 @Composable
 private fun PrivacyChoiceCard(title: String, value: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f))) {
+    FynxClickableSurface(onClick = onClick, modifier = Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
         Row(Modifier.fillMaxWidth().padding(14.dp)) {
             Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleSmall); Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             Text("›", style = MaterialTheme.typography.titleLarge)
