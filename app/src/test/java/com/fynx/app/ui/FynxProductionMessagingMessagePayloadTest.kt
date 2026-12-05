@@ -25,4 +25,26 @@ class FynxProductionMessagingMessagePayloadTest {
         assertEquals("notes.txt", parsed.messagePayload["attachmentFileName"])
         assertEquals("text/plain", parsed.messagePayload["attachmentMimeType"])
     }
+    @Test fun resolvesGiphyStickerMediaOnlyForValidatedStructuredStickerPayload() {
+        val parsed = FynxProductionMessaging.fromJson(
+            JSONObject(
+                """{"id":"125","senderId":"1","recipientId":"2","text":"","messageType":"sticker","messagePayload":{"provider":"giphy","mediaKind":"sticker","giphyId":"celebrate_123","title":"Celebrate"}}"""
+            )
+        )
+        assertEquals("/api/stickers/media/celebrate_123", parsed.mediaUrl)
+        assertEquals("sticker", parsed.messageType)
+        assertEquals("https://fynx.app/api/stickers/media/celebrate_123",
+            FynxProductionMessaging.toChatMessage(parsed, "2").attachmentUri)
+    }
+
+    @Test fun rejectsUntrustedStickerMediaKindWhenResolvingGiphyMedia() {
+        val parsed = FynxProductionMessaging.fromJson(
+            JSONObject(
+                """{"id":"126","senderId":"1","recipientId":"2","text":"","messageType":"sticker","messagePayload":{"provider":"giphy","mediaKind":"gif","giphyId":"celebrate_123"}}"""
+            )
+        )
+        assertEquals(null, parsed.mediaUrl)
+        assertEquals(null, FynxProductionMessaging.toChatMessage(parsed, "2").attachmentUri)
+    }
+
 }
