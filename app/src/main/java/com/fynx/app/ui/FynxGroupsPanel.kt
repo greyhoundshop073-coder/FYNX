@@ -1948,7 +1948,12 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 }) { Text("$unreadIncomingCount new messages · Jump to latest") }
             }
         }
-        if (showEmojiPanel && canSendMessages) { FynxChatEmojiPanel(onEmojiSelected = { emoji -> text += emoji; showEmojiPanel = false }) }
+        if (showEmojiPanel && canSendMessages) {
+            FynxChatEmojiPanel(
+                onEmojiSelected = { emoji -> text += emoji; showEmojiPanel = false },
+                onStickerSelected = { sticker -> text += sticker; showEmojiPanel = false }
+            )
+        }
         val mentionSuggestions = remember(text, selectedGroup?.members) {
             val match = Regex("""(?:^|\s)@([A-Za-z0-9_.-]*)$""").find(text)
             val query = match?.groupValues?.getOrNull(1)?.lowercase()
