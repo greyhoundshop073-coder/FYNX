@@ -469,8 +469,11 @@ object FynxProductionMessaging {
         if (normalizedMediaId != null && (normalizedMediaId.toLongOrNull() == null || normalizedMediaType !in VALID_MEDIA_TYPES)) {
             return Result.failure(IllegalArgumentException("Message media is invalid."))
         }
-        if (normalizedType in setOf("sticker", "gif") && normalizedMediaId == null) {
-            return Result.failure(IllegalArgumentException("Sticker and GIF messages require an uploaded media item."))
+        if (normalizedType == "gif" && normalizedMediaId == null) {
+            return Result.failure(IllegalArgumentException("GIF messages require an uploaded animated image."))
+        }
+        if (normalizedType == "sticker" && normalizedMediaId == null && payload["emoji"].isNullOrBlank()) {
+            return Result.failure(IllegalArgumentException("Choose a sticker from the FYNX pack or upload a sticker image."))
         }
 
         val normalizedPayload = if (normalizedType == "poll") {
