@@ -20,7 +20,7 @@ chat_command = (
     "FYNX_CHAT_GROUPS_VISUALS_ONLY=1 FYNX_LOCAL_VISUALS_ONLY=1 "
     "python3 scripts/verify_authenticated_runtime_navigation.py"
 )
-workflow_script = WORKFLOW.split("script: |", 1)[1].split("\n        env:", 1)[0]
+workflow_script = WORKFLOW.rsplit("script: |", 1)[1].split("\n        env:", 1)[0]
 workflow_commands = [line.strip() for line in workflow_script.splitlines() if line.strip()]
 checks = {
     "emulator runner executes compound certification through one Bash script": (
