@@ -59,10 +59,10 @@ checks = {
         'GIPHY_REQUESTS_PER_HOUR' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8") and 'rateLimit("giphy-search", 30)' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8") and 'rateLimit("giphy-media", 120)' in (ROOT / "backend" / "giphyRoutes.js").read_text(encoding="utf-8"),
     ],
     "Group Chat searches GIPHY, sends GIFs through the durable group message path, and renders them from authenticated media IDs": [
-        'onGifSelected = { giphyId, title ->' in groups and 'sendMessage(ChatMessage(' in groups,
+        'onGifSelected = { giphyId, title ->' in groups and 'shareGroupTextMessage(' in groups,
         'messageType = "gif"' in groups and 'mapOf("provider" to "giphy", "giphyId" to giphyId' in groups,
         'message.messageType == "gif" && message.messagePayload["provider"] == "giphy"' in groups and '"/api/gifs/media/$giphyId"' in groups,
-        'sendMessage(ChatMessage(' in groups and 'onGiphyStickerSelected = { stickerId, title ->' in groups,
+        'onGiphyStickerSelected = { stickerId, title ->' in groups and 'shareGroupTextMessage(' in groups and 'messageType == "sticker" && messagePayload["provider"] == "giphy"' in groups,
         '(messageType == "text" || it.messagePayload.filterKeys { key -> key != "deliveryState" } == messagePayload)' in groups,
         'if (message.messageType in setOf("location", "contact", "gif", "sticker"))' in group_remote,
         "messageType==='gif'" in group_routes and "messagePayload.giphyId" in group_routes and "messagePayload.mediaKind==='sticker'" in group_routes,
