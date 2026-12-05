@@ -28,7 +28,7 @@ private val FynxEmojiCategories = linkedMapOf(
 )
 
 @Composable
-fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) -> Unit, onAddSticker: (() -> Unit)? = null, onAddGif: (() -> Unit)? = null, onClose: (() -> Unit)? = null) {
+fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) -> Unit, onAddSticker: (() -> Unit)? = null, onAddGif: (() -> Unit)? = null, onClose: (() -> Unit)? = null, onStickerSelected: ((String) -> Unit)? = null) {
     var mode by remember { mutableStateOf("Emoji") }
     var category by remember { mutableStateOf("Recent") }
     var query by remember { mutableStateOf("") }
@@ -60,15 +60,34 @@ fun FynxChatEmojiPanel(modifier: Modifier = Modifier, onEmojiSelected: (String) 
                         }) { Text(emoji, style = MaterialTheme.typography.headlineSmall) }
                     }
                 }
+            } else if (mode == "Stickers") {
+                val stickerPack = listOf("😂","🥰","😍","😘","😭","😎","🤔","🥳","😡","😴","🤗","🫡","❤️","💖","💯","🔥","👏","🙏","👍","👎","🎉","✨","💔","🫶","🐱","🐶","🦊","🐼","🐸","🦄","🍕","🚀","⚽","🎮","🌈","💎")
+                Text("FYNX Essentials · Tap to send", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 5.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 280.dp), contentPadding = PaddingValues(4.dp)) {
+                    items(stickerPack) { sticker ->
+                        Surface(
+                            onClick = { onStickerSelected?.invoke(sticker) },
+                            modifier = Modifier.padding(3.dp).aspectRatio(1f),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Text(sticker, style = MaterialTheme.typography.headlineLarge)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { onAddSticker?.invoke() }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add a sticker image")
+                }
             } else {
                 Column(Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 260.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(if (mode == "GIF") Icons.Default.Gif else Icons.Default.Image, null, modifier = Modifier.size(44.dp))
-                    Text(if (mode == "GIF") "GIFs" else "Stickers", style = MaterialTheme.typography.titleMedium)
-                    Text(if (mode == "GIF") "Choose a GIF from your device." else "Add your own sticker image from your device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Default.Gif, null, modifier = Modifier.size(44.dp))
+                    Text("GIFs", style = MaterialTheme.typography.titleMedium)
+                    Text("Choose an animated GIF from your device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { if (mode == "GIF") onAddGif?.invoke() else onAddSticker?.invoke() }) {
-                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp))
-                        Text(if (mode == "GIF") "Add GIF" else "Add sticker")
+                    Button(onClick = { onAddGif?.invoke() }) {
+                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Choose GIF")
                     }
                 }
             }
