@@ -41,8 +41,24 @@ fun FynxSurface(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable () -> Unit
 ) {
+    val treatment = fynxSurfaceTreatment(style)
+
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = treatment.color,
+        contentColor = contentColor,
+        tonalElevation = treatment.tonalElevation,
+        shadowElevation = treatment.shadowElevation,
+        border = treatment.border,
+        content = content
+    )
+}
+
+@Composable
+private fun fynxSurfaceTreatment(style: FynxSurfaceStyle): SurfaceTreatment {
     val colors = MaterialTheme.colorScheme
-    val treatment = when (style) {
+    return when (style) {
         FynxSurfaceStyle.STANDARD -> SurfaceTreatment(
             color = colors.surface,
             border = BorderStroke(0.dp, Color.Transparent),
@@ -80,9 +96,34 @@ fun FynxSurface(
             shadowElevation = 0.dp
         )
     }
+}
 
+private data class SurfaceTreatment(
+    val color: Color,
+    val border: BorderStroke,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp
+)
+
+/**
+ * Clickable counterpart for cards and grouped rows. Keeps click semantics on the actual surface
+ * while sharing the same theme-aware treatment as non-interactive panels.
+ */
+@Composable
+fun FynxClickableSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: FynxSurfaceStyle = FynxSurfaceStyle.RAISED,
+    shape: Shape = MaterialTheme.shapes.medium,
+    enabled: Boolean = true,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    content: @Composable () -> Unit
+) {
+    val treatment = fynxSurfaceTreatment(style)
     Surface(
+        onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         shape = shape,
         color = treatment.color,
         contentColor = contentColor,
@@ -93,9 +134,3 @@ fun FynxSurface(
     )
 }
 
-private data class SurfaceTreatment(
-    val color: Color,
-    val border: BorderStroke,
-    val tonalElevation: Dp,
-    val shadowElevation: Dp
-)
