@@ -201,6 +201,7 @@ fun FynxMarketplacePanel(currentUsername: String = "preview", onOpenProfile: (St
     // Invalidates in-flight search/filter and pagination responses when the active listing query changes.
     var listingRequestGeneration by remember { mutableIntStateOf(0) }
     val productsGridState = rememberLazyGridState()
+    val homeFeedListState = androidx.compose.foundation.lazy.rememberLazyListState()
     var orders by remember { mutableStateOf<List<FynxRemoteSocialClient.MarketplaceOrder>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     val recentSearchesKey = "marketplace_recent_searches_v1"
@@ -380,6 +381,17 @@ fun FynxMarketplacePanel(currentUsername: String = "preview", onOpenProfile: (St
                 (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
             }.collect { (lastVisible, total) ->
                 if (total > 0 && lastVisible >= total - 6) loadMoreListings()
+            }
+        }
+    }
+
+    LaunchedEffect(showAllProducts, query, category, nearbyMode, homeFeedListState) {
+        if (!showAllProducts && query.isBlank() && category == "All" && !nearbyMode) {
+            snapshotFlow {
+                val layout = homeFeedListState.layoutInfo
+                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
+            }.collect { (lastVisible, total) ->
+                if (total > 0 && lastVisible >= total - 5) loadMoreListings()
             }
         }
     }
@@ -686,21 +698,31 @@ fun FynxMarketplacePanel(currentUsername: String = "preview", onOpenProfile: (St
                         }
                     }
                     item(key = "marketplace-new-title") {
-                        MarketplaceReferenceSectionTitle("More to explore", action = "See all", onAction = { showAllProducts = true })
+                        MarketplaceReferenceSectionTitle("Shop all products")
+                        Text("Browse every available product. Keep scrolling to discover more.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    item(key = "marketplace-new-listings") {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 4.dp)) {
-                            items(listings.drop(8).take(8), key = { "more-${it.id}" }) { listing ->
-                                Box(Modifier.width(208.dp)) {
+                    items(listings.chunked(2), key = { row -> "marketplace-feed-${row.firstOrNull()?.id.orEmpty()}" }) { productRow ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                            productRow.forEach { listing ->
+                                val sellerKey = listing.sellerUsername.removePrefix("@").trim().lowercase()
+                                Box(Modifier.weight(1f)) {
                                     MarketplaceReferenceProductCard(
                                         listing = listing,
-                                        sellerRating = sellerReputations[listing.sellerUsername.removePrefix("@").trim().lowercase()],
-                                        sellerPhotoId = sellerPhotoIds[listing.sellerUsername.removePrefix("@").trim().lowercase()],
+                                        sellerRating = sellerReputations[sellerKey],
+                                        sellerPhotoId = sellerPhotoIds[sellerKey],
                                         onOpen = { selected = listing },
                                         onProfile = { sellerStoreUsername = listing.sellerUsername },
                                         onContact = { contactSeller(listing.sellerUsername, listing.id) }
                                     )
                                 }
+                            }
+                            if (productRow.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    if (loadingMoreListings) {
+                        item(key = "marketplace-home-feed-loading") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
                             }
                         }
                     }
