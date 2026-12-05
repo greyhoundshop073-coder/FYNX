@@ -24,7 +24,7 @@ class FynxGroupMentionTest {
     fun ignoresUnknownUsersAndDoesNotMatchPartialHandles() {
         val text = "@adam @ada.test @nobody"
         val ranges = fynxGroupMentionRanges(text, listOf("ada", "adam"))
-        assertEquals(listOf("@adam", "@ada.test"), ranges.map { text.substring(it.first, it.last + 1) })
+        assertEquals(listOf("@adam"), ranges.map { text.substring(it.first, it.last + 1) })
     }
 
     @Test
