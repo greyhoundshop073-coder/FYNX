@@ -1748,7 +1748,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                             FynxRemoteMedia(mediaUrl = message.attachmentUri, type = if (message.messageType == "gif") "gif" else (message.attachmentType ?: "image"), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = message.messageType == "gif", allowImagePreview = true, allowVideoPreview = true, autoSaveToGallery = FynxConversationPreferences.chatSaveGallery(context, chat.username) && !message.fromMe)
                                         }
                                     }
-                                    if (message.text.isNotBlank()) SelectionContainer { Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp) }
+                                    if (message.messageType == "gif" && message.messagePayload["provider"] == "giphy") {
+                                        Text("GIF · GIPHY", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
+                                    }
+                                    if (message.text.isNotBlank() && message.messageType != "sticker") SelectionContainer { Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp) }
                                 }
                                 if (message.edited) Text("Edited", style = MaterialTheme.typography.labelSmall, color = glassPalette.messageMuted)
                                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End) {
