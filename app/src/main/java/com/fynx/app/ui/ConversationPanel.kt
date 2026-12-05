@@ -1590,6 +1590,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                                 Text("Location", style = MaterialTheme.typography.titleSmall)
                                                 Text("Latitude: " + lat, style = MaterialTheme.typography.bodySmall)
                                                 Text("Longitude: " + lon, style = MaterialTheme.typography.bodySmall)
+                                                TextButton(onClick = {
+                                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$lat,$lon"))) }
+                                                        .onFailure { networkError = "Map could not be opened." }
+                                                }) { Text("Open map") }
                                             }
                                         }
                                     } else if (message.messageType == "contact") {
