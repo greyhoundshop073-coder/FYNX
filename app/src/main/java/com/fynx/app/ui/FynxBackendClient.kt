@@ -29,7 +29,7 @@ object FynxBackendClient {
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_BASE_URL_EXPLICIT = "base_url_explicit"
     private const val LEGACY_ACCESS_TOKEN = "access_token"
-    private const val DEBUG_TEST_BASE_URL = "https://br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech"
+    private const val DEBUG_TEST_BASE_URL = "https://fynx-backend-testing-testing.up.railway.app"
     private const val MAX_IDEMPOTENT_RETRIES = 2
     private const val RETRY_DELAY_MS = 750L
     private const val NETWORK_VALIDATION_WAIT_MS = 6_000L
@@ -59,6 +59,13 @@ object FynxBackendClient {
         runCatching { URL(value.trim()).host.equals("br-floral-shape-b5mbajl5-fynxapi.compute.c-7.us-east-2.aws.neon.tech", ignoreCase = true) }
             .getOrDefault(false)
 
+    internal fun isRailwayTestingBackendUrl(value: String): Boolean =
+        runCatching { URL(value.trim()).host.equals("fynx-backend-testing-testing.up.railway.app", ignoreCase = true) }
+            .getOrDefault(false)
+
+    internal fun isKnownTestingBackendUrl(value: String): Boolean =
+        isNeonTestingBackendUrl(value) || isRailwayTestingBackendUrl(value)
+
     fun availability(context: Context): FynxBackendAvailability = if (baseUrl(context).isBlank()) FynxBackendAvailability.DISABLED else FynxBackendAvailability.CONFIGURED
     fun baseUrl(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -66,11 +73,9 @@ object FynxBackendClient {
         val normalized = stored?.trimEnd('/')?.takeIf { it.isNotBlank() }
         val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-        // The canonical FYNX app now uses the deployed Neon Function API.
-        // Migrate saved Railway/Render endpoints so existing installations do not
-        // keep calling an offline service after updating the app.
+        // Railway is now the active isolated testing API. Only the retired Render
+        // endpoint is migrated; the Railway host remains valid for debug builds.
         val retiredBackendUrls = setOf(
-            "https://fynx-backend-testing-testing.up.railway.app",
             "https://ai-creative-studio-572v.onrender.com"
         )
         if (normalized in retiredBackendUrls) {
@@ -101,12 +106,21 @@ object FynxBackendClient {
             return DEBUG_TEST_BASE_URL
         }
 
-        // Release builds never fall back to the testing API. A custom HTTPS endpoint
-        // may be explicitly configured, but the known Neon test endpoint is rejected.
+        // Release builds never fall back to a testing API. Both the Neon and
+        // Railway testing hosts are rejected even when a saved URL is explicit.
         val configuredProductionUrl = normalized ?: com.fynx.app.BuildConfig.FYNX_PRODUCTION_BASE_URL.trimEnd('/')
-        return configuredProductionUrl.takeUnless(::isNeonTestingBackendUrl).orEmpty()
+        return configuredProductionUrl.takeUnless(::isKnownTestingBackendUrl).orEmpty()
     }
-    fun configureBaseUrl(context: Context, value: String) { val normalized = value.trim().trimEnd('/'); require(normalized.isBlank() || normalized.startsWith("https://")) { "FYNX backend must use HTTPS." }; context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_BASE_URL, normalized).putBoolean(KEY_BASE_URL_EXPLICIT, true).apply() }
+    fun configureBaseUrl(context: Context, value: String) {
+        val normalized = value.trim().trimEnd('/')
+        require(normalized.isBlank() || normalized.startsWith("https://")) { "FYNX backend must use HTTPS." }
+        val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        require(isDebuggable || !isKnownTestingBackendUrl(normalized)) { "A testing backend cannot be configured in a release app." }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_BASE_URL, normalized)
+            .putBoolean(KEY_BASE_URL_EXPLICIT, true)
+            .apply()
+    }
     fun saveAccessToken(context: Context, token: String?) { if (token.isNullOrBlank()) { FynxAuthStore.clear(context); return }; FynxSecureTokenStore.save(context, token) }
     fun accessToken(context: Context): String? = FynxSecureTokenStore.load(context) ?: migrateLegacyAccessToken(context)
     fun hasAccessToken(context: Context): Boolean = accessToken(context) != null
