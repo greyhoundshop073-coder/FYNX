@@ -869,7 +869,7 @@ private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDism
                     videos.isEmpty() -> Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) { Text("No discoverable videos are available yet.") }
                     else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(videos, key = { it.id }) { video ->
-                            VideoDiscoveryCard(video = video, isSource = video.id == sourcePostId, onOpen = { selectedVideo = video })
+                            VideoDiscoveryCard(video = video, isSource = video.id == sourcePostId, onOpen = { selectedVideo = video }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
                         }
                     }
                 }
@@ -903,7 +903,7 @@ private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDism
 }
 
 @Composable
-private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource: Boolean, onOpen: () -> Unit) {
+private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource: Boolean, onOpen: () -> Unit, onOpenAuthorProfile: (String) -> Unit, onOpenHashtag: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mediaPath = video.mediaId?.let { "/api/social/media/$it" }
