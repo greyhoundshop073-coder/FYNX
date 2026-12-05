@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+
 const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 const social = read('./socialRoutes.js');
 const discovery = read('./discoveryRoutes.js');
@@ -9,6 +10,8 @@ const refund = read('./marketplaceProtectionResolution.js');
 const payment = read('./marketplaceReputation.js');
 const transactions = read('./marketplaceTransactions.js');
 const quote = read('./marketplaceCheckout.js');
+const payoutEligibility = read('./marketplacePayoutEligibility.js');
+const payoutRetry = read('./marketplacePayoutRetry.js');
 const ai = read('./fynxAiToolRegistry.js');
 const sellerCenter = fs.readFileSync(new URL('../app/src/main/java/com/fynx/app/ui/FynxMarketplaceSellerCenterPanel.kt', import.meta.url), 'utf8');
 const checks = [
@@ -24,6 +27,10 @@ const checks = [
   ['future unsupported currencies remain blocked at checkout', checkout.includes('UNSUPPORTED_MARKETPLACE_CURRENCY')],
   ['payment preserves the original order currency', payment.includes('currency: String(existing.currency).toUpperCase()')],
   ['Nigerian Paystack payout account validation remains NGN-only', settlement.includes("if (currency !== 'NGN') return res.status(400)")],
+  ['payout eligibility exposes one shared NGN-only currency contract', payoutEligibility.includes("if (normalized === 'NGN') return null") && payoutEligibility.includes('USD seller payouts are not supported')],
+  ['seller payout release rejects USD before creating a financial operation', settlement.includes('marketplacePayoutCurrencyNotice(order.currency)') && settlement.includes("code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED'")],
+  ['seller payout retry rejects USD before creating a retry operation', payoutRetry.includes('marketplacePayoutCurrencyNotice(order.currency)') && payoutRetry.includes("code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED'")],
+  ['settlement worker fails closed for unsupported payout currencies', worker.includes('marketplacePayoutCurrencyNotice(operation.currency)') && worker.includes('markPayoutFailed(client, operation, currencyNotice)')],
   ['Paystack bank picker is restricted to Nigerian NGN banks', settlement.includes('/bank?country=nigeria&currency=NGN&perPage=100')],
   ['seller payout UI sends NGN and uses the Paystack bank list', sellerCenter.includes('.put("currency", "NGN")') && sellerCenter.includes('/api/marketplace/settlement/payout-banks') && !sellerCenter.includes('payoutCurrency')],
   ['Seller Center still reads payout accounts', sellerCenter.includes('payoutAccounts') && sellerCenter.includes('optJSONArray("payoutAccounts")')],

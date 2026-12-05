@@ -1,7 +1,7 @@
 import { getFynxDatabasePool } from "./databasePool.js";
 import pg from 'pg';
 import { settleBuyerWalletMarketplaceOrder } from './buyerWalletMarketplace.js';
-import { marketplacePayoutsEnabled, marketplacePayoutsNotice } from './marketplacePayoutEligibility.js';
+import { marketplacePayoutsEnabled, marketplacePayoutsNotice, marketplacePayoutCurrencyNotice } from './marketplacePayoutEligibility.js';
 
 const { Pool } = pg;
 
@@ -161,6 +161,12 @@ async function initiatePayout(payload) {
     if (!operation) { await client.query('ROLLBACK'); return; }
     if (operation.status === 'SUCCEEDED') { await client.query('COMMIT'); return; }
     if (operation.status !== 'PENDING') { await client.query('COMMIT'); return; }
+    const currencyNotice = marketplacePayoutCurrencyNotice(operation.currency);
+    if (currencyNotice) {
+      await markPayoutFailed(client, operation, currencyNotice);
+      await client.query('COMMIT');
+      return;
+    }
     if (operation.provider_reference) { await client.query('COMMIT'); return; }
 
     const escrow = (await client.query(`SELECT * FROM marketplace_escrows WHERE order_id=$1 FOR UPDATE`, [operation.order_id])).rows[0];
