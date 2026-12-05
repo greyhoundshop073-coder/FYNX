@@ -121,9 +121,9 @@ checks = [
      and "showEditorToolOptions && selectedCameraTool == \"Face FX\"" in camera
      and "showEditorToolOptions && selectedCameraTool == \"Background\"" in camera
      and "showEditorToolOptions && selectedCameraTool == \"AI Studio\"" in camera
-      and 'selectedCameraTool = "Looks"\\n                                showEditorToolOptions = false' in camera
-      and 'selectedCameraTool = "Captions"\\n                            showEditorToolOptions = false' in camera
-      and 'selectedCameraTool = if (previewType == "image") "Looks" else "Captions"\\n                            showEditorToolOptions = false' in camera),
+      and 'selectedCameraTool = "Looks"\n                                showEditorToolOptions = false' in camera
+      and 'selectedCameraTool = "Captions"\n                            showEditorToolOptions = false' in camera
+      and 'selectedCameraTool = if (previewType == "image") "Looks" else "Captions"\n                            showEditorToolOptions = false' in camera),
     ("Captured photo preview fills the portrait editor from the top instead of vertically letterboxing the image",
      "scaleType=android.widget.ImageView.ScaleType.CENTER_CROP" in camera
      and "scaleType=android.widget.ImageView.ScaleType.FIT_CENTER" not in camera),
