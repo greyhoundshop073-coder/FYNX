@@ -1766,7 +1766,15 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         }
                                     }
                                 } else if (message.text.isNotBlank() && message.attachmentType != "audio") {
-                                    Text(message.text, color = glassPalette.messageText, fontSize = messageTextSizeSp.sp)
+                                    Text(
+                                        buildFynxGroupMentionAnnotatedString(
+                                            message.text,
+                                            selectedGroup?.members?.map { it.username }.orEmpty(),
+                                            MaterialTheme.colorScheme.primary
+                                        ),
+                                        color = glassPalette.messageText,
+                                        fontSize = messageTextSizeSp.sp
+                                    )
                                 }
                                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                     FynxConversationMessageMetadata(
