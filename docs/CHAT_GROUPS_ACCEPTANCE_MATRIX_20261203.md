@@ -196,7 +196,7 @@ Additional private-message response regression coverage verifies both API field 
 
 ## Active Chat & Groups parity closure repairs — 2026-12-05
 
-**Implementation source head before this documentation update:** `94b24d989817f7ffa41acf040bd3c7245ae0de20` on `feat/chat-groups-professional-layout-20261203`. Re-fetch the PR head for the documentation commit that follows.
+**Implementation source head before this documentation update:** `375399fdc4ef44cfa09c54b363db189590dcdd1e` on `feat/chat-groups-professional-layout-20261203`. Re-fetch the PR head for the documentation commit that follows.
 
 ### Repaired active user journeys
 
@@ -212,12 +212,12 @@ Additional private-message response regression coverage verifies both API field 
 
 ### Exact-head automated verification
 
-The backend changes (structured contact/location and group mention notification delivery) passed Backend CI run `47511122161` on commit `98f14982a22e3014ee7b979495b745f4d8f9295e`. This run includes the route integration assertions for contact, location and mention behavior.
+The backend changes (structured contact/location and group mention notification delivery) passed Backend CI run `47511776232` on commit `8085802f02d7e4ce1e26e345b9413276415006aa`. This run includes the route integration assertions for contact, location and mention behavior.
 
 The latest Android Build, Chat Final Closure and Chat Group Parity + Layout Safety runs for source head `94b24d989817f7ffa41acf040bd3c7245ae0de20` were queued/running when this entry was written:
-- Android Build: `47511859129`
-- Chat Group Parity + Layout Safety: `47511859134`
-- Chat Final Closure: `47511859155`
+- Android Build: `47512512559`
+- Chat Group Parity + Layout Safety: `47512512527`
+- Chat Final Closure: `47512512525`
 
 Do not mark this repair batch green until those checks complete on the final documentation head and their logs are inspected. The exact-head Android run must include the JVM tests for group mention parsing/annotations and captionless video notes.
 
