@@ -18,9 +18,9 @@ fun FynxBackground(content: @Composable () -> Unit) {
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        FynxDesign.Background,
-                        Color(0xFF09182B),
-                        FynxDesign.Background
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.background
                     )
                 )
             )
