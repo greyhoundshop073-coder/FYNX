@@ -135,6 +135,8 @@ jobs:
           node --check verify-stage15h-admin.mjs
           node --check verify-stage15d-advanced.mjs
           node --check verify-stage15d-jobs.mjs
+      - name: Verify Marketplace discovery and legacy listing SQL placeholders
+        run: node verify-marketplace-discovery-query.mjs
       - name: Verify backend startup and tester login preservation
         run: |
           node test-deployment-readiness.mjs
