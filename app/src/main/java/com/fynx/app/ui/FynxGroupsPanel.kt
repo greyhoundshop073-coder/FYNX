@@ -519,13 +519,13 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var showGroupInfo by remember { mutableStateOf(false) }
     var showInvitesDirectly by remember { mutableStateOf(false) }
     var showPollsDirectly by remember { mutableStateOf(false) }
-    var showContactShare by remember { mutableStateOf(false) }
-    var showLocationShare by remember { mutableStateOf(false) }
-    var pendingGroupLatitude by remember { mutableStateOf<Double?>(null) }
-    var pendingGroupLongitude by remember { mutableStateOf<Double?>(null) }
-    var pendingContactName by remember { mutableStateOf("") }
-    var pendingContactPhone by remember { mutableStateOf("") }
-    var pendingContactUsername by remember { mutableStateOf("") }
+    var showContactShare by remember(groupId, groupAccountKey) { mutableStateOf(false) }
+    var showLocationShare by remember(groupId, groupAccountKey) { mutableStateOf(false) }
+    var pendingGroupLatitude by remember(groupId, groupAccountKey) { mutableStateOf<Double?>(null) }
+    var pendingGroupLongitude by remember(groupId, groupAccountKey) { mutableStateOf<Double?>(null) }
+    var pendingContactName by remember(groupId, groupAccountKey) { mutableStateOf("") }
+    var pendingContactPhone by remember(groupId, groupAccountKey) { mutableStateOf("") }
+    var pendingContactUsername by remember(groupId, groupAccountKey) { mutableStateOf("") }
     var showMore by remember { mutableStateOf(false) }
     var showLeaveGroupDialog by remember(groupId, groupAccountKey) { mutableStateOf(false) }
     var leaveGroupBusy by remember(groupId, groupAccountKey) { mutableStateOf(false) }
