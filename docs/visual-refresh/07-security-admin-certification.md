@@ -22,3 +22,7 @@ Preserve authentication, session revocation, verification, role/permission check
 - Verify dialogs, sheets, pickers, toasts, loading/empty/error/offline states.
 - Full regression across all seven workstreams in light/dark, narrow/large-font and key navigation journeys.
 - No unresolved build, lint, unit, instrumentation or runtime failures; skipped tests must be explicitly explained.
+
+## Implementation progress
+
+Migrated Safety Center, reporting, reports, appeals, blocked-user and privacy-choice surfaces to the shared glass components. Permission and security runtime certification remains pending.
