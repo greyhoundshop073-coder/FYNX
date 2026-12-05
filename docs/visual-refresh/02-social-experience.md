@@ -22,3 +22,7 @@ Preserve feed pagination and refresh, post creation/edit/delete, comment threadi
 - Verify profile and friend actions, mentions, saved posts and notifications.
 - Verify Story/Status create, view, reply, privacy and expiry flows.
 - Capture light/dark screenshots at narrow and regular widths.
+
+## Implementation progress
+
+Migrated the Home feed empty-state panel to the shared glass surface while preserving its existing create-post and find-people actions. Feed/media runtime certification remains pending.
