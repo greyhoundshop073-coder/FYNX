@@ -57,34 +57,48 @@ suspend fun getFynxCurrentLocation(
     val executor: Executor = ContextCompat.getMainExecutor(context)
     return withTimeoutOrNull(FYNX_LOCATION_TIMEOUT_MS) {
         suspendCancellableCoroutine { continuation ->
-            var index = 0
-            var activeSignal: CancellationSignal? = null
-            fun requestNext() {
-                if (!continuation.isActive) return
-                if (index >= providers.size) {
-                    continuation.resume(null)
-                    return
-                }
-                val provider = providers[index++]
-                val signal = CancellationSignal()
-                activeSignal = signal
-                try {
-                    manager.getCurrentLocation(provider, signal, executor) { location ->
-                        if (!continuation.isActive) return@getCurrentLocation
-                        if (location != null && isFynxLocationTimestampFresh(location.time, System.currentTimeMillis())) {
-                            continuation.resume(location)
-                        } else {
-                            requestNext()
-                        }
+            val signals = mutableListOf<CancellationSignal>()
+            var remainingProviders = providers.size
+            var completed = false
+
+            fun finish(location: Location?) {
+                if (completed || !continuation.isActive) return
+                if (location != null) {
+                    completed = true
+                    continuation.resume(location)
+                    signals.forEach { signal -> runCatching { signal.cancel() } }
+                } else {
+                    remainingProviders -= 1
+                    if (remainingProviders <= 0) {
+                        completed = true
+                        continuation.resume(null)
                     }
-                } catch (_: SecurityException) {
-                    requestNext()
-                } catch (_: IllegalArgumentException) {
-                    requestNext()
                 }
             }
-            continuation.invokeOnCancellation { activeSignal?.cancel() }
-            requestNext()
+
+            continuation.invokeOnCancellation {
+                signals.forEach { signal -> runCatching { signal.cancel() } }
+            }
+
+            // Ask enabled providers concurrently. A slow GPS fix must not prevent a
+            // faster network fix from being used; the first fresh result wins.
+            providers.forEach { provider ->
+                if (completed || !continuation.isActive) return@forEach
+                val signal = CancellationSignal()
+                signals += signal
+                try {
+                    manager.getCurrentLocation(provider, signal, executor) { location ->
+                        val freshLocation = location?.takeIf {
+                            isFynxLocationTimestampFresh(it.time, System.currentTimeMillis())
+                        }
+                        finish(freshLocation)
+                    }
+                } catch (_: SecurityException) {
+                    finish(null)
+                } catch (_: IllegalArgumentException) {
+                    finish(null)
+                }
+            }
         }
     }
 }
