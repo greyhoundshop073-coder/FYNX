@@ -6,7 +6,7 @@ on:
       - main
       - "fynx-chat-final-closure-mainline"
   pull_request:
-    branches: ["main", "integration/fynx-single-apk-20261013"]
+    branches: ["main", "integration/fynx-single-apk-20261013", "visual/fynx-seven-workstreams-20261205"]
   workflow_dispatch:
 
 jobs:
