@@ -398,8 +398,10 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
         )
     }
 
-    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) networkError = "Location permission is required to share your location." else showLocationDialog = true
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val fine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) networkError = "Location permission is required to share your location." else showLocationDialog = true
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
@@ -2036,14 +2038,16 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                     networkError = "Location permission is required to share your location."
                     return@TextButton
                 }
-                val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                val location = lastKnownLocationAfterPermissionCheck(manager, fineGranted, coarseGranted)
-                if (location == null) { networkError = "Current location is not available yet."; return@TextButton }
                 conversationScope.launch {
                     sending = true
-                    FynxProductionMessaging.sendStructuredMessage(context, chat.username, "location", mapOf("latitude" to location.latitude.toString(), "longitude" to location.longitude.toString()))
-                        .onSuccess { remote -> messages = (messages + FynxProductionMessaging.toChatMessage(remote, currentUserId ?: "")).distinctBy { it.id }.sortedBy { it.timestamp } }
-                        .onFailure { networkError = "Location could not be sent yet. Check your connection and retry." }
+                    val location = getFynxCurrentLocation(context, fineGranted, coarseGranted)
+                    if (location == null) {
+                        networkError = "FYNX could not get a current location fix. Turn on device location and try again."
+                    } else {
+                        FynxProductionMessaging.sendStructuredMessage(context, chat.username, "location", mapOf("latitude" to location.latitude.toString(), "longitude" to location.longitude.toString()))
+                            .onSuccess { remote -> messages = (messages + FynxProductionMessaging.toChatMessage(remote, currentUserId ?: "")).distinctBy { it.id }.sortedBy { it.timestamp } }
+                            .onFailure { networkError = "Location could not be sent yet. Check your connection and retry." }
+                    }
                     sending = false
                 }
             }) { Text("Share") } },
@@ -2129,7 +2133,7 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                 Triple("Camera", Icons.Default.CameraAlt) { showAttachmentSheet = false; cameraInitialMode = CameraMode.PHOTO; showCamera = true },
                 Triple("Gallery", Icons.Default.PhotoLibrary) { showAttachmentSheet = false; galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                 Triple("Files", Icons.Default.Description) { showAttachmentSheet = false; mediaPicker.launch(arrayOf("application/pdf", "text/plain", "application/zip", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) },
-                Triple("Location", Icons.Default.LocationOn) { showAttachmentSheet = false; locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
+                Triple("Location", Icons.Default.LocationOn) { showAttachmentSheet = false; locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
                 Triple("Contact", Icons.Default.ContactPage) { showAttachmentSheet = false; contactPicker.launch(null) },
                 Triple("Poll", Icons.Default.Poll) { showAttachmentSheet = false; showPollDialog = true },
                 Triple("Video note", Icons.Default.Videocam) { showAttachmentSheet = false; videoNoteMode = true; cameraInitialMode = CameraMode.VIDEO; showCamera = true }
