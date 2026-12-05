@@ -4,6 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "app/src/main/java/com/fynx/app/ui"
 
 PRIVATE = (UI / "ConversationPanel.kt").read_text(encoding="utf-8")
+CAMERA = (UI / "FynxCameraCapturePanel.kt").read_text(encoding="utf-8")
 ACTIVE_GROUP = (UI / "FynxGroupsPanel.kt").read_text(encoding="utf-8")
 NON_OWNER_LEAVE = ACTIVE_GROUP[ACTIVE_GROUP.rfind("FynxGroupRemoteClient.leaveGroup(context, groupId)"):]
 APP = (UI / "FynxApp.kt").read_text(encoding="utf-8")
