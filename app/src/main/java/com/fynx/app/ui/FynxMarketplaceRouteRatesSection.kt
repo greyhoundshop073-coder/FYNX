@@ -80,13 +80,18 @@ internal fun NigerianStatePicker(
             modifier = Modifier.fillMaxWidth().testTag("fynx-nigerian-state-picker-value").semantics { contentDescription = "$label: $value" },
             trailingIcon = {
                 Box {
-                    TextButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.testTag("fynx-nigerian-state-picker-open")) {
+                    TextButton(
+                        onClick = { expanded = true },
+                        enabled = enabled,
+                        modifier = Modifier.testTag("marketplace-state-picker-open")
+                            .semantics { contentDescription = "Choose $label" }
+                    ) {
                         Text("▼", style = MaterialTheme.typography.labelMedium)
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         FYNX_NIGERIAN_STATES.forEach { state ->
                             DropdownMenuItem(
-                                modifier = Modifier.testTag("fynx-nigerian-state-option-$state"),
+                                modifier = Modifier.testTag("marketplace-state-option-$state"),
                                 text = { Text(state) },
                                 onClick = { onValueChange(state); expanded = false }
                             )

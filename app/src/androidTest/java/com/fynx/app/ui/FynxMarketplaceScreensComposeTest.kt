@@ -181,17 +181,17 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        compose.onNodeWithTag("fynx-marketplace-checkout-full-name").performTextInput("FYNX Test Buyer")
-        compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
-        compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
-        compose.onNodeWithTag("fynx-marketplace-checkout-city").performTextInput("Port Harcourt")
+        compose.onNodeWithTag("marketplace-checkout-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        compose.onNodeWithTag("marketplace-checkout-city").performTextInput("Port Harcourt")
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply { pressBack(); waitForIdle() }
         compose.waitForIdle()
-        compose.onNodeWithTag("fynx-nigerian-state-picker-open").performClick()
+        compose.onNodeWithTag("marketplace-state-picker-open").performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithTag("fynx-nigerian-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("marketplace-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("fynx-nigerian-state-option-Rivers").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("marketplace-state-option-Rivers").performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithContentDescription("State: Rivers").fetchSemanticsNodes().isNotEmpty()
         }
@@ -230,9 +230,9 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        compose.onNodeWithTag("fynx-marketplace-checkout-full-name").performTextInput("FYNX Test Buyer")
-        compose.onNodeWithTag("fynx-marketplace-checkout-phone").performTextInput("08000000000")
-        compose.onNodeWithTag("fynx-marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        compose.onNodeWithTag("marketplace-checkout-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply { pressBack(); waitForIdle() }
         compose.waitForIdle()
         compose.onNodeWithText("Review exact total").performClick()

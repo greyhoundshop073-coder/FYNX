@@ -77,6 +77,7 @@ fun FynxHomeSocialHubPanel(
     onOpenStories: () -> Unit = {},
     onOpenStatusOwner: (String) -> Unit = {},
     onCreateStatus: () -> Unit = {},
+    onOpenStatusWithMedia: (Uri, String) -> Unit = { _, _ -> },
     onOpenProfile: () -> Unit = {},
     onOpenMarketplace: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
@@ -193,16 +194,35 @@ fun FynxHomeSocialHubPanel(
     }
 
     val gallery = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(12)
+        ActivityResultContracts.PickMultipleVisualMedia(4)
     ) { uris ->
         if (uris.isNotEmpty()) {
-            uris.take(4).forEach { uri -> runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-            val selected = uris.distinct().take(4)
-            val nextUris = (capturedUris.filterNot { it in selected } + selected).take(4)
-            capturedUris = nextUris
-            capturedTypes = nextUris.map { uri -> FynxMultiMediaPostClient.mediaKind(context, uri) }
-            selectedVisualIndex = 0
-            showComposer = true
+            // Preserve media already attached to this draft and append only what fits.
+            val selected = uris.distinct().filterNot { it in capturedUris }
+            val availableSlots = (4 - capturedUris.size).coerceAtLeast(0)
+            val accepted = selected.take(availableSlots)
+            accepted.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            if (accepted.isNotEmpty()) {
+                val nextUris = (capturedUris + accepted).take(4)
+                capturedUris = nextUris
+                capturedTypes = nextUris.map { uri -> FynxMultiMediaPostClient.mediaKind(context, uri) }
+                selectedVisualIndex = nextUris.size - accepted.size
+                showComposer = true
+            }
+            if (selected.size > accepted.size) {
+                notice = if (availableSlots == 0) {
+                    "A post can contain up to four photos or videos. Remove an item before adding more."
+                } else {
+                    "A post can contain up to four photos or videos. Added ${accepted.size}; ${selected.size - accepted.size} selected item(s) were not added."
+                }
+            }
         }
     }
 
@@ -1343,6 +1363,7 @@ fun FynxHomeSocialHubPanel(
                 ) {
                     Text("Add to your post", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ComposerAction("Marketplace", Icons.Default.Storefront, onClick = { showMorePostOptions = false; onOpenMarketplace() }, enabled = !posting, compact = true)
+                    ComposerAction("Status", Icons.Default.Image, onClick = { showMorePostOptions = false; showComposer = false; onCreateStatus() }, enabled = !posting, compact = true)
                     TextButton(
                         onClick = { showMorePostOptions = false; showMusicPicker = true; notice = null },
                         enabled = !posting && postingAllowed,
@@ -1652,8 +1673,13 @@ fun FynxHomeSocialHubPanel(
                         selectedMusic = selectedCatalogueMusic,
                         onChooseMusic = { showMusicPicker = true; notice = null },
                         onClearMusic = { selectedCatalogueMusic = null; musicPlaying = false },
-                        // Status is selected in the shared New post composer after editing.
-                        showYourStoryAction = false,
+                        showYourStoryAction = cameraEditingMediaUri == null,
+                        onShareToStatus = { uri, type ->
+                            showCamera = false
+                            showFastCamera = false
+                            cameraOpenedFromComposer = false
+                            onOpenStatusWithMedia(uri, type)
+                        },
                         onCaptured = { uri, type ->
                             val editTarget = cameraEditingMediaUri
                             val nextUris = if (editTarget != null) {

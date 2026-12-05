@@ -125,6 +125,43 @@ def tap(label: str, stage: str, expected: tuple[str, ...], timeout: float = 12.0
     return latest
 
 
+def has_enabled_clickable_control(xml_text: str, label: str) -> bool:
+    if not xml_text:
+        return False
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return False
+    wanted = label.strip().casefold()
+    return any(
+        node.attrib.get("visible-to-user", "true").lower() != "false"
+        and node.attrib.get("enabled", "false").lower() == "true"
+        and node.attrib.get("clickable", "false").lower() == "true"
+        and wanted in (
+            node.attrib.get("text", "").strip().casefold(),
+            node.attrib.get("content-desc", "").strip().casefold(),
+        )
+        for node in root.iter("node")
+    )
+
+
+def wait_for_enabled_control(label: str, stage: str, timeout: float = 18.0) -> str:
+    latest = dump_ui(f"status-{stage}-before.xml")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if has_enabled_clickable_control(latest, label):
+            time.sleep(0.8)
+            latest = dump_ui(f"status-{stage}-ready.xml") or latest
+            if has_enabled_clickable_control(latest, label):
+                return latest
+        time.sleep(0.4)
+        latest = dump_ui(f"status-{stage}-wait.xml") or latest
+    FAILURES.append(f"{stage}: CameraX did not become ready; '{label}' remained disabled after {timeout:.0f}s.")
+    screenshot(f"status-{stage}-not-ready.png")
+    (ROOT / f"status-{stage}-not-ready.xml").write_text(latest + "\\n", encoding="utf-8")
+    return ""
+
+
 def has_visible_label(xml_text: str, label: str) -> bool:
     if not xml_text:
         return False
@@ -172,6 +209,14 @@ def main() -> int:
         "- Session: uses the already-running CI UI session; debug-local access is not server authentication.",
         "- Safety: no status, text, photo, voice recording, or media is created or submitted.",
     ]
+
+    # The CI emulator is disposable. Grant CAMERA only so the read-only preview
+    # check can inspect real CameraX controls without an OS permission sheet.
+    camera_permission = adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+    if camera_permission.returncode != 0:
+        FAILURES.append("Could not pre-grant CAMERA on the CI emulator: " + (camera_permission.stdout or "PackageManager returned an error").strip())
+    else:
+        report.append("- PASS disposable CI emulator CAMERA permission granted before preview verification.")
 
     pid = adb("shell", "pidof", PACKAGE)
     if pid.returncode != 0 or not (pid.stdout or "").strip():
@@ -224,8 +269,12 @@ def main() -> int:
                 ("Take photo", "Switch front/back camera")
             )
             if photo_camera and find_click_target(photo_camera, "Take photo") and find_click_target(photo_camera, "Switch front/back camera"):
-                report.append("- PASS Status Take photo opens the shared live CameraX preview in Photo mode.")
-                screenshot("authenticated-status-photo-camera-mode.png")
+                photo_ready = wait_for_enabled_control("Take photo", "photo-camera-preview")
+                if photo_ready:
+                    report.append("- PASS Status Take photo opens the shared live CameraX preview in Photo mode.")
+                    screenshot("authenticated-status-photo-camera-mode.png")
+                else:
+                    FAILURES.append("Status Photo camera controls appeared, but the live CameraX preview never became ready.")
             else:
                 FAILURES.append("Status Take photo did not open the shared CameraX preview in Photo mode.")
             if photo_camera:
@@ -242,8 +291,12 @@ def main() -> int:
                 ("Record video", "Switch front/back camera")
             ) if creator else ""
             if video_camera and find_click_target(video_camera, "Record video") and find_click_target(video_camera, "Switch front/back camera"):
-                report.append("- PASS Status Record video opens the shared live CameraX preview in Video mode.")
-                screenshot("authenticated-status-video-camera-mode.png")
+                video_ready = wait_for_enabled_control("Record video", "video-camera-preview")
+                if video_ready:
+                    report.append("- PASS Status Record video opens the shared live CameraX preview in Video mode.")
+                    screenshot("authenticated-status-video-camera-mode.png")
+                else:
+                    FAILURES.append("Status Video camera controls appeared, but the live CameraX preview never became ready.")
             else:
                 FAILURES.append("Status Record video did not open the shared CameraX preview in Video mode.")
             if video_camera:

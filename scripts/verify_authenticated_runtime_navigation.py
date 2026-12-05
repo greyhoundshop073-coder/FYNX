@@ -852,7 +852,7 @@ def capture_camera_post_journey(home_xml: str, prefix: str) -> str:
     # "More options" action here: those controls belong to a later destination.
     # Require the real live-camera switch control before proceeding so a wrong
     # screen or a broken route remains a genuine runtime failure.
-    camera_xml = tap_control(
+    camera_xml = tap_control_permission_aware(
         home, ["Open FYNX camera"], f"{prefix}-home-camera-preview",
         ["Switch front/back camera"]
     )
@@ -1886,12 +1886,19 @@ def capture_camera_post_journey(home_xml: str, prefix: str) -> str:
                     ["Tag people", "Feeling / Activity"]
                 )
                 if more_options_xml:
-                    required_more = ["Add music", "Tag people", "Feeling / Activity", "Add photo or video", "Take photo or video", "Record voice post", "Done"]
-                    missing_more = [label for label in required_more if not find_control(more_options_xml, [label])]
+                    # The dialog bounds its action list and scrolls it; verify the visible
+                    # actions first, then scroll the dialog itself to expose the lower voice action.
+                    required_visible_more = ["Add music", "Tag people", "Feeling / Activity", "Add photo or video", "Take photo or video", "Done"]
+                    missing_more = [label for label in required_visible_more if not find_control(more_options_xml, [label])]
+                    voice_options_xml = camera_scroll_until_control(
+                        more_options_xml, ["Record voice post"], f"{prefix}-camera-post-more-options-voice"
+                    )
+                    if not find_control(voice_options_xml, ["Record voice post"]):
+                        missing_more.append("Record voice post")
                     if missing_more:
                         FAILURES.append(prefix + ": More options dialog is missing " + ", ".join(missing_more))
                     done_options = tap_control(
-                        more_options_xml, ["Done"], f"{prefix}-camera-post-more-options-close",
+                        voice_options_xml, ["Done"], f"{prefix}-camera-post-more-options-close",
                         ["More options", "Drafts"]
                     )
                     if done_options:
