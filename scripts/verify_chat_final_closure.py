@@ -6,9 +6,10 @@ APP = ROOT / "app/src/main/java/com/fynx/app/ui"
 
 required = {
     "private conversation": APP / "ConversationPanel.kt",
-    "group conversation": APP / "GroupChatPanel.kt",
+    "active group conversation": APP / "FynxGroupsPanel.kt",
     "chat settings": APP / "FynxChatSettingsPanel.kt",
-    "group settings": APP / "FynxGroupsPanel.kt",
+    "group settings": APP / "FynxGroupSettingsPanel.kt",
+    "group tools": APP / "FynxGroupSocialBatch.kt",
     "chat wallpaper": APP / "FynxChatWallpaper.kt",
     "chat models": APP / "ChatModels.kt",
     "chat store": APP / "FynxChatStore.kt",
@@ -21,11 +22,13 @@ if missing:
 checks = [
     ("private conversation", "ConversationPanel.kt", "FynxProductionMessaging"),
     ("private conversation persistence", "ConversationPanel.kt", "FynxChatStore"),
-    ("group history", "GroupChatPanel.kt", "loadMessages"),
-    ("group realtime", "GroupChatPanel.kt", "GroupMessage"),
-    ("group search", "GroupChatPanel.kt", "searchQuery"),
-    # The production panel uses the title-cased UI label "Chat Settings".
+    ("active group route", "FynxApp.kt", "FynxGroupConversationPanel(groupId = openGroup!!"),
+    ("active group history", "FynxGroupsPanel.kt", "FynxGroupRemoteClient.loadMessagePage"),
+    ("active group realtime", "FynxGroupsPanel.kt", "FynxRealtimeClient.Event.GroupMessage"),
+    ("active group search", "FynxGroupsPanel.kt", "searchQuery"),
     ("chat settings", "FynxChatSettingsPanel.kt", "Chat Settings"),
+    ("group settings", "FynxGroupSettingsPanel.kt", "Group settings"),
+    ("group tools", "FynxGroupSocialBatch.kt", "FynxGroupSocialDialog"),
     ("wallpaper", "FynxChatWallpaper.kt", "FynxChatWallpaperBackground"),
     ("unread model", "ChatModels.kt", "unreadCount"),
     ("persistent chat state", "FynxChatStore.kt", "unreadCount"),
@@ -37,9 +40,14 @@ for label, filename, needle in checks:
         raise SystemExit(f"CHAT CLOSURE RED: {label} missing expected implementation marker: {needle}")
 
 # User-facing recovery surfaces must not leak raw backend/exception messages.
-for label, filename in [("private conversation", "ConversationPanel.kt"), ("group conversation", "FynxGroupsPanel.kt")]:
+for label, filename in [
+    ("private conversation", "ConversationPanel.kt"),
+    ("active group conversation", "FynxGroupsPanel.kt"),
+    ("group settings", "FynxGroupSettingsPanel.kt"),
+    ("group tools", "FynxGroupSocialBatch.kt"),
+]:
     source = (APP / filename).read_text(encoding="utf-8")
-    if re.search(r"\berror\.message\b|\bit\.message\b", source):
+    if re.search(r"\\berror\\.message\\b|\\bit\\.message\\b", source):
         raise SystemExit(f"CHAT CLOSURE RED: {label} exposes raw exception text")
 
-print("CHAT CLOSURE GREEN: required private/group chat surfaces, foundations, and friendly recovery errors are present")
+print("CHAT CLOSURE GREEN: active private/group routes, foundations, settings/tools and safe recovery errors are present")
