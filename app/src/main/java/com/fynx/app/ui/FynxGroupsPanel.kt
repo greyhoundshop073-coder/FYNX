@@ -4,6 +4,8 @@ package com.fynx.app.ui
 // Chat/Group recovery certification: unexpected entry/sync failures stay inside the screen.
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.net.Uri
 import android.provider.ContactsContract
@@ -63,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -516,7 +519,6 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
     var showGroupInfo by remember { mutableStateOf(false) }
     var showInvitesDirectly by remember { mutableStateOf(false) }
     var showPollsDirectly by remember { mutableStateOf(false) }
-    var showLocationShare by remember { mutableStateOf(false) }
     var showContactShare by remember { mutableStateOf(false) }
     var pendingContactName by remember { mutableStateOf("") }
     var pendingContactPhone by remember { mutableStateOf("") }
@@ -1035,6 +1037,35 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 if (isCurrentGroupAccount(expectedAccountKey)) {
                     syncMessage = error.message ?: "Contact could not be selected. Please try again."
                 }
+            }
+        }
+    }
+    val groupLocationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            syncMessage = "Location permission is required to share your current location."
+        } else {
+            val expectedAccountKey = groupAccountKey
+            scope.launch {
+                val location = getFynxCurrentLocation(context, fineGranted, coarseGranted)
+                if (!isCurrentGroupAccount(expectedAccountKey)) return@launch
+                if (location == null) {
+                    syncMessage = "FYNX could not get a current location fix. Turn on device location and try again."
+                    return@launch
+                }
+                shareGroupTextMessage(
+                    content = "Shared location",
+                    messageType = "location",
+                    messagePayload = mapOf(
+                        "latitude" to location.latitude.toString(),
+                        "longitude" to location.longitude.toString()
+                    )
+                )
             }
         }
     }
@@ -1739,7 +1770,37 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                                         )
                                     } else FynxRemoteMedia(message.attachmentUri, message.attachmentType ?: "image", Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = if (message.text.isBlank()) 0.dp else 5.dp), autoPlay = false, autoSaveToGallery = FynxConversationPreferences.groupSaveMedia(context, groupId) && !message.fromMe, expiresAt = message.expiresAt)
                                 }
-                                if (message.messageType == "contact") {
+                                if (message.messageType == "location") {
+                                    val latitude = message.messagePayload["latitude"]?.toDoubleOrNull()
+                                    val longitude = message.messagePayload["longitude"]?.toDoubleOrNull()
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.LocationOn, "Location", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                                                Spacer(Modifier.width(10.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("Live location point", style = MaterialTheme.typography.titleSmall)
+                                                    if (latitude != null && longitude != null) {
+                                                        Text(String.format(java.util.Locale.US, "%.5f, %.5f", latitude, longitude), style = MaterialTheme.typography.bodySmall)
+                                                    } else {
+                                                        Text("Location details unavailable", style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                }
+                                            }
+                                            if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite() && kotlin.math.abs(latitude) <= 90.0 && kotlin.math.abs(longitude) <= 180.0) {
+                                                TextButton(onClick = {
+                                                    val mapUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude")
+                                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, mapUri)) }
+                                                        .onFailure { syncMessage = "No map app could open this location." }
+                                                }, modifier = Modifier.fillMaxWidth()) { Text("Open map") }
+                                            }
+                                        }
+                                    }
+                                } else if (message.messageType == "contact") {
                                     val contactName = message.messagePayload["displayName"].orEmpty().ifBlank { "FYNX contact" }
                                     val contactPhone = message.messagePayload["phone"].orEmpty()
                                     val contactUsername = message.messagePayload["username"].orEmpty().removePrefix("@").trim()
@@ -1977,7 +2038,7 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = { showAttachmentMenu = false; showLocationShare = true },
+                                    onClick = { showAttachmentMenu = false; groupLocationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                                 ) {
@@ -2254,11 +2315,6 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
         }, onMedia = { uri, type ->
             sendGroupAttachment(uri, type)
         }, openContentInitially = showPollsDirectly, openInvitesInitially = showInvitesDirectly)
-        if (showLocationShare) FynxGroupLocationShareDialog(onDismiss = { showLocationShare = false }) { label, details ->
-            val mapsQuery = java.net.URLEncoder.encode(listOf(label, details).filter { it.isNotBlank() }.joinToString(" "), "UTF-8")
-            shareGroupTextMessage("📍 Shared location: $label${if (details.isBlank()) "" else " — $details"}\nhttps://maps.google.com/?q=$mapsQuery")
-            showLocationShare = false
-        }
         if (showContactShare) {
             AlertDialog(
                 onDismissRequest = { showContactShare = false },
