@@ -391,6 +391,9 @@ app.get("/ready", async (_req, res) => {
     mediaStorageConfigured: Boolean(mediaStorage.isConfigured),
     mediaStorageProvider: mediaStorage.provider
   });
+  if (!readiness.ready) {
+    console.error("[fynx-readiness] core dependency check failed", readiness.checks);
+  }
   return res.status(readiness.ready ? 200 : 503).json({
     ok: readiness.ready,
     service: "fynx-backend",
