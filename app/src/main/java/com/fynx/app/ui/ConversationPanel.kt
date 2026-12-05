@@ -1610,7 +1610,12 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                         maxDurationMs = message.voiceDurationMs.takeIf { it > 0L }
                                     )
                                 } else {
-                                    if (message.messageType == "sticker" && message.messagePayload["emoji"].orEmpty().isNotBlank()) {
+                                    if (message.messageType == "sticker" && message.messagePayload["provider"] == "giphy" && message.messagePayload["mediaKind"] == "sticker") {
+                                        Box(Modifier.fillMaxWidth().padding(vertical = 5.dp), contentAlignment = if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart) {
+                                            val stickerId = message.messagePayload["giphyId"].orEmpty()
+                                            if (stickerId.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) FynxRemoteMedia("/api/stickers/media/$stickerId", "gif", Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp), autoPlay = true, allowImagePreview = false, allowVideoPreview = false)
+                                        }
+                                    } else if (message.messageType == "sticker" && message.messagePayload["emoji"].orEmpty().isNotBlank()) {
                                         Box(
                                             Modifier.fillMaxWidth().padding(vertical = 5.dp),
                                             contentAlignment = if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart
@@ -1963,6 +1968,22 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                                 .distinctBy { it.id }.sortedBy { it.timestamp }
                         }.onFailure {
                             networkError = "GIF could not be sent yet. Please try again."
+                        }
+                        sending = false
+                    }
+                },
+                onGiphyStickerSelected = { stickerId, title ->
+                    showEmojiPanel = false
+                    conversationScope.launch {
+                        sending = true
+                        FynxProductionMessaging.sendStructuredMessage(
+                            context, chat.username, "sticker",
+                            mapOf("provider" to "giphy", "mediaKind" to "sticker", "giphyId" to stickerId, "title" to title.take(120))
+                        ).onSuccess { remote ->
+                            messages = (messages + FynxProductionMessaging.toChatMessage(remote, currentUserId ?: ""))
+                                .distinctBy { it.id }.sortedBy { it.timestamp }
+                        }.onFailure {
+                            networkError = "Sticker could not be sent yet. Please try again."
                         }
                         sending = false
                     }
