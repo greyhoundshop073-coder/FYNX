@@ -20,6 +20,7 @@ import { registerTrustSafetyRoutes } from "./trustSafety.js";
 import { createEmailDelivery } from "./emailDelivery.js";
 import { createEmailAuthController } from "./emailAuthRoutes.js";
 import { recordPresenceActivity, visibleLastActiveAtByUserId, visiblePresenceUserIds } from "./presencePrivacy.js";
+import { registerGiphyRoutes } from "./giphyRoutes.js";
 
 const { Pool } = pg;
 export const app = express();
@@ -286,6 +287,8 @@ async function auth(req, res, next) {
     return res.status(503).json({ error: "authentication temporarily unavailable" });
   }
 }
+registerGiphyRoutes({ app, auth, rateLimit });
+
 async function findUserByUsername(username) {
   const result = await pool.query("SELECT id, username, display_name, phone, created_at FROM users WHERE username = $1", [username]);
   return result.rows[0] || null;
