@@ -1948,6 +1948,22 @@ fun ConversationPanel(chat: ChatPreview, marketplaceListingId: String? = null, o
                         sending = false
                     }
                 }
+                ,onGifSelected = { giphyId, title ->
+                    showEmojiPanel = false
+                    conversationScope.launch {
+                        sending = true
+                        FynxProductionMessaging.sendStructuredMessage(
+                            context, chat.username, "gif",
+                            mapOf("provider" to "giphy", "giphyId" to giphyId, "title" to title.take(120))
+                        ).onSuccess { remote ->
+                            messages = (messages + FynxProductionMessaging.toChatMessage(remote, currentUserId ?: ""))
+                                .distinctBy { it.id }.sortedBy { it.timestamp }
+                        }.onFailure {
+                            networkError = "GIF could not be sent yet. Please try again."
+                        }
+                        sending = false
+                    }
+                }
             )
         }
 
