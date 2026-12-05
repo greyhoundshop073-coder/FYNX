@@ -57,8 +57,12 @@ export function createGiphySearchHandler({ apiKey = () => process.env.GIPHY_API_
     const cacheKey = `${collection}:${action}:${query.toLowerCase()}:${rawOffset}:${rawLimit}`;
     const cached = searchCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) return res.set("Cache-Control", "private, max-age=30").json(cached.value);
-    if (searchCache.size > 500) {
-      for (const [cacheId, entry] of searchCache) if (entry.expiresAt <= Date.now()) searchCache.delete(cacheId);
+    if (searchCache.size >= 500) {
+      const firstKey = searchCache.keys().next().value;
+      if (firstKey) searchCache.delete(firstKey);
+    }
+    if (mediaSourceCache.size > 1_000) {
+      for (const [mediaId, entry] of mediaSourceCache) if (entry.expiresAt <= Date.now()) mediaSourceCache.delete(mediaId);
     }
     if (!takeProviderBudget()) return res.status(503).json({ error: "GIF provider quota is temporarily exhausted", code: "GIPHY_QUOTA_EXHAUSTED" });
     const params = new URLSearchParams({
