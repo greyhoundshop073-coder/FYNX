@@ -19,7 +19,7 @@ const searchHandler = createGiphySearchHandler({
   fetchImpl: async (url) => {
     requestedUrl = String(url);
     return new Response(JSON.stringify({
-      data: [{ id: "gif_123", title: "Test GIF", images: { original: { url: "https://media.giphy.com/media/gif_123/giphy.gif", width: "320", height: "240" }, fixed_width: { url: "https://media.giphy.com/media/gif_123/200w.gif" } } }],
+      data: [{ id: "proxy_123", title: "Test GIF", images: { original: { url: "https://media.giphy.com/media/proxy_123/giphy.gif", width: "320", height: "240" }, fixed_width: { url: "https://media.giphy.com/media/proxy_123/200w.gif" } } }],
       pagination: { offset: 0, total_count: 1 }
     }), { status: 200, headers: { "content-type": "application/json" } });
   }
@@ -27,7 +27,7 @@ const searchHandler = createGiphySearchHandler({
 const searchResponse = responseRecorder();
 await searchHandler({ path: "/gifs", query: { q: "hello", limit: "24", offset: "0" } }, searchResponse);
 assert.equal(searchResponse.statusCode, 200);
-assert.equal(searchResponse.body.results[0].id, "gif_123");
+assert.equal(searchResponse.body.results[0].id, "proxy_123");
 assert.equal(searchResponse.body.results[0].source, "GIPHY");
 assert.match(requestedUrl, /api_key=test-secret-key/);
 assert.doesNotMatch(JSON.stringify(searchResponse.body), /test-secret-key/);
@@ -54,14 +54,14 @@ assert.equal(missingKey.body.code, "GIPHY_NOT_CONFIGURED");
 const mediaHandler = createGiphyMediaHandler({
   apiKey: "test-secret-key",
   fetchImpl: async (url) => {
-    if (String(url).includes("/gifs/gif_123?")) {
-      return new Response(JSON.stringify({ data: { images: { original: { url: "https://media.giphy.com/media/gif_123/giphy.gif" } } } }), { status: 200 });
+    if (String(url).includes("/gifs/bad_host_123?")) {
+      return new Response(JSON.stringify({ data: { images: { original: { url: "https://media.giphy.com/media/proxy_123/giphy.gif" } } } }), { status: 200 });
     }
     return new Response(new Uint8Array([71, 73, 70, 56, 57, 97]), { status: 200, headers: { "content-type": "image/gif" } });
   }
 });
 const mediaResponse = responseRecorder();
-await mediaHandler({ params: { id: "gif_123" }, query: {} }, mediaResponse);
+await mediaHandler({ params: { id: "proxy_123" }, query: {} }, mediaResponse);
 assert.equal(mediaResponse.statusCode, 200);
 assert.equal(mediaResponse.headers["content-type"], "image/gif");
 
@@ -71,12 +71,12 @@ assert.equal(invalidMediaId.statusCode, 400);
 
 const badHost = createGiphyMediaHandler({
   apiKey: "test-secret-key",
-  fetchImpl: async (url) => String(url).includes("/gifs/gif_123?")
+  fetchImpl: async (url) => String(url).includes("/gifs/bad_host_123?")
     ? new Response(JSON.stringify({ data: { images: { original: { url: "https://evil.example/tracker.gif" } } } }), { status: 200 })
     : new Response(new Uint8Array([1]), { status: 200, headers: { "content-type": "image/gif" } })
 });
 const badHostResponse = responseRecorder();
-await badHost({ params: { id: "gif_123" }, query: {} }, badHostResponse);
+await badHost({ params: { id: "bad_host_123" }, query: {} }, badHostResponse);
 assert.equal(badHostResponse.statusCode, 502);
 
 const routes = [];
