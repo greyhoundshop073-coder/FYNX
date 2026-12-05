@@ -189,9 +189,14 @@ export async function notifyGroupMessageMentions(pool, {
   authorUsername,
   text
 }) {
-  const mentioned = [...String(text || "").matchAll(/(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})(?![A-Za-z0-9_.-])/g)]
+  const mentionTokens = [...String(text || "").matchAll(/(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})/g)]
     .map(match => match[1].toLowerCase());
-  const usernames = [...new Set(mentioned)];
+  const usernames = [...new Set(mentionTokens.flatMap(username => {
+    const punctuationTrimmed = username.replace(/[.-]+$/g, "");
+    return punctuationTrimmed && punctuationTrimmed !== username
+      ? [username, punctuationTrimmed]
+      : [username];
+  }))];
   if (!pool || !usernames.length) return [];
   await ensureSchema(pool);
   const recipients = await pool.query(
@@ -209,9 +214,21 @@ export async function notifyGroupMessageMentions(pool, {
         )`,
     [String(groupId), String(authorId), usernames]
   );
+  const recipientsByUsername = new Map(recipients.rows.map(recipient => [
+    String(recipient.username || "").toLowerCase(),
+    recipient
+  ]));
+  const matchedRecipients = new Map();
+  for (const rawUsername of mentionTokens) {
+    const punctuationTrimmed = rawUsername.replace(/[.-]+$/g, "");
+    const recipient = recipientsByUsername.get(rawUsername) ||
+      (punctuationTrimmed !== rawUsername ? recipientsByUsername.get(punctuationTrimmed) : null);
+    if (recipient) matchedRecipients.set(String(recipient.id), recipient);
+  }
+
   const actor = safeText(authorUsername, "A group member", 80).replace(/^@+/, "");
   const queued = [];
-  for (const recipient of recipients.rows) {
+  for (const recipient of matchedRecipients.values()) {
     queued.push(await queueFynxNotification(pool, {
       userId: recipient.id,
       type: "GROUP",
