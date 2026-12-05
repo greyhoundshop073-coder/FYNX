@@ -222,12 +222,14 @@ private fun CameraMusicChip(
     onClearMusic: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    FynxClickableSurface(
         onClick = onChooseMusic,
         modifier = modifier,
+        style = FynxSurfaceStyle.GLASS,
         shape = RoundedCornerShape(24.dp),
-        color = Color.White.copy(alpha = 0.12f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.26f))
+        containerColor = Color.White.copy(alpha = 0.12f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+        contentColor = Color.White
     ) {
         Row(
             Modifier.padding(start = 13.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
