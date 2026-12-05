@@ -200,6 +200,19 @@ try {
   assert.deepEqual(contactSend.body?.message?.messagePayload, contactPayload);
   const contactHistory = await call("GET", messagePath, params, memberId, {}, { q: "Shared contact: Ada Lovelace" });
   assert.deepEqual(contactHistory.body?.messages?.find(item => item.id === contactMessageId)?.messagePayload, contactPayload);
+
+  const locationMessageId = randomUUID();
+  const locationPayload = { latitude: "6.5244", longitude: "3.3792" };
+  const locationSend = await call("POST", messagePath, params, adminId, {
+    id: locationMessageId, text: "Shared location", messageType: "location", messagePayload: locationPayload
+  });
+  assert.equal(locationSend.statusCode, 201, "group location shares must be accepted as structured coordinates");
+  assert.deepEqual(locationSend.body?.message?.messagePayload, locationPayload);
+  const invalidLocation = await call("POST", messagePath, params, adminId, {
+    id: randomUUID(), text: "Shared location", messageType: "location",
+    messagePayload: { latitude: "91", longitude: "3.3792" }
+  });
+  assert.equal(invalidLocation.statusCode, 400, "out-of-range group coordinates must be rejected");
   const invalidContact = await call("POST", messagePath, params, adminId, {
     id: randomUUID(), text: "Shared contact: missing phone", messageType: "contact",
     messagePayload: { displayName: "No Phone" }
