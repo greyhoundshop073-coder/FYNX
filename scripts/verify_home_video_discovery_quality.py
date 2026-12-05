@@ -145,6 +145,14 @@ checks = [
         "likedByCurrentUser = o.optBoolean(\"likedByCurrentUser\")" in client,
     ),
     (
+        "Discovery includes mixed-media posts when a later ordered attachment is a video",
+        "LEFT JOIN LATERAL (" in backend
+        and "FROM social_post_media spm" in backend
+        and "ORDER BY spm.position ASC" in backend
+        and "COALESCE(discovery_video.media_id, p.media_id) AS media_id" in backend
+        and "p.media_type='video' OR discovery_video.media_id IS NOT NULL" in backend,
+    ),
+    (
         "Discovery backend derives current-account like state from social_post_likes",
         "EXISTS (SELECT 1 FROM social_post_likes mine WHERE mine.post_id=p.id AND mine.user_id=$1) AS liked_by_current_user" in backend
         and "likedByCurrentUser: Boolean(row.liked_by_current_user)" in backend,
