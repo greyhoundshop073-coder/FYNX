@@ -161,12 +161,6 @@ async function initiatePayout(payload) {
     if (!operation) { await client.query('ROLLBACK'); return; }
     if (operation.status === 'SUCCEEDED') { await client.query('COMMIT'); return; }
     if (operation.status !== 'PENDING') { await client.query('COMMIT'); return; }
-    const currencyNotice = marketplacePayoutCurrencyNotice(operation.currency);
-    if (currencyNotice) {
-      await markPayoutFailed(client, operation, currencyNotice);
-      await client.query('COMMIT');
-      return;
-    }
     if (operation.provider_reference) { await client.query('COMMIT'); return; }
 
     const escrow = (await client.query(`SELECT * FROM marketplace_escrows WHERE order_id=$1 FOR UPDATE`, [operation.order_id])).rows[0];
@@ -223,6 +217,20 @@ async function initiatePayout(payload) {
     // second transfer. Paystack explicitly recommends retrying with the same reference.
     const reference = payoutReferenceForOperation(operation);
     let existingTransfer = await verifyTransferByReference(reference);
+    // A prior attempt may have reached Paystack before FYNX saved its provider
+    // reference. Always reconcile that deterministic reference first. Only
+    // fail a legacy unsupported-currency operation when no provider transfer
+    // exists; never release escrow for a transfer that may already have moved.
+    const currencyNotice = marketplacePayoutCurrencyNotice(operation.currency);
+    if (!existingTransfer.found && currencyNotice) {
+      await client.query('BEGIN');
+      const current = (await client.query(`SELECT * FROM marketplace_financial_operations WHERE id=$1 FOR UPDATE`, [operation.id])).rows[0];
+      if (current?.status === 'PENDING' && !current.provider_reference) {
+        await markPayoutFailed(client, current, currencyNotice);
+      }
+      await client.query('COMMIT');
+      return;
+    }
     let response;
     let data;
     if (existingTransfer.found) {
