@@ -11,6 +11,11 @@ CALLS = (UI / "FynxCallsPanel.kt").read_text(encoding="utf-8")
 REALTIME = (UI / "FynxRealtimeClient.kt").read_text(encoding="utf-8")
 MODELS = (UI / "ChatModels.kt").read_text(encoding="utf-8")
 GLASS_THEME = (UI / "FynxGlassTheme.kt").read_text(encoding="utf-8")
+GROUP_SOCIAL = (UI / "FynxGroupSocialBatch.kt").read_text(encoding="utf-8")
+GROUP_MENTIONS = (UI / "FynxGroupMentions.kt").read_text(encoding="utf-8")
+GROUP_REMOTE = (UI / "FynxGroupRemoteClient.kt").read_text(encoding="utf-8")
+GROUP_ROUTES = (ROOT / "backend/groupRoutes.js").read_text(encoding="utf-8")
+NOTIFICATION_PUSH = (ROOT / "backend/notificationPush.js").read_text(encoding="utf-8")
 
 checks = []
 def require(label, condition):
@@ -152,6 +157,16 @@ require("private composer clears drafts only after server acceptance, owns offli
 require("Group composer uses a distinct group_<id> draft key and restores drafts on entry", 'val groupDraftKey = remember(groupId) { "group_$groupId" }' in ACTIVE_GROUP and "FynxChatDraftStore.load(context, groupDraftKey)" in ACTIVE_GROUP)
 require("Group composer debounces draft writes on IO", "FynxChatDraftStore.save(context, groupDraftKey, text)" in ACTIVE_GROUP and "delay(450L)" in ACTIVE_GROUP and "withContext(Dispatchers.IO)" in ACTIVE_GROUP)
 require("Group composer persists before sending, clears only after server success, and retains drafts on failure", "FynxChatDraftStore.save(context, groupDraftKey, normalized)" in ACTIVE_GROUP and "FynxChatDraftStore.clear(context, groupDraftKey)" in ACTIVE_GROUP and "FynxGroupRemoteClient.sendMessage(context, groupId, message" in ACTIVE_GROUP)
+require("active Group Contact action opens the Android system contact picker instead of a manual text form", "ActivityResultContracts.PickContact()" in ACTIVE_GROUP and "groupContactPicker.launch(null)" in ACTIVE_GROUP and "ContactsContract.CommonDataKinds.Phone.CONTENT_URI" in ACTIVE_GROUP)
+require("Group Contact is previewed and sent as a structured contact card", 'messageType = "contact"' in ACTIVE_GROUP and 'message.messageType == "contact"' in ACTIVE_GROUP and 'messagePayload["displayName"]' in ACTIVE_GROUP and 'messagePayload["phone"]' in ACTIVE_GROUP)
+require("Group contact backend preserves structured contact payload and validates required fields", "messageType==='contact'" in GROUP_ROUTES and "messagePayload.displayName" in GROUP_ROUTES and "messagePayload.phone" in GROUP_ROUTES and 'messageType in setOf("location", "contact")' in GROUP_REMOTE)
+require("Group location sharing uses a permission-gated current fix and structured coordinates", "groupLocationPermission.launch" in ACTIVE_GROUP and "getFynxCurrentLocation(context, fineGranted, coarseGranted)" in ACTIVE_GROUP and 'messageType = "location"' in ACTIVE_GROUP and 'messagePayload["latitude"]' in ACTIVE_GROUP and 'messagePayload["longitude"]' in ACTIVE_GROUP)
+require("Group location cards provide a validated Open map action", 'message.messageType == "location"' in ACTIVE_GROUP and 'Intent(Intent.ACTION_VIEW, mapUri)' in ACTIVE_GROUP and 'abs(latitude) <= 90.0' in ACTIVE_GROUP and 'abs(longitude) <= 180.0' in ACTIVE_GROUP)
+require("Group composer suggests only real group members for @ mentions", 'Regex("""(?:^|\\s)@([A-Za-z0-9_.-]*)$""")' in ACTIVE_GROUP and 'selectedGroup.members' in ACTIVE_GROUP and '"Mention a member"' in ACTIVE_GROUP)
+require("Group message renderer highlights only complete mentions of current members", "buildFynxGroupMentionAnnotatedString(" in ACTIVE_GROUP and "fynxGroupMentionRanges(" in GROUP_MENTIONS and "memberUsernames" in GROUP_MENTIONS)
+require("Group mention notifications are sent only for newly inserted messages and use group notification preferences", "notifyGroupMessageMentions" in GROUP_ROUTES and "insertedMessage.rowCount > 0" in GROUP_ROUTES and 'type: "GROUP"' in NOTIFICATION_PUSH and "fynx_group_member_blocks" in NOTIFICATION_PUSH)
+require("Group video notes are tagged as video_note, sent through group media, and clipped circularly", "videoNoteMode && type == \"video\") \"video_note\"" in GROUP_SOCIAL and "FynxGroupCameraPicker(context, videoNoteMode = true" in ACTIVE_GROUP and 'message.attachmentType == "video_note"' in ACTIVE_GROUP and "clip(CircleShape)" in ACTIVE_GROUP)
+require("Private and Group video notes both render inside circular containers", "CircleShape" in PRIVATE and "message.attachmentType == \"video_note\"" in PRIVATE and "CircleShape" in ACTIVE_GROUP and 'message.attachmentType == "video_note"' in ACTIVE_GROUP)
 
 failed = [label for label, ok in checks if not ok]
 print(f"CHAT/GROUP ACTIVE-SCREEN PARITY + LAYOUT: {len(checks)-len(failed)}/{len(checks)} checks passed")
