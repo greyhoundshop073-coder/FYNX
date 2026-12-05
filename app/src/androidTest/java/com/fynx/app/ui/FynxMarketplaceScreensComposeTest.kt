@@ -202,7 +202,9 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
-        saveScreenshot("marketplace-checkout-delivery-quote.png")
+        check(saveScreenshot("marketplace-checkout-delivery-quote.png")) {
+            "Required Marketplace delivery checkout screenshot was not captured."
+        }
         compose.onNodeWithText("Confirm test preview").performClick()
         compose.waitUntil(timeoutMillis = 3_000) {
             compose.onAllNodesWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
@@ -511,9 +513,9 @@ class FynxMarketplaceScreensComposeTest {
             .performScrollToNode(hasText("Recommended for you"))
     }
 
-    private fun saveScreenshot(name: String) {
-        // Visual evidence is optional: screenshot capture must never fail a functional test.
-        runCatching {
+    private fun saveScreenshot(name: String): Boolean {
+        // Most screenshots remain optional; the delivery-quote test explicitly requires its evidence.
+        val result = runCatching {
             val externalFiles = requireNotNull(compose.activity.getExternalFilesDir(null)) {
                 "External app files directory is unavailable for instrumentation screenshots."
             }
@@ -525,8 +527,11 @@ class FynxMarketplaceScreensComposeTest {
             val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             check(device.takeScreenshot(file)) { "Android could not capture the full device display." }
             check(file.isFile && file.length() > 0L)
-        }.onFailure { error ->
+            true
+        }
+        result.onFailure { error ->
             android.util.Log.w("FYNXMarketplaceTest", "Optional screenshot '$name' was not captured", error)
         }
+        return result.getOrDefault(false)
     }
 }
