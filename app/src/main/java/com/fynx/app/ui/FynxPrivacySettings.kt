@@ -175,7 +175,7 @@ fun FynxPrivacySettingsPanel(onBack: () -> Unit = {}) {
             item { FynxSupportHubPanel() }
             item { Text("SAFETY CENTER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)) }
             item {
-                Card(modifier = Modifier.fillMaxWidth(), shape = FynxDesign.CardShape, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .55f))) {
+                FynxSurface(modifier = Modifier.fillMaxWidth(), style = FynxSurfaceStyle.GLASS, shape = FynxDesign.CardShape) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("Safety Center", style = MaterialTheme.typography.titleMedium)
                         val state = safety
