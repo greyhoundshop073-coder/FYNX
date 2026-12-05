@@ -189,7 +189,7 @@ export async function notifyGroupMessageMentions(pool, {
   authorUsername,
   text
 }) {
-  const mentionTokens = [...String(text || "").matchAll(/(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})/g)]
+  const mentionTokens = [...String(text || "").matchAll(/(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,80})(?!@)/g)]
     .map(match => match[1].toLowerCase());
   const usernames = [...new Set(mentionTokens.flatMap(username => {
     const punctuationTrimmed = username.replace(/[.-]+$/g, "");
