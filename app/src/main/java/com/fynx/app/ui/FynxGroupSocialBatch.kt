@@ -190,7 +190,7 @@ fun FynxGroupSocialDialog(
         friendsError = null
         FynxSocialClient.friends(context)
             .onSuccess { friends = it }
-            .onFailure { friendsError = it.message ?: "Friends could not be loaded. Check your connection and retry." }
+            .onFailure { friendsError = "Friends could not be loaded. Check your connection and retry." }
         friendsLoading = false
     }
 
@@ -208,7 +208,7 @@ fun FynxGroupSocialDialog(
                 contentError = if (content != null) {
                     "Showing saved group content. Reconnect to refresh."
                 } else {
-                    it.message ?: "Group content could not be loaded. Try again."
+                    "Group content could not be loaded. Try again."
                 }
             }
         contentLoading = false
@@ -231,7 +231,7 @@ fun FynxGroupSocialDialog(
                 )
             }
             .onFailure {
-                membersError = it.message ?: "Group members could not be loaded. Check your connection and retry."
+                membersError = "Group members could not be loaded. Check your connection and retry."
             }
         membersLoading = false
     }
@@ -456,7 +456,7 @@ fun FynxGroupSocialDialog(
                                                                                 friendsRefresh++
                                                                             }
                                                                             .onFailure {
-                                                                                inviteMessage = it.message ?: "The member could not be added. Check group permissions and retry."
+                                                                                inviteMessage = "The member could not be added. Check group permissions and retry."
                                                                             }
                                                                     }
                                                                 }
@@ -621,7 +621,7 @@ fun FynxGroupSocialDialog(
                                                                             }
                                                                         }
                                                                         .onFailure {
-                                                                            memberProfileError = it.message ?: "The member profile could not be loaded."
+                                                                            memberProfileError = "The member profile could not be loaded."
                                                                         }
                                                                     memberProfileLoading = null
                                                                 }
@@ -729,7 +729,7 @@ fun FynxGroupSocialDialog(
                                                     memberConfirmAction = null
                                                     membersRefresh++
                                                 }.onFailure {
-                                                    memberActionMessage = it.message ?: "The member change was rejected. Refresh and try again."
+                                                    memberActionMessage = "The member change was rejected. Refresh and try again."
                                                 }
                                                 memberActionSaving = false
                                             }
@@ -811,7 +811,7 @@ fun FynxGroupSocialDialog(
                                                         memberReportTarget = null
                                                     }
                                                     .onFailure {
-                                                        memberActionMessage = it.message ?: "The report could not be submitted. Retry when connected."
+                                                        memberActionMessage = "The report could not be submitted. Retry when connected."
                                                     }
                                                 memberReportSaving = false
                                             }
@@ -937,7 +937,7 @@ fun FynxGroupSocialDialog(
                                                             contentError = null
                                                             FynxGroupRemoteClient.votePoll(context, group.id, poll.id, option.id)
                                                                 .onSuccess { contentRefresh++ }
-                                                                .onFailure { contentError = it.message ?: "Your vote could not be saved. Retry when connected." }
+                                                                .onFailure { contentError = "Your vote could not be saved. Retry when connected." }
                                                             votingPollId = null
                                                         }
                                                     },
@@ -958,7 +958,7 @@ fun FynxGroupSocialDialog(
                                                         contentError = null
                                                         FynxGroupRemoteClient.setGroupPostPinned(context, group.id, post.id, !post.pinned)
                                                             .onSuccess { contentRefresh++ }
-                                                            .onFailure { contentError = it.message ?: "The pinned post could not be updated." }
+                                                            .onFailure { contentError = "The pinned post could not be updated." }
                                                     }
                                                 }
                                             ) { Text(if (post.pinned) "Unpin post" else "Pin post", color = Color(0xFF58A6FF)) }
@@ -1008,7 +1008,7 @@ fun FynxGroupSocialDialog(
                                                                     }
                                                                 }
                                                                 .onFailure {
-                                                                    contentError = it.message ?: "Your event response could not be saved."
+                                                                    contentError = "Your event response could not be saved."
                                                                 }
                                                             eventActionId = null
                                                         }
@@ -1064,8 +1064,7 @@ fun FynxGroupSocialDialog(
                                                 contentRefresh++
                                             }
                                             .onFailure {
-                                                announcementError = it.message
-                                                    ?: "The announcement could not be published. Check your connection and retry."
+                                                announcementError = "The announcement could not be published. Check your connection and retry."
                                             }
                                         announcementSaving = false
                                     }
@@ -1110,7 +1109,7 @@ fun FynxGroupSocialDialog(
                                             destination = FynxGroupSocialDestination.CONTENT
                                             contentRefresh++
                                         }.onFailure {
-                                            pollError = it.message ?: "The poll could not be created. Check your connection and retry."
+                                            pollError = "The poll could not be created. Check your connection and retry."
                                         }
                                         pollSaving = false
                                     }
@@ -1196,7 +1195,7 @@ fun FynxGroupSocialDialog(
                                                 contentRefresh++
                                             }
                                             .onFailure {
-                                                eventError = it.message ?: "The event could not be created. Check your connection and retry."
+                                                eventError = "The event could not be created. Check your connection and retry."
                                             }
                                         eventSaving = false
                                     }
