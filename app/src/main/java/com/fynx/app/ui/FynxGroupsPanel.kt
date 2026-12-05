@@ -1985,90 +1985,19 @@ fun FynxGroupConversationPanel(groupId: String, currentUsername: String = "@prev
                 onEmojiSelected = { emoji -> text += emoji; showEmojiPanel = false },
                 onStickerSelected = { sticker ->
                     showEmojiPanel = false
-                    val stickerMessage = ChatMessage(
-                        text = "Sticker",
-                        fromMe = true,
-                        id = UUID.randomUUID().toString(),
-                        delivered = false,
-                        read = false,
+                    shareGroupTextMessage(
+                        "Sticker",
                         messageType = "sticker",
                         messagePayload = mapOf("emoji" to sticker, "pack" to "FYNX Essentials")
                     )
-                    val accountKey = groupAccountKey
-                    val token = FynxBackendClient.accessToken(context)
-                    val optimistic = messages + stickerMessage.copy(messagePayload = stickerMessage.messagePayload + ("deliveryState" to "pending"))
-                    messages = optimistic
-                    sending = true
-                    scope.launch {
-                        val persisted = withContext(Dispatchers.IO) {
-                            isCurrentGroupAccount(accountKey) && FynxChatStore.saveDurably(context, "group_$groupId", optimistic)
-                        }
-                        if (!persisted) {
-                            if (isCurrentGroupAccount(accountKey)) {
-                                messages = messages.filterNot { it.id == stickerMessage.id }
-                                syncMessage = "Sticker could not be saved for retry. Please try again."
-                                sending = false
-                            }
-                            return@launch
-                        }
-                        FynxGroupRemoteClient.sendMessage(context, groupId, stickerMessage, accountKey, token)
-                            .onSuccess { remote ->
-                                if (!isCurrentGroupAccount(accountKey)) return@onSuccess
-                                val sent = FynxGroupRemoteClient.toChatMessage(remote, currentUsername, FynxBackendClient.baseUrl(context))
-                                FynxChatStore.replaceMessageDurably(context, "group_$groupId", stickerMessage.id, sent)
-                                messages = messages.map { if (it.id == stickerMessage.id) sent else it }
-                            }
-                            .onFailure {
-                                if (isCurrentGroupAccount(accountKey)) {
-                                    syncMessage = "Sticker not sent yet. It is saved; tap Retry to try again."
-                                }
-                            }
-                        if (isCurrentGroupAccount(accountKey)) sending = false
-                    }
                 },
                 onGifSelected = { giphyId, title ->
                     showEmojiPanel = false
-                    val gifMessage = ChatMessage(
-                        text = title.take(120).ifBlank { "GIF" },
-                        fromMe = true,
-                        id = UUID.randomUUID().toString(),
-                        delivered = false,
-                        read = false,
+                    shareGroupTextMessage(
+                        title.take(120).ifBlank { "GIF" },
                         messageType = "gif",
                         messagePayload = mapOf("provider" to "giphy", "giphyId" to giphyId, "title" to title.take(120))
                     )
-                    val accountKey = groupAccountKey
-                    val token = FynxBackendClient.accessToken(context)
-                    val optimistic = messages + gifMessage.copy(messagePayload = gifMessage.messagePayload + ("deliveryState" to "pending"))
-                    messages = optimistic
-                    sending = true
-                    scope.launch {
-                        val persisted = withContext(Dispatchers.IO) {
-                            isCurrentGroupAccount(accountKey) && FynxChatStore.saveDurably(context, "group_$groupId", optimistic)
-                        }
-                        if (!persisted) {
-                            if (isCurrentGroupAccount(accountKey)) {
-                                messages = messages.filterNot { it.id == gifMessage.id }
-                                syncMessage = "GIF could not be saved for retry. Please try again."
-                                sending = false
-                            }
-                            return@launch
-                        }
-                        FynxGroupRemoteClient.sendMessage(context, groupId, gifMessage, accountKey, token)
-                            .onSuccess { remote ->
-                                if (!isCurrentGroupAccount(accountKey)) return@onSuccess
-                                val sent = FynxGroupRemoteClient.toChatMessage(remote, currentUsername, FynxBackendClient.baseUrl(context))
-                                FynxChatStore.replaceMessageDurably(context, "group_$groupId", gifMessage.id, sent)
-                                messages = messages.map { if (it.id == gifMessage.id) sent else it }
-                                syncMessage = null
-                            }
-                            .onFailure {
-                                if (isCurrentGroupAccount(accountKey)) {
-                                    syncMessage = "GIF not sent yet. It is saved; tap Retry to try again."
-                                }
-                            }
-                        if (isCurrentGroupAccount(accountKey)) sending = false
-                    }
                 }
             )
         }
