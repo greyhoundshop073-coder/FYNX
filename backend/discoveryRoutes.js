@@ -69,6 +69,7 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
   app.get("/api/discovery/trending", auth, async (req, res) => {
     try {
       await ensureSchema();
+      await ensureSocialInteractionSchema();
       const limit = Math.min(Math.max(Number(req.query?.limit) || 20, 1), 50);
       const offset = Math.min(Math.max(Number(req.query?.offset) || 0, 0), 1000000);
       const result = await pool.query(`
@@ -84,6 +85,8 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
                COALESCE(l.likes,0) AS like_count,
                COALESCE(c.comments,0) AS comment_count,
                EXISTS (SELECT 1 FROM social_post_likes mine WHERE mine.post_id=p.id AND mine.user_id=$1) AS liked_by_current_user,
+               EXISTS (SELECT 1 FROM social_saved_posts mine_saved WHERE mine_saved.post_id=p.id AND mine_saved.user_id=$1) AS saved_by_current_user,
+               EXISTS (SELECT 1 FROM social_follows mine_follow WHERE mine_follow.follower_id=$1 AND mine_follow.followed_id=p.author_id) AS followed_by_current_user,
                COALESCE(e.shares,0) AS share_count,
                COALESCE(e.saves,0) AS save_count,
                (COALESCE(l.likes,0) * 3 + COALESCE(c.comments,0) * 5 + COALESCE(e.shares,0) * 7 + COALESCE(e.saves,0) * 6)
@@ -124,7 +127,9 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
           mediaId: row.media_id == null ? null : String(row.media_id), mediaType: row.media_type || null,
           mediaUrl: row.media_id == null ? null : `/api/social/media/${row.media_id}`, timestamp: Number(row.timestamp), likeCount: Number(row.like_count),
           commentCount: Number(row.comment_count), shareCount: Number(row.share_count), saveCount: Number(row.save_count),
-          likedByCurrentUser: Boolean(row.liked_by_current_user), followedByCurrentUser: false, isDiscovery: true,
+          likedByCurrentUser: Boolean(row.liked_by_current_user),
+          savedByCurrentUser: Boolean(row.saved_by_current_user),
+          followedByCurrentUser: Boolean(row.followed_by_current_user), isDiscovery: true,
           discoveryScore: Number(row.discovery_score || 0)
         })),
         hasMore

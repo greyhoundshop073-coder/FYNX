@@ -18,6 +18,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
@@ -295,6 +299,7 @@ fun FynxHomeDiscoveryViewer(
     var busyPostIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionNotice by remember { mutableStateOf<String?>(null) }
     var commentsVideo by remember { mutableStateOf<FynxDiscoveryClient.TrendingPost?>(null) }
+    var expandedCaptionId by remember { mutableStateOf<String?>(null) }
     val currentVideo = viewerVideos.getOrNull(pagerState.currentPage)
 
     fun updateVideo(id: String, update: (FynxDiscoveryClient.TrendingPost) -> FynxDiscoveryClient.TrendingPost) {
@@ -317,6 +322,42 @@ fun FynxHomeDiscoveryViewer(
             }.onFailure { failure ->
                 updateVideo(video.id) { it.copy(likedByCurrentUser = before.likedByCurrentUser, likeCount = before.likeCount) }
                 actionNotice = failure.message ?: "Unable to update this like."
+            }
+            busyPostIds = busyPostIds - video.id
+        }
+    }
+
+    fun save(video: FynxDiscoveryClient.TrendingPost) {
+        if (video.id in busyPostIds) return
+        val before = viewerVideos.firstOrNull { it.id == video.id } ?: video
+        val desired = !before.savedByCurrentUser
+        updateVideo(video.id) { it.copy(savedByCurrentUser = desired) }
+        busyPostIds = busyPostIds + video.id
+        scope.launch {
+            FynxDiscoveryClient.setPostSaved(context, video.id, desired).onSuccess { (saved, count) ->
+                updateVideo(video.id) { it.copy(savedByCurrentUser = saved, saveCount = count) }
+                if (saved) FynxDiscoveryClient.recordEngagement(context, "SAVE", video.id)
+            }.onFailure { failure ->
+                updateVideo(video.id) { it.copy(savedByCurrentUser = before.savedByCurrentUser, saveCount = before.saveCount) }
+                actionNotice = failure.message ?: "Unable to save this video."
+            }
+            busyPostIds = busyPostIds - video.id
+        }
+    }
+
+    fun follow(video: FynxDiscoveryClient.TrendingPost) {
+        if (video.id in busyPostIds) return
+        val before = viewerVideos.firstOrNull { it.id == video.id } ?: video
+        val desired = !before.followedByCurrentUser
+        updateVideo(video.id) { it.copy(followedByCurrentUser = desired) }
+        busyPostIds = busyPostIds + video.id
+        scope.launch {
+            FynxRemoteSocialClient.follow(context, video.authorUsername, desired).onSuccess { following ->
+                updateVideo(video.id) { it.copy(followedByCurrentUser = following) }
+                if (following) FynxDiscoveryClient.recordEngagement(context, "FOLLOW", video.id)
+            }.onFailure { failure ->
+                updateVideo(video.id) { it.copy(followedByCurrentUser = before.followedByCurrentUser) }
+                actionNotice = failure.message ?: "Unable to update this follow."
             }
             busyPostIds = busyPostIds - video.id
         }
@@ -398,6 +439,22 @@ fun FynxHomeDiscoveryViewer(
                         onClick = { commentsVideo = video }
                     )
                     DiscoveryActionButton(
+                        icon = if (video.savedByCurrentUser) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        label = if (video.savedByCurrentUser) "Remove saved video" else "Save video",
+                        count = null,
+                        active = video.savedByCurrentUser,
+                        enabled = video.id !in busyPostIds,
+                        onClick = { save(video) }
+                    )
+                    DiscoveryActionButton(
+                        icon = if (video.followedByCurrentUser) Icons.Default.Person else Icons.Default.PersonAdd,
+                        label = if (video.followedByCurrentUser) "Unfollow creator" else "Follow creator",
+                        count = null,
+                        active = video.followedByCurrentUser,
+                        enabled = video.id !in busyPostIds,
+                        onClick = { follow(video) }
+                    )
+                    DiscoveryActionButton(
                         icon = Icons.Default.Share,
                         label = "Share video",
                         count = video.shareCount,
@@ -420,7 +477,12 @@ fun FynxHomeDiscoveryViewer(
                             video.text,
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White,
-                            maxLines = 3
+                            maxLines = if (expandedCaptionId == video.id) 12 else 3,
+                            modifier = Modifier.clickable(role = Role.Button, onClick = {
+                                expandedCaptionId = if (expandedCaptionId == video.id) null else video.id
+                            }).semantics {
+                                contentDescription = if (expandedCaptionId == video.id) "Collapse video caption" else "Expand video caption"
+                            }
                         )
                     }
                 }
@@ -452,7 +514,7 @@ fun FynxHomeDiscoveryViewer(
 private fun DiscoveryActionButton(
     icon: ImageVector,
     label: String,
-    count: Int,
+    count: Int?,
     active: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit
@@ -472,7 +534,7 @@ private fun DiscoveryActionButton(
                 )
             }
         }
-        Text(count.coerceAtLeast(0).toString(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+        count?.let { Text(it.coerceAtLeast(0).toString(), style = MaterialTheme.typography.labelSmall, color = Color.White) }
     }
 }
 
@@ -491,7 +553,7 @@ private fun FynxDiscoveryClient.TrendingPost.toRemotePost(): FynxRemoteSocialCli
         likeCount = likeCount,
         commentCount = commentCount,
         likedByCurrentUser = likedByCurrentUser,
-        followedByCurrentUser = false,
+        followedByCurrentUser = followedByCurrentUser,
         isDiscovery = true,
         discoveryScore = score
     )

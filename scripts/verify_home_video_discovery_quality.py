@@ -158,6 +158,29 @@ checks = [
         and "likedByCurrentUser: Boolean(row.liked_by_current_user)" in backend,
     ),
     (
+        "Discovery loads authoritative saved and followed state for the signed-in account",
+        "await ensureSocialInteractionSchema();" in backend
+        and "saved_by_current_user" in backend
+        and "followed_by_current_user" in backend
+        and "savedByCurrentUser: Boolean(row.saved_by_current_user)" in backend
+        and "followedByCurrentUser: Boolean(row.followed_by_current_user)" in backend,
+    ),
+    (
+        "full-screen Discovery exposes real save and follow actions with rollback on failure",
+        "FynxDiscoveryClient.setPostSaved(context, video.id, desired)" in discovery
+        and "FynxRemoteSocialClient.follow(context, video.authorUsername, desired)" in discovery
+        and "Save video" in discovery
+        and "Follow creator" in discovery
+        and "savedByCurrentUser = o.optBoolean" in client
+        and "followedByCurrentUser = o.optBoolean" in client,
+    ),
+    (
+        "Discovery captions can expand and collapse accessibly",
+        "Expand video caption" in discovery
+        and "Collapse video caption" in discovery
+        and "expandedCaptionId" in discovery,
+    ),
+    (
         "runtime navigation scrolls Home fully to its first sections before tapping the collapsing header",
         "def _home_header_is_restored(xml_text: str)" in navigation
         and "if _home_header_is_restored(latest):" in navigation
