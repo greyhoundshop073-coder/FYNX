@@ -136,6 +136,31 @@ object FynxConversationPreferences {
     fun chatBackgroundGlow(context: Context, username: String): Float = chatString(context, username, "backgroundglow", "1.0").toFloatOrNull()?.coerceIn(0.6f, 1.4f) ?: 1f
     fun setChatBackgroundGlow(context: Context, username: String, value: Float) { chat(context, username).edit().putString("backgroundglow_${chatKey(username)}", value.coerceIn(0.6f, 1.4f).toString()).apply() }
 
+    fun chatBubbleWidth(context: Context, username: String): Float =
+        chatString(context, username, "bubblewidth", "0.82").toFloatOrNull()?.coerceIn(0.55f, 0.96f) ?: 0.82f
+    fun setChatBubbleWidth(context: Context, username: String, value: Float) {
+        chat(context, username).edit().putString("bubblewidth_${chatKey(username)}", value.coerceIn(0.55f, 0.96f).toString()).apply()
+    }
+
+    fun chatBubbleCornerRadius(context: Context, username: String): Float =
+        chatString(context, username, "bubblecorners", "17").toFloatOrNull()?.coerceIn(8f, 28f) ?: 17f
+    fun setChatBubbleCornerRadius(context: Context, username: String, value: Float) {
+        chat(context, username).edit().putString("bubblecorners_${chatKey(username)}", value.coerceIn(8f, 28f).toString()).apply()
+    }
+
+    fun chatNameColor(context: Context, username: String): String =
+        chatString(context, username, "namecolor", "FYNX Blue")
+    fun setChatNameColor(context: Context, username: String, value: String) {
+        val allowed = setOf("Auto", "FYNX Blue", "Violet", "Emerald", "Coral", "Gold")
+        chat(context, username).edit().putString("namecolor_${chatKey(username)}", value.takeIf { it in allowed } ?: "FYNX Blue").apply()
+    }
+
+    fun chatNightMode(context: Context, username: String): Boolean =
+        chatBoolean(context, username, "nightmode", false)
+    fun setChatNightMode(context: Context, username: String, enabled: Boolean) {
+        chat(context, username).edit().putBoolean("nightmode_${chatKey(username)}", enabled).apply()
+    }
+
     fun groupNotifications(context: Context, groupId: String): Boolean =
         group(context, groupId).getBoolean("notifications", true)
 
