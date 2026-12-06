@@ -336,7 +336,7 @@ internal fun MarketplaceReferenceProductCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
+                    .aspectRatio(1.42f)
                     .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
             ) {
                 if (listing.mediaIds.isNotEmpty()) {
