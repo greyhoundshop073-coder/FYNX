@@ -7,6 +7,7 @@ if (String(process.env.FYNX_R2_LIVE_SMOKE_TEST || "").trim().toLowerCase() !== "
 } else {
   let stored = null;
   let storage;
+  let failure = null;
   try {
     storage = createMediaStorage({
       env: { ...process.env, FYNX_MEDIA_STORAGE_PROVIDER: "r2" }
@@ -26,19 +27,24 @@ if (String(process.env.FYNX_R2_LIVE_SMOKE_TEST || "").trim().toLowerCase() !== "
     if (parsedUrl.protocol !== "https:" || !parsedUrl.hostname.endsWith(".eu.r2.cloudflarestorage.com")) {
       throw new Error("R2 signed URL did not use the configured EU endpoint");
     }
-    console.log("FYNX R2 live smoke test: GREEN");
-    console.log("EU endpoint authentication, upload, read-after-write, signed URL and cleanup path verified");
   } catch (error) {
-    console.error("FYNX R2 live smoke test: FAILED (non-blocking; Neon remains active)");
-    console.error("R2 diagnostic:", String(error?.name || "Error"), String(error?.Code || error?.code || error?.message || "Unknown R2 error").slice(0, 240));
+    failure = error;
   } finally {
     if (stored?.objectKey && storage) {
       try {
         await storage.deleteMediaObject(stored.objectKey, "r2");
-        console.log("FYNX R2 live smoke object cleanup: PASS");
       } catch (error) {
+        failure ??= error;
         console.error("FYNX R2 live smoke object cleanup: FAILED", String(error?.Code || error?.code || error?.message || "Unknown cleanup error").slice(0, 180));
       }
     }
+  }
+
+  if (failure) {
+    console.error("FYNX R2 live smoke test: FAILED (non-blocking; Neon remains active)");
+    console.error("R2 diagnostic:", String(failure?.name || "Error"), String(failure?.Code || failure?.code || failure?.message || "Unknown R2 error").slice(0, 240));
+  } else {
+    console.log("FYNX R2 live smoke test: GREEN");
+    console.log("EU endpoint authentication, upload, read-after-write, signed URL and object cleanup: PASS");
   }
 }
