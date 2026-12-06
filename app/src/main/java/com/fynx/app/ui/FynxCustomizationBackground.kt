@@ -14,11 +14,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 
 /** Displays the user's selected FYNX customization image as a subtle app-wide backdrop. */
 @Composable
 fun FynxCustomizationBackground(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val hazeState = rememberHazeState()
     val asset = FynxPreferencesStore.loadAsset(context)
     var bitmap by remember(asset) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(asset) {
@@ -26,7 +30,7 @@ fun FynxCustomizationBackground(content: @Composable () -> Unit) {
             asset?.let { runCatching { context.contentResolver.openInputStream(Uri.parse(it)).use { input -> BitmapFactory.decodeStream(input) } }.getOrNull() }
         }
     }
-    Box(Modifier.fillMaxSize().imePadding()) {
+    Box(Modifier.fillMaxSize().imePadding().hazeSource(hazeState)) {
         if (bitmap != null) {
             Image(
                 bitmap = bitmap!!.asImageBitmap(),
@@ -35,6 +39,8 @@ fun FynxCustomizationBackground(content: @Composable () -> Unit) {
                 contentScale = ContentScale.Crop
             )
         }
-        content()
+        CompositionLocalProvider(LocalFynxHazeState provides hazeState) {
+            content()
+        }
     }
 }

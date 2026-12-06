@@ -55,9 +55,9 @@ internal fun FynxGlassIconButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.90f else 1f, label = "FYNX header button press")
     val fill = if (isLight) {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Color(0xFFE6EDF6).copy(alpha = 0.80f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color(0xFFE6EDF6).copy(alpha = 0.26f)))
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.07f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f)))
     }
     val rim = if (isLight) {
         Brush.linearGradient(listOf(Color.White, Color(0x3364748B)))
@@ -74,7 +74,7 @@ internal fun FynxGlassIconButton(
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(fill).border(1.dp, rim, CircleShape),
+            Modifier.size(40.dp).fynxMirrorGlass().clip(CircleShape).background(fill).border(1.dp, rim, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { content() }

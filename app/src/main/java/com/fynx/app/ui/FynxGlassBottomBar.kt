@@ -96,9 +96,9 @@ internal fun FynxGlassBottomBar(
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
     val barFill = if (isLight) {
-        Brush.verticalGradient(listOf(Color.White, Color(0xFFEAF0F7)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color(0xFFEAF0F7).copy(alpha = 0.28f)))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFF28384F), Color(0xFF0F1A2D)))
+        Brush.verticalGradient(listOf(Color(0xFF28384F).copy(alpha = 0.32f), Color(0xFF0F1A2D).copy(alpha = 0.24f)))
     }
     val barRim = if (isLight) {
         Brush.linearGradient(listOf(Color.White, Color(0x2264748B), Color.White.copy(alpha = 0.75f)))
@@ -109,9 +109,9 @@ internal fun FynxGlassBottomBar(
         listOf(Color.White.copy(alpha = if (isLight) 0.60f else 0.15f), Color.Transparent)
     )
     val pillFill = if (isLight) {
-        Brush.verticalGradient(listOf(FynxDesign.AzureBlue.copy(alpha = 0.20f), FynxDesign.AzureBlue.copy(alpha = 0.10f)))
+        Brush.verticalGradient(listOf(FynxDesign.AzureBlue.copy(alpha = 0.16f), FynxDesign.AzureBlue.copy(alpha = 0.07f)))
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.10f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.07f)))
     }
     val pillRim = if (isLight) {
         BorderStroke(1.dp, FynxDesign.AzureBlue.copy(alpha = 0.38f))
@@ -124,6 +124,7 @@ internal fun FynxGlassBottomBar(
     Box(
         modifier = modifier
             .height(barHeight)
+            .fynxMirrorGlass()
             .shadow(
                 elevation = 14.dp,
                 shape = barShape,
