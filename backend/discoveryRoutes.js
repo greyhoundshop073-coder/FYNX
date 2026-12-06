@@ -47,7 +47,7 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
   app.post("/api/discovery/events", auth, async (req, res) => {
     try {
       await ensureSchema();
-      const allowed = new Set(['VIEW','LIKE','COMMENT','SHARE','SAVE','FOLLOW','PROFILE_VIEW','PRODUCT_CLICK','MESSAGE','PURCHASE','INTERESTED','NOT_INTERESTED','REPORT']);
+      const allowed = new Set(['VIEW','LIKE','COMMENT','SHARE','SAVE','FOLLOW','PROFILE_VIEW','PRODUCT_CLICK','MESSAGE','PURCHASE','INTERESTED','NOT_INTERESTED','REPORT','WATCH_TIME','VIDEO_COMPLETE','REPLAY']);
       const eventType = cleanText(req.body?.eventType, 32).toUpperCase();
       if (!allowed.has(eventType)) return res.status(400).json({ error: "invalid discovery event" });
       const postId = req.body?.postId == null ? null : validPostId(req.body.postId);
@@ -57,7 +57,21 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
       if (req.body?.listingId != null && !listingId) return res.status(400).json({ error: "invalid listing id" });
       if (req.body?.targetUserId != null && !targetUserId) return res.status(400).json({ error: "invalid target user id" });
       const sessionId = cleanText(req.body?.sessionId, 120) || crypto.randomUUID();
-      const metadata = req.body?.metadata && typeof req.body.metadata === "object" ? req.body.metadata : {};
+      const metadata = req.body?.metadata && typeof req.body.metadata === "object" && !Array.isArray(req.body.metadata) ? req.body.metadata : {};
+      if (["WATCH_TIME", "VIDEO_COMPLETE", "REPLAY"].includes(eventType)) {
+        await ensureSocialInteractionSchema();
+        if (!postId || !(await visiblePost(postId, req.user.sub))) return res.status(404).json({ error: "post not found" });
+        if (eventType === "WATCH_TIME") {
+          const durationMs = Number(metadata.durationMs);
+          if (!Number.isFinite(durationMs) || durationMs < 250 || durationMs > 10000) return res.status(400).json({ error: "invalid watch duration" });
+          const recent = await pool.query("SELECT COUNT(*)::int AS count FROM fynx_discovery_events WHERE user_id=$1 AND post_id=$2 AND session_id=$3 AND event_type='WATCH_TIME' AND created_at>NOW()-INTERVAL '60 seconds'", [req.user.sub, postId, sessionId]);
+          if (Number(recent.rows[0]?.count || 0) >= 8) return res.status(429).json({ error: "watch event rate exceeded" });
+          metadata.durationMs = Math.round(durationMs);
+        } else {
+          const recent = await pool.query("SELECT COUNT(*)::int AS count FROM fynx_discovery_events WHERE user_id=$1 AND post_id=$2 AND session_id=$3 AND event_type=$4 AND created_at>NOW()-INTERVAL '24 hours'", [req.user.sub, postId, sessionId, eventType]);
+          if (Number(recent.rows[0]?.count || 0) >= 20) return res.status(429).json({ error: "playback event rate exceeded" });
+        }
+      }
       await pool.query(
         `INSERT INTO fynx_discovery_events(user_id,event_type,post_id,listing_id,target_user_id,session_id,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
         [req.user.sub, eventType, postId, listingId, targetUserId, sessionId, JSON.stringify(metadata)]
@@ -92,7 +106,11 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
                EXISTS (SELECT 1 FROM social_follows mine_follow WHERE mine_follow.follower_id=$1 AND mine_follow.followed_id=p.author_id) AS followed_by_current_user,
                COALESCE(e.shares,0) AS share_count,
                COALESCE(saved.saves,0) AS save_count,
-               (COALESCE(l.likes,0) * 3 + COALESCE(c.comments,0) * 5 + COALESCE(e.shares,0) * 7 + COALESCE(saved.saves,0) * 6)
+               (COALESCE(l.likes,0) * 3 + COALESCE(c.comments,0) * 5 + COALESCE(e.shares,0) * 7 + COALESCE(saved.saves,0) * 6
+                 + LEAST(COALESCE(watch.watch_seconds,0), 3600) * 0.08
+                 + LEAST(COALESCE(watch.completions,0), 100) * 2
+                 + LEAST(COALESCE(watch.replays,0), 100) * 0.5
+                 - LEAST(COALESCE(report.reporters,0), 20) * 8)
                  * EXP(-GREATEST(EXTRACT(EPOCH FROM (NOW()-p.created_at))/3600.0,0)/48.0) AS discovery_score
         FROM social_posts p
         JOIN users u ON u.id=p.author_id
@@ -112,6 +130,24 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
           FROM fynx_discovery_events GROUP BY post_id
         ) e ON e.post_id=p.id
         LEFT JOIN (SELECT post_id,COUNT(*)::int AS saves FROM social_saved_posts GROUP BY post_id) saved ON saved.post_id=p.id
+        LEFT JOIN LATERAL (
+          SELECT
+            COALESCE((SELECT SUM(daily_user_watch_ms) / 1000.0 FROM (
+              SELECT user_id, created_at::date AS watch_day,
+                LEAST(SUM(CASE WHEN metadata->>'durationMs' ~ '^[0-9]{1,5}$' THEN (metadata->>'durationMs')::int ELSE 0 END), 120000) AS daily_user_watch_ms
+              FROM fynx_discovery_events wt
+              WHERE wt.post_id=p.id AND wt.event_type='WATCH_TIME' AND wt.created_at>NOW()-INTERVAL '7 days'
+              GROUP BY user_id, created_at::date
+            ) bounded_watch),0) AS watch_seconds,
+            (SELECT COUNT(DISTINCT user_id) FROM fynx_discovery_events dc
+              WHERE dc.post_id=p.id AND dc.event_type='VIDEO_COMPLETE' AND dc.created_at>NOW()-INTERVAL '7 days') AS completions,
+            (SELECT COUNT(DISTINCT user_id) FROM fynx_discovery_events rp
+              WHERE rp.post_id=p.id AND rp.event_type='REPLAY' AND rp.created_at>NOW()-INTERVAL '7 days') AS replays
+        ) watch ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT COUNT(DISTINCT user_id)::int AS reporters FROM fynx_discovery_events
+          WHERE post_id=p.id AND event_type='REPORT' AND created_at>NOW()-INTERVAL '30 days'
+        ) report ON TRUE
         WHERE p.visibility='PUBLIC'
           AND (p.media_type='video' OR discovery_video.media_id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=$1))
