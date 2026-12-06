@@ -354,7 +354,27 @@ checks = [
         and "RemotePostCard(" in home
         and "FynxHomeCommentsPanel(" in home,
     ),
-]
+,
+    (
+        "Home feed viewport reserves space above floating navigation",
+        ".padding(bottom = 88.dp)" in home
+        and "contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)" in home,
+    ),
+    (
+        "creator caption colors are corrected when contrast falls below WCAG AA",
+        "captionContrastRatio(backgroundColor, requestedForeground) < 4.5f" in home
+        and "captionContrastRatio(backgroundColor, Color.White)" in home,
+    ),
+    (
+        "full-screen Discovery captions navigate hashtags and mentions",
+        "FynxExpandableCaption(" in discovery and "onOpenHashtag = onOpenHashtag" in discovery,
+    ),
+    (
+        "Home comments and replies navigate hashtags and mentions",
+        "FynxExpandableCaption(comment.text" in comments
+        and "FynxExpandableCaption(reply.text" in comments
+        and "onOpenHashtag: (String) -> Unit = {}" in comments,
+    ),]
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:

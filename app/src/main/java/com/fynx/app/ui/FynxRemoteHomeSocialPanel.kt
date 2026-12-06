@@ -578,9 +578,11 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
                     }
                 )
             )
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            // Keep feed content above the floating app navigation overlay.
+            .padding(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
     ) {
         header?.let { content -> item(key = "home_ai_status") { content() } }
         item(key = "feed_header") {
@@ -737,7 +739,7 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
             dismissButton = { TextButton(onClick = { quotePost = null; quoteText = "" }, enabled = !quoteBusy) { Text("Cancel") } }
         )
     }
-    commentsPost?.let { post -> FynxHomeCommentsPanel(post = post, initialCommentId = initialCommentId, onClose = { commentsPost = null }, onCommentCountChanged = { newCount -> posts = posts.map { if (it.id == post.id) it.copy(commentCount = newCount) else it } }) }
+    commentsPost?.let { post -> FynxHomeCommentsPanel(post = post, initialCommentId = initialCommentId, onClose = { commentsPost = null }, onCommentCountChanged = { newCount -> posts = posts.map { if (it.id == post.id) it.copy(commentCount = newCount) else it } }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag) }
     reactionUsersPostId?.let { postId -> ReactionUsersDialog(context = context, postId = postId, onDismiss = { reactionUsersPostId = null }) }
     authorStatusViewer?.let { HomeAuthorStatusDialog(it, onDismiss = { authorStatusViewer = null }) }
     deletePost?.let { post -> AlertDialog(onDismissRequest = { if (post.id !in interactionBusy) deletePost = null }, title = { Text("Delete post?") }, text = { Text("This will permanently remove your post from FYNX. This action cannot be undone.") }, confirmButton = { TextButton(onClick = { runDelete(post.id) }, enabled = post.id !in interactionBusy) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deletePost = null }, enabled = post.id !in interactionBusy) { Text("Cancel") } }) }
@@ -759,7 +761,7 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
         )
     }
     if (homeDiscoveryViewerOpen && discoveryVideos.isNotEmpty()) {
-        FynxHomeDiscoveryViewer(context = context, videos = discoveryVideos, initialIndex = homeDiscoveryViewerIndex, onLoadMore = { loadDiscoveryVideos() }, onDismiss = { homeDiscoveryViewerOpen = false }, onOpenAuthorProfile = onOpenAuthorProfile)
+        FynxHomeDiscoveryViewer(context = context, videos = discoveryVideos, initialIndex = homeDiscoveryViewerIndex, onLoadMore = { loadDiscoveryVideos() }, onDismiss = { homeDiscoveryViewerOpen = false }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
     }
     if (videoDiscoveryOpen) {
         VideoDiscoveryDialog(context = context, sourcePostId = videoDiscoverySourcePostId, onDismiss = { videoDiscoveryOpen = false; videoDiscoverySourcePostId = null }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
@@ -929,6 +931,12 @@ private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource
     }
 }
 
+private fun captionContrastRatio(background: Color, foreground: Color): Float {
+    val lighter = maxOf(background.luminance(), foreground.luminance())
+    val darker = minOf(background.luminance(), foreground.luminance())
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
 @Composable
 private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsername: String, profilePhotoMediaId: String?, hasActiveStatus: Boolean, interactionState: FynxRemoteSocialClient.SocialInteractionState, reactionState: FynxHomePostReactionsClient.ReactionState, interactionBusy: Boolean, mediaItems: List<FynxHomePostMediaClient.PostMediaItem>, playbackActive: Boolean, onOpenProfile: () -> Unit, onOpenMention: (String) -> Unit, onOpenHashtag: (String) -> Unit, onOpenStatus: () -> Unit, onLike: (String) -> Unit, onComment: () -> Unit, onFollow: (Boolean) -> Unit, onDelete: () -> Unit, onReport: () -> Unit, onInterested: (String) -> Unit, onNotInterested: (String) -> Unit, onSave: (String, Boolean) -> Unit, onRepost: (String, Boolean) -> Unit, onQuote: () -> Unit, onShare: () -> Unit, onOpenReactionPicker: () -> Unit, onReact: (String, String) -> Unit, onOpenAudienceEditor: () -> Unit, reactionPickerOpen: Boolean, onOpenReactionUsers: () -> Unit, onOpenMarketplace: () -> Unit, onOpenVideoDiscovery: () -> Unit, onOpenMediaViewer: (List<FynxHomePostMediaClient.PostMediaItem>, Int) -> Unit) {
     val context = LocalContext.current
@@ -1020,7 +1028,10 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
         if (marketplaceAd) Text("MARKETPLACE", Modifier.padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         if (displayText.isNotBlank()) {
             val backgroundColor = post.textBackgroundColor?.let { Color(it) }
-            val foregroundColor = post.textForegroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onBackground
+            val requestedForeground = post.textForegroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onBackground
+            val foregroundColor = if (backgroundColor != null && captionContrastRatio(backgroundColor, requestedForeground) < 4.5f) {
+                if (captionContrastRatio(backgroundColor, Color.White) >= captionContrastRatio(backgroundColor, Color.Black)) Color.White else Color.Black
+            } else requestedForeground
             if (backgroundColor != null && !post.textBackground.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),

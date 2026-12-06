@@ -282,7 +282,8 @@ fun FynxHomeDiscoveryViewer(
     initialIndex: Int,
     onLoadMore: () -> Unit,
     onDismiss: () -> Unit,
-    onOpenAuthorProfile: (String) -> Unit = {}
+    onOpenAuthorProfile: (String) -> Unit = {},
+    onOpenHashtag: (String) -> Unit = {}
 ) {
     var viewerVideos by remember { mutableStateOf(videos) }
     LaunchedEffect(videos) {
@@ -508,16 +509,13 @@ fun FynxHomeDiscoveryViewer(
                         }.semantics { contentDescription = "Open @${video.authorUsername} profile" }
                     )
                     if (video.text.isNotBlank()) {
-                        Text(
-                            video.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White,
-                            maxLines = if (expandedCaptionId == video.id) 12 else 3,
-                            modifier = Modifier.clickable(role = Role.Button, onClick = {
-                                expandedCaptionId = if (expandedCaptionId == video.id) null else video.id
-                            }).semantics {
-                                contentDescription = if (expandedCaptionId == video.id) "Collapse video caption" else "Expand video caption"
-                            }
+                        FynxExpandableCaption(
+                            text = video.text,
+                            modifier = Modifier.fillMaxWidth(),
+                            collapsedMaxLines = if (expandedCaptionId == video.id) 12 else 3,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                            onOpenAuthorProfile = onOpenAuthorProfile,
+                            onOpenHashtag = onOpenHashtag
                         )
                     }
                 }
@@ -535,6 +533,8 @@ fun FynxHomeDiscoveryViewer(
                 FynxHomeCommentsPanel(
                     post = video.toRemotePost(),
                     onClose = { commentsVideo = null },
+                    onOpenAuthorProfile = onOpenAuthorProfile,
+                    onOpenHashtag = onOpenHashtag,
                     onCommentCountChanged = { count ->
                         updateVideo(video.id) { it.copy(commentCount = count) }
                         scope.launch { FynxDiscoveryClient.recordEngagement(context, "COMMENT", video.id) }

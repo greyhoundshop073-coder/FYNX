@@ -75,7 +75,7 @@ private fun flattenHomeReplies(
 }
 
 @Composable
-fun FynxHomeCommentsPanel(post: FynxRemoteSocialClient.RemotePost, initialCommentId: String? = null, onClose: () -> Unit, onCommentCountChanged: (Int) -> Unit = {}) {
+fun FynxHomeCommentsPanel(post: FynxRemoteSocialClient.RemotePost, initialCommentId: String? = null, onClose: () -> Unit, onCommentCountChanged: (Int) -> Unit = {}, onOpenAuthorProfile: (String) -> Unit = {}, onOpenHashtag: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -479,7 +479,7 @@ fun FynxHomeCommentsPanel(post: FynxRemoteSocialClient.RemotePost, initialCommen
                                         Column(Modifier.weight(1f)) {
                                             Text(comment.authorDisplayName.ifBlank { comment.authorUsername }, style = MaterialTheme.typography.labelLarge)
                                             Spacer(Modifier.height(3.dp))
-                                            Text(comment.text, style = MaterialTheme.typography.bodyMedium)
+                                            FynxExpandableCaption(comment.text, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodyMedium, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
                                             comment.mediaUrl?.let { mediaPath ->
                                                 Card(
                                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable {
@@ -529,7 +529,7 @@ fun FynxHomeCommentsPanel(post: FynxRemoteSocialClient.RemotePost, initialCommen
                                                 Column(Modifier.weight(1f)) {
                                                     Text(reply.authorDisplayName.ifBlank { reply.authorUsername }, style = MaterialTheme.typography.labelMedium)
                                                     Spacer(Modifier.height(2.dp))
-                                                    Text(reply.text, style = MaterialTheme.typography.bodyMedium)
+                                                    FynxExpandableCaption(reply.text, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodyMedium, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
                                                     reply.mediaUrl?.let { mediaPath ->
                                                         Card(
                                                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable {
