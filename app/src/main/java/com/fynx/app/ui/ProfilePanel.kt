@@ -201,7 +201,10 @@ fun ProfilePanel(session: AuthSession = AuthSession(), openSettingsInitially: Bo
                         profile.displayName.ifBlank { "FYNX User" },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                         )
                         if (remoteVerified) {
                             Spacer(Modifier.width(5.dp))
@@ -211,7 +214,9 @@ fun ProfilePanel(session: AuthSession = AuthSession(), openSettingsInitially: Bo
                     Text(
                         "@${profile.username.removePrefix("@")}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (profile.bio.isNotBlank()) {
                         Spacer(Modifier.height(5.dp))
