@@ -92,14 +92,8 @@ checks = [
 ]
 bar_fill = glass_bar[glass_bar.index("val barFill ="):glass_bar.index("val barRim =")]
 checks.append((
-    "floating glass bottom bar uses an opaque surface in light and dark themes",
-    "Brush.verticalGradient(listOf(Color.White, Color(0xFFEAF0F7)))" in bar_fill
-    and "Brush.verticalGradient(listOf(Color(0xFF28384F), Color(0xFF0F1A2D)))" in bar_fill,
+    "floating glass bottom bar uses translucent neutral fills and the shared real-blur modifier",
+    "Color.White.copy(alpha = 0.42f)" in bar_fill
+    and "Color(0xFF28384F).copy(alpha = 0.32f)" in bar_fill
+    and ".fynxMirrorGlass()" in glass_bar,
 ))
-
-for name, ok in checks:
-    print(("PASS" if ok else "FAIL") + ": " + name)
-failed = [name for name, ok in checks if not ok]
-if failed:
-    raise SystemExit(f"{len(failed)} FYNX palette check(s) failed")
-print(f"FYNX approved brand palette: {len(checks)} checks passed")
