@@ -69,6 +69,9 @@ class FynxMarketplaceProductCardComposeTest {
                     Text("FYNX TEST DATA — sample rating and review count only; no verified reviews")
                     MarketplaceReferenceProductCard(
                         listing = fixture,
+                        sellerRating = FynxMarketplaceClient.SellerReputation(
+                            8, 40, 0, 0, 0.0, 4.8, 12, "NEW SELLER"
+                        ),
                         onOpen = { opened++ },
                         onProfile = {},
                         isFavorite = false,
@@ -87,6 +90,7 @@ class FynxMarketplaceProductCardComposeTest {
         compose.onNodeWithText("4.7").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("(1.2k reviews)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX UI Test Store").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("★ 4.8").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Port Harcourt, Rivers").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Free Delivery", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Local pickup", substring = true).performScrollTo().assertIsDisplayed()
