@@ -20,6 +20,9 @@ export function registerDiscoveryRoutes({ app, pool, auth }) {
         metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE fynx_discovery_events DROP CONSTRAINT IF EXISTS fynx_discovery_events_event_type_check;
+      ALTER TABLE fynx_discovery_events ADD CONSTRAINT fynx_discovery_events_event_type_check
+        CHECK (event_type IN ('VIEW','LIKE','COMMENT','SHARE','SAVE','FOLLOW','PROFILE_VIEW','PRODUCT_CLICK','MESSAGE','PURCHASE','INTERESTED','NOT_INTERESTED','REPORT','WATCH_TIME','VIDEO_COMPLETE','REPLAY'));
       CREATE INDEX IF NOT EXISTS fynx_discovery_events_user_idx ON fynx_discovery_events(user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS fynx_discovery_events_post_idx ON fynx_discovery_events(post_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS fynx_discovery_events_listing_idx ON fynx_discovery_events(listing_id, created_at DESC);

@@ -56,6 +56,10 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import java.util.UUID
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -605,6 +609,7 @@ private fun FynxDiscoveryFullscreenVideo(video: FynxDiscoveryClient.TrendingPost
     var muted by remember(video.id) { mutableStateOf(true) }
     val mutedState = rememberUpdatedState(muted)
     val activeState = rememberUpdatedState(isActive)
+    val playbackSessionId = remember(video.id) { UUID.randomUUID().toString() }
 
     LaunchedEffect(video.id, retryNonce) {
         mediaLoading = true
@@ -654,6 +659,25 @@ private fun FynxDiscoveryFullscreenVideo(video: FynxDiscoveryClient.TrendingPost
             } else if (!isActive && view.isPlaying) {
                 view.pause()
                 playing = false
+            }
+        }
+    }
+    LaunchedEffect(video.id, isActive, prepared, playing, viewState.value) {
+        val view = viewState.value ?: return@LaunchedEffect
+        if (!isActive || !prepared || !playing || !runCatching { view.isPlaying }.getOrDefault(false)) return@LaunchedEffect
+        var previousPosition = runCatching { view.currentPosition }.getOrDefault(0)
+        while (currentCoroutineContext().isActive && isActive && prepared && playing) {
+            delay(5000)
+            if (!runCatching { view.isPlaying }.getOrDefault(false)) break
+            val currentPosition = runCatching { view.currentPosition }.getOrDefault(previousPosition)
+            if (currentPosition + 1500 < previousPosition) {
+                FynxDiscoveryClient.recordPlaybackSignal(context, "VIDEO_COMPLETE", video.id, playbackSessionId)
+                FynxDiscoveryClient.recordPlaybackSignal(context, "REPLAY", video.id, playbackSessionId)
+                previousPosition = currentPosition
+            } else {
+                val watched = (currentPosition - previousPosition).coerceIn(0, 10000)
+                if (watched >= 1000) FynxDiscoveryClient.recordWatchTime(context, video.id, playbackSessionId, watched.toLong())
+                previousPosition = currentPosition
             }
         }
     }

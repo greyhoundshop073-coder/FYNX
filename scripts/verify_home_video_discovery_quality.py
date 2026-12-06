@@ -199,6 +199,7 @@ checks = [
         and "COUNT(DISTINCT user_id)" in backend
         and "LEAST(COALESCE(report.reporters,0), 20) * 8" in backend,
     ),
+    (
         "Discovery captions can expand and collapse accessibly",
         "Expand video caption" in discovery
         and "Collapse video caption" in discovery
