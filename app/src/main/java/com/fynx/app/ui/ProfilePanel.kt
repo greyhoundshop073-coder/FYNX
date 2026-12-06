@@ -390,7 +390,11 @@ private fun FynxProfilePhotoViewer(mediaId: String?, localPhotoUri: String?, nam
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri != null) onPhotoChanged(uri.toString()) }
     val hasPhoto = hasEffectiveEditProfilePhoto(photoUri, remotePhotoId, photoRemoved)
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { TextButton(enabled = !syncing, onClick = onCancel) { Text("Cancel") }; Text("Edit profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); TextButton(enabled = !syncing, onClick = { onSave(profile.copy(displayName = displayName.trim().ifBlank { profile.displayName }, username = username.trim().removePrefix("@").replace(" ", "").ifBlank { profile.username }, bio = bio.trim(), country = country.trim()), about.trim(), photoUri, photoRemoved) }) { Text(if (syncing) "Saving…" else "Save") } }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(enabled = !syncing, onClick = onCancel, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Cancel", maxLines = 1) }
+            Text("Edit profile", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(enabled = !syncing, onClick = { onSave(profile.copy(displayName = displayName.trim().ifBlank { profile.displayName }, username = username.trim().removePrefix("@").replace(" ", "").ifBlank { profile.username }, bio = bio.trim(), country = country.trim()), about.trim(), photoUri, photoRemoved) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (syncing) "Saving…" else "Save", maxLines = 1) }
+        }
         syncError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         HorizontalDivider()
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
