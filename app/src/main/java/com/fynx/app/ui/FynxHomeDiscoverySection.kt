@@ -309,7 +309,6 @@ fun FynxHomeDiscoveryViewer(
     var busyPostIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionNotice by remember { mutableStateOf<String?>(null) }
     var commentsVideo by remember { mutableStateOf<FynxDiscoveryClient.TrendingPost?>(null) }
-    var expandedCaptionId by remember { mutableStateOf<String?>(null) }
     val currentVideo = viewerVideos.getOrNull(pagerState.currentPage)
 
     fun updateVideo(id: String, update: (FynxDiscoveryClient.TrendingPost) -> FynxDiscoveryClient.TrendingPost) {
@@ -481,7 +480,7 @@ fun FynxHomeDiscoveryViewer(
                                 FynxDiscoveryClient.recordEngagement(context, "NOT_INTERESTED", video.id)
                                     .onSuccess {
                                         viewerVideos = viewerVideos.filterNot { it.id == video.id }
-                                        expandedCaptionId = null
+
                                         if (viewerVideos.isEmpty()) onDismiss()
                                         else pagerState.scrollToPage(pagerState.currentPage.coerceAtMost(viewerVideos.lastIndex))
                                     }
@@ -512,7 +511,7 @@ fun FynxHomeDiscoveryViewer(
                         FynxExpandableCaption(
                             text = video.text,
                             modifier = Modifier.fillMaxWidth(),
-                            collapsedMaxLines = if (expandedCaptionId == video.id) 12 else 3,
+                            collapsedMaxLines = 3,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
                             onOpenAuthorProfile = onOpenAuthorProfile,
                             onOpenHashtag = onOpenHashtag

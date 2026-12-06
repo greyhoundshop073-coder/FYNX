@@ -201,9 +201,9 @@ checks = [
     ),
     (
         "Discovery captions can expand and collapse accessibly",
-        "Expand video caption" in discovery
-        and "Collapse video caption" in discovery
-        and "expandedCaptionId" in discovery
+        "FynxExpandableCaption(" in discovery
+        and 'Text(if (expanded) "Less" else "More")' in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxExpandableCaption.kt").read_text(encoding="utf-8")
+        and "hasOverflow || expanded" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxExpandableCaption.kt").read_text(encoding="utf-8")
         and "savedByCurrentUser = current.savedByCurrentUser" in discovery
         and "followedByCurrentUser = current.followedByCurrentUser" in discovery
         and "saveCount = current.saveCount" in discovery
