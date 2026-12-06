@@ -12,9 +12,20 @@ if (!Number.isSafeInteger(maxConnections) || maxConnections < 1 || maxConnection
 
 // All backend route modules share this one bounded pool. Per-module pools multiply
 // the database connection budget and can exhaust Postgres when replicas are added.
+// pg-connection-string currently warns when a production URL uses the
+// legacy sslmode=require/prefer aliases. Normalize production connections to
+// explicit certificate- and hostname-verified TLS before pg parses the URL.
+function getDatabaseConnectionString() {
+  if (process.env.NODE_ENV !== "production" || !DATABASE_URL) return DATABASE_URL;
+  const connectionUrl = new URL(DATABASE_URL);
+  connectionUrl.searchParams.set("sslmode", "verify-full");
+  connectionUrl.searchParams.delete("uselibpqcompat");
+  return connectionUrl.toString();
+}
+
 const pool = DATABASE_URL ? new pg.Pool({
-  connectionString: DATABASE_URL,
-  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false,
+  connectionString: getDatabaseConnectionString(),
+  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : false,
   max: maxConnections,
   min: 0,
   idleTimeoutMillis: 30_000,
