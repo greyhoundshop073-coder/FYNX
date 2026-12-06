@@ -77,13 +77,19 @@ function readProviderConfig(provider, env) {
 
   if (provider === "r2") {
     const accountId = String(env.FYNX_R2_ACCOUNT_ID || "").trim().toLowerCase();
+    const jurisdiction = String(env.FYNX_R2_JURISDICTION || "default").trim().toLowerCase();
     const accessKeyId = String(env.FYNX_R2_ACCESS_KEY_ID || "").trim();
     const secretAccessKey = String(env.FYNX_R2_SECRET_ACCESS_KEY || "").trim();
     const bucket = String(env.FYNX_R2_BUCKET || "").trim();
+    const validAccountId = /^[a-f0-9]{32}$/.test(accountId);
+    const validJurisdiction = ["default", "eu", "us", "fedramp"].includes(jurisdiction);
+    const endpointHost = jurisdiction === "default"
+      ? accountId + ".r2.cloudflarestorage.com"
+      : accountId + "." + jurisdiction + ".r2.cloudflarestorage.com";
     return {
-      provider, endpoint: /^[a-f0-9]{32}$/.test(accountId) ? "https://" + accountId + ".r2.cloudflarestorage.com" : "",
+      provider, endpoint: validAccountId && validJurisdiction ? "https://" + endpointHost : "",
       region: "auto", accessKeyId, secretAccessKey, bucket,
-      configured: /^[a-f0-9]{32}$/.test(accountId) && accessKeyId.length >= 8 &&
+      configured: validAccountId && validJurisdiction && accessKeyId.length >= 8 &&
         secretAccessKey.length >= 16 && validBucket(bucket),
       forcePathStyle: false
     };
