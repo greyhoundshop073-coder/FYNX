@@ -527,8 +527,8 @@ internal fun FynxMarketplaceSellerStoreDialog(
                                     Text("🏆", style = MaterialTheme.typography.titleLarge)
                                     Spacer(Modifier.width(8.dp))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("FYNX Seller Hall of Fame", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        Text("Verified weekly Marketplace recognition", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("FYNX Seller Hall of Fame", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text("Verified weekly Marketplace recognition", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                     Surface(color = Color(0xFFD4AF37), shape = RoundedCornerShape(50)) {
                                         Text(
@@ -562,14 +562,18 @@ internal fun FynxMarketplaceSellerStoreDialog(
                                             Text(
                                                 if (award.rank == 1) "Best Seller of the Week" else "Weekly Top Seller",
                                                 fontWeight = FontWeight.SemiBold,
-                                                style = MaterialTheme.typography.bodyMedium
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 award.weekLabel.ifBlank { "Weekly award" } + " · " +
                                                     award.completedOrders + " completed orders · " +
                                                     award.uniqueBuyers + " buyers",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
