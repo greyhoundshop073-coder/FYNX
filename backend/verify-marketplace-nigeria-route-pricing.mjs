@@ -139,6 +139,8 @@ await checkAsync('checkout quote is stored and single-order request binds its sa
   assert.match(android, /put\("quoteId", expectedQuote\.id\)/);
   assert.match(android, /quoteId = q\.id/);
   assert.match(android, /NigerianStatePicker/);
+  assert.match(quote, /shippingAddress\.city \|\| !shippingAddress\.state/);
+  assert.match(quote, /item\.shippingAddress\.city \|\| !item\.shippingAddress\.state/);
 });
 await checkAsync('multi-seller checkout consumes its saved quote without repricing delivery', async () => {
   const quote = await readFile('./marketplaceCheckout.js', 'utf8');

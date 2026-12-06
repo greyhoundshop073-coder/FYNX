@@ -10,7 +10,7 @@ const settlement = read('./marketplaceSettlement.js');
 const checks = [
   ['failed payout returns escrow to release eligibility', webhook.includes("eventName === 'transfer.failed' || eventName === 'transfer.reversed'") && webhook.includes("status='FAILED'") && webhook.includes("status='RELEASE_ELIGIBLE'")],
   ['failed refund moves protected funds to dispute', webhook.includes("eventName === 'refund.failed'") && webhook.includes("status='FAILED'") && webhook.includes("status='DISPUTED'")],
-  ['successful payout only finalizes release-pending escrow', webhook.includes("escrow?.status === 'RELEASE_PENDING'") && webhook.includes("status='RELEASED'")],
+  ['successful payout only finalizes release-pending escrow', webhook.includes("if (!escrow || escrow.status !== 'RELEASE_PENDING')") && webhook.includes("status='BLOCKED'") && webhook.includes("status='RELEASED'")],
   ['successful refund finalizes refund operation and escrow', webhook.includes("eventName === 'refund.processed'") && webhook.includes("status='SUCCEEDED'") && webhook.includes("status='REFUNDED'")],
   ['payment confirmation rejects terminal/conflicting states', paymentState.includes("throw Object.assign(new Error(`payment cannot confirm order from status ${order.status}`)")],
   ['payout worker cannot execute without release-pending escrow', worker.includes("escrow.status !== 'RELEASE_PENDING'")],

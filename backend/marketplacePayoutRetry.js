@@ -1,7 +1,7 @@
 import { getFynxDatabasePool } from "./databasePool.js";
 import crypto from 'node:crypto';
 import pg from 'pg';
-import { marketplacePayoutsEnabled, marketplacePayoutsNotice } from './marketplacePayoutEligibility.js';
+import { marketplacePayoutsEnabled, marketplacePayoutsNotice, marketplacePayoutCurrencyNotice } from './marketplacePayoutEligibility.js';
 
 const { Pool } = pg;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -45,6 +45,8 @@ export function registerMarketplacePayoutRetryRoutes({ app }) {
       if (!order) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'order not found' }); }
       if (String(order.seller_id) !== String(req.user.sub)) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'only the seller can retry this payout' }); }
       if (order.status !== 'COMPLETED') { await client.query('ROLLBACK'); return res.status(409).json({ error: 'payout retry requires a completed order' }); }
+      const currencyNotice = marketplacePayoutCurrencyNotice(order.currency);
+      if (currencyNotice) { await client.query('ROLLBACK'); return res.status(409).json({ error: currencyNotice, code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED' }); }
 
       const escrow = (await client.query(`SELECT * FROM marketplace_escrows WHERE order_id=$1 FOR UPDATE`, [orderId])).rows[0];
       if (!escrow || escrow.status !== 'RELEASE_ELIGIBLE') { await client.query('ROLLBACK'); return res.status(409).json({ error: 'payout is not currently eligible for retry' }); }

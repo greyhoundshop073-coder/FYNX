@@ -17,3 +17,18 @@ export function marketplacePayoutsNotice(env = process.env) {
 export function marketplacePayoutsEnabled(env = process.env) {
   return marketplacePayoutsNotice(env) === null;
 }
+
+
+/**
+ * The current seller payout account flow is specifically the Nigerian NUBAN
+ * route. Keep it NGN-only until a separately approved Paystack transfer route
+ * and verified recipient flow exist for another currency.
+ */
+export function marketplacePayoutCurrencyNotice(currency) {
+  const normalized = String(currency || '').trim().toUpperCase();
+  if (normalized === 'NGN') return null;
+  if (normalized === 'USD') {
+    return 'USD seller payouts are not supported by the configured Nigerian bank-transfer route. Seller settlement remains unavailable for USD orders until Paystack confirms and FYNX implements an approved USD transfer route.';
+  }
+  return 'Marketplace seller payouts are currently supported only in NGN.';
+}

@@ -7,6 +7,7 @@ const settlement = read('./marketplaceSettlement.js');
 const payoutRetry = read('./marketplacePayoutRetry.js');
 const checkout = read('./marketplaceCheckout.js');
 const checkoutOrder = read('./marketplaceCheckoutOrder.js');
+const payoutWebhook = webhook.slice(webhook.indexOf('export async function reconcileTransferEvent'), webhook.indexOf('export function registerMarketplacePaystackWebhook'));
 
 const checks = [
   ['first payout attempt preserves deterministic recovery reference while each retry has a unique operation-bound reference', worker.includes('payoutReferenceForOperation(operation)') && worker.includes('`fynx-payout-${orderId}`') && worker.includes('`fynx-payout-${operationId}`')],
@@ -22,6 +23,7 @@ const checks = [
   ['payout currency matches escrow', worker.includes("String(operation.currency).toUpperCase() !== String(escrow.currency).toUpperCase()")],
   ['blocked and unresolved failed refunds block payout; only verified provider failure is terminal', worker.includes("operation_type='REFUND'") && worker.includes("status IN ('PENDING','SUCCEEDED','BLOCKED')") && worker.includes("COALESCE(metadata->>'refundEvent','') <> 'refund.failed'") && worker.includes("COALESCE(metadata->>'refundRecoveryStatus','') <> 'failed'") && worker.includes('refund financial operation is unresolved for this order')],
   ['transfer success webhook', webhook.includes("eventName === 'transfer.success'")],
+  ['transfer success webhook reconciles escrow before terminal success', payoutWebhook.indexOf("escrow.status !== 'RELEASE_PENDING'") < payoutWebhook.indexOf("SET status='SUCCEEDED'") && payoutWebhook.includes('marketplacePayoutWebhookAccountingMatches(operation, escrow)')],
   ['transfer failure/reversal webhook', webhook.includes("eventName === 'transfer.failed'") && webhook.includes("eventName === 'transfer.reversed'")],
   ['payment webhook amount validation', webhook.includes('orderExpectedAmount') && webhook.includes('paidAmount') && webhook.includes('expectedAmount')],
   ['payment webhook currency validation', webhook.includes("paidCurrency !== String(order.currency).toUpperCase()")],

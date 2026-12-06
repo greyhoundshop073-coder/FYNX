@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import { confirmMarketplacePayment } from './marketplacePaymentState.js';
+import { confirmMarketplacePayment, isMarketplacePaymentConfirmedStatus } from './marketplacePaymentState.js';
 import { ensureMarketplaceSchemaForPool } from './marketplaceSchema.js';
+import { marketplacePayoutCurrencyNotice } from './marketplacePayoutEligibility.js';
 
 export function registerMarketplaceReputationRoutes({ app, pool, auth }) {
   let schemaPromise;
@@ -449,6 +450,8 @@ export function registerMarketplaceReputationRoutes({ app, pool, auth }) {
       if (!existing) return res.status(404).json({ error: 'order not found' });
       if (String(existing.buyer_id) !== String(req.user.sub)) return res.status(403).json({ error: 'only the buyer can pay this order' });
       if (existing.status !== 'PAYMENT_PENDING') return res.status(409).json({ error: 'this order is not awaiting payment' });
+      const payoutCurrencyNotice = marketplacePayoutCurrencyNotice(existing.currency);
+      if (payoutCurrencyNotice) return res.status(409).json({ error: 'USD checkout is temporarily unavailable because seller payouts are not supported for USD.', code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED' });
       if (existing.payment_reference && existing.payment_authorization_url) return res.status(200).json({ orderId: String(existing.id), reference: existing.payment_reference, authorizationUrl: existing.payment_authorization_url, accessCode: existing.payment_access_code || null, idempotent: true, amountSubunit: amountSubunit(existing.total_amount, existing.currency), currency: String(existing.currency).toUpperCase() });
       const amount = amountSubunit(existing.total_amount, existing.currency);
       if (!amount) return res.status(400).json({ error: 'unsupported marketplace payment currency or amount' });
@@ -567,6 +570,8 @@ export function registerMarketplaceReputationRoutes({ app, pool, auth }) {
         const group = (await client.query(`SELECT id,buyer_id,buyer_total,currency,status,payment_reference,payment_authorization_url,payment_access_code FROM marketplace_checkout_groups WHERE id=$1 AND buyer_id=$2 FOR UPDATE`, [checkoutId, req.user.sub])).rows[0];
         if (!group) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'checkout group not found' }); }
         if (group.status !== 'PAYMENT_PENDING') { await client.query('ROLLBACK'); return res.status(409).json({ error: 'checkout group is not awaiting payment' }); }
+        const payoutCurrencyNotice = marketplacePayoutCurrencyNotice(group.currency);
+        if (payoutCurrencyNotice) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'USD checkout is temporarily unavailable because seller payouts are not supported for USD.', code: 'MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED' }); }
         if (group.payment_reference && group.payment_authorization_url) { await client.query('COMMIT'); return res.status(200).json({ checkoutId: String(group.id), reference: group.payment_reference, authorizationUrl: group.payment_authorization_url, accessCode: group.payment_access_code || null, idempotent: true, amountSubunit: amountSubunit(group.buyer_total, group.currency), currency: String(group.currency).toUpperCase() }); }
 
         // Recover legacy/interrupted rows which have a provider reference but no
@@ -676,7 +681,7 @@ export function registerMarketplaceReputationRoutes({ app, pool, auth }) {
           return res.status(409).json({ error: 'checkout group accounting does not reconcile' });
         }
 
-        if (group.status === 'PAID' && children.every((row) => row.status === 'PAID')) {
+        if (group.status === 'PAID' && children.every((row) => isMarketplacePaymentConfirmedStatus(row.status))) {
           await client.query('COMMIT');
           return res.json({ verified: true, idempotent: true, checkoutId: String(group.id), status: 'PAID', currency: String(group.currency).toUpperCase(), amountSubunit: expectedAmount });
         }

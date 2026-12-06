@@ -1,11 +1,15 @@
 package com.fynx.app.ui
 
 import androidx.activity.ComponentActivity
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -180,19 +184,30 @@ class FynxMarketplaceScreensComposeTest {
         compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
         compose.onNodeWithText("Buy now").performScrollTo().performClick()
         compose.onNodeWithText("Delivery").performClick()
-        // Stable tags target the actual editable fields, never their visible labels.
         compose.onNodeWithTag("marketplace-checkout-name").performTextInput("FYNX Test Buyer")
         compose.onNodeWithTag("marketplace-checkout-phone").performTextInput("08000000000")
         compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
         compose.onNodeWithTag("marketplace-checkout-city").performTextInput("Port Harcourt")
-        // State is a dropdown picker, so choose a real option instead of typing into its label.
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply { pressBack(); waitForIdle() }
+        compose.waitForIdle()
         compose.onNodeWithTag("marketplace-state-picker-open").performClick()
-        compose.onNodeWithTag("marketplace-state-option-Rivers").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag("marketplace-state-option-Rivers").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("marketplace-state-option-Rivers").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("State: Rivers").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Review exact total").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Delivery: NGN 1,500.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("FYNX fee: NGN 2,875.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Total: NGN 61,875.00").performScrollTo().assertIsDisplayed()
-        saveScreenshot("marketplace-checkout-delivery-quote.png")
+        check(saveScreenshot("marketplace-checkout-delivery-quote.png")) {
+            "Required Marketplace delivery checkout screenshot was not captured."
+        }
         compose.onNodeWithText("Confirm test preview").performClick()
         compose.waitUntil(timeoutMillis = 3_000) {
             compose.onAllNodesWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
@@ -200,6 +215,36 @@ class FynxMarketplaceScreensComposeTest {
         }
         compose.onNodeWithText("FYNX TEST MODE — quote reviewed; no order or payment was created.")
             .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun actualMarketplaceCheckoutDeliveryRequiresCityAndStateBeforeQuote() {
+        compose.setContent {
+            MaterialTheme {
+                FynxMarketplacePanel(
+                    currentUsername = FynxMarketplaceIsolatedTestFixtures.buyer.username,
+                    testOnlyListings = listOf(marketplaceListings.first())
+                )
+            }
+        }
+        scrollMarketplaceToRecommendedProducts()
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodesWithContentDescription("Shop this product: ${marketplaceListings.first().title}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Shop this product: ${marketplaceListings.first().title}").performClick()
+        compose.onNodeWithText("Buy now").performScrollTo().performClick()
+        compose.onNodeWithText("Delivery").performClick()
+        compose.onNodeWithTag("marketplace-checkout-name").performTextInput("FYNX Test Buyer")
+        compose.onNodeWithTag("marketplace-checkout-phone").performTextInput("08000000000")
+        compose.onNodeWithTag("marketplace-checkout-address").performTextInput("FYNX Test Delivery Address")
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).apply { pressBack(); waitForIdle() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Review exact total").performClick()
+        compose.onNodeWithText("Enter a delivery city and select a Nigerian state to calculate delivery.")
+            .performScrollTo().assertIsDisplayed()
+        assertTrue("An incomplete Nigerian destination must not produce a checkout quote",
+            compose.onAllNodesWithText("Order summary").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -471,22 +516,56 @@ class FynxMarketplaceScreensComposeTest {
             .performScrollToNode(hasText("Recommended for you"))
     }
 
-    private fun saveScreenshot(name: String) {
-        // Visual evidence is optional: screenshot capture must never fail a functional test.
-        runCatching {
+    private fun saveScreenshot(name: String): Boolean {
+        // Most screenshots remain optional; the delivery-quote test explicitly requires its evidence.
+        val result = runCatching {
             val externalFiles = requireNotNull(compose.activity.getExternalFilesDir(null)) {
                 "External app files directory is unavailable for instrumentation screenshots."
             }
             val directory = File(externalFiles, "marketplace-test-fixtures")
-            android.util.Log.i("FYNX_MARKETPLACE_TEST_SCREENSHOT", "directory=${directory.absolutePath}")
             check(directory.mkdirs() || directory.isDirectory)
             val file = File(directory, name)
             compose.waitForIdle()
             val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             check(device.takeScreenshot(file)) { "Android could not capture the full device display." }
             check(file.isFile && file.length() > 0L)
-        }.onFailure { error ->
+
+            // Keep CI evidence outside app-scoped storage: Android/emulator test teardown
+            // can remove app-specific external files before the workflow's adb pull step.
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_PICTURES}/FYNX Marketplace Test"
+                )
+            }
+            val published = requireNotNull(
+                compose.activity.contentResolver.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values
+                )
+            ) { "Android could not publish the Marketplace screenshot for CI collection." }
+            try {
+                val output = requireNotNull(compose.activity.contentResolver.openOutputStream(published)) {
+                    "Android could not open the published Marketplace screenshot."
+                }
+                output.use { stream ->
+                    file.inputStream().use { input -> input.copyTo(stream) }
+                }
+            } catch (error: Throwable) {
+                compose.activity.contentResolver.delete(published, null, null)
+                throw error
+            }
+            android.util.Log.i(
+                "FYNX_MARKETPLACE_TEST_SCREENSHOT",
+                "directory=/sdcard/Pictures/FYNX Marketplace Test"
+            )
+            true
+        }
+        result.onFailure { error ->
             android.util.Log.w("FYNXMarketplaceTest", "Optional screenshot '$name' was not captured", error)
         }
+        return result.getOrDefault(false)
     }
 }

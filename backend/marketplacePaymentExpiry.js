@@ -1,6 +1,7 @@
 import { getFynxDatabasePool } from "./databasePool.js";
 import pg from 'pg';
 import { confirmMarketplacePayment } from './marketplacePaymentState.js';
+import { settleBuyerWalletMarketplaceOrder } from './buyerWalletMarketplace.js';
 
 const { Pool } = pg;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -170,6 +171,7 @@ export async function reconcileTerminalFinancialOperations({ logger = console } 
           await client.query(`UPDATE marketplace_escrows SET status='RELEASED',released_at=COALESCE(released_at,NOW()),updated_at=NOW() WHERE id=$1 AND status='RELEASE_PENDING'`, [escrow.id]);
           await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'seller_payout','RELEASE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, op.order_id, payoutAmount, escrow.currency, `PAYOUT-RELEASE-${op.order_id}`, JSON.stringify({ provider: 'paystack', providerReference: op.provider_reference, source: 'terminal-financial-recovery', providerStatus: status, protectedAmount: escrowAmount, sellerNetAmount: payoutAmount, marketplaceFee })]);
           if (marketplaceFee > 0) await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'fynx_marketplace_fee','FEE',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, op.order_id, marketplaceFee, escrow.currency, `MARKETPLACE-FEE-${op.order_id}`, JSON.stringify({ provider: 'paystack', providerReference: op.provider_reference, source: 'terminal-financial-recovery' })]);
+          await settleBuyerWalletMarketplaceOrder(client, op.order_id);
           repaired += 1;
         }
         await client.query('COMMIT');
@@ -179,7 +181,8 @@ export async function reconcileTerminalFinancialOperations({ logger = console } 
   }
 
   const refundRows = await pool.query(`
-    SELECT f.id,f.order_id,f.amount,f.currency,f.metadata,e.id AS escrow_id,e.status AS escrow_status,o.status AS order_status
+    SELECT f.id,f.order_id,f.amount,f.currency,f.metadata,e.id AS escrow_id,e.status AS escrow_status,
+      o.status AS order_status,o.quantity,o.listing_id
     FROM marketplace_financial_operations f
     JOIN marketplace_escrows e ON e.order_id=f.order_id
     JOIN marketplace_orders o ON o.id=f.order_id
@@ -193,8 +196,19 @@ export async function reconcileTerminalFinancialOperations({ logger = console } 
       const escrow = (await client.query(`SELECT id,status,amount,currency FROM marketplace_escrows WHERE id=$1 FOR UPDATE`, [op.escrow_id])).rows[0];
       if (escrow?.status === 'REFUND_PENDING') {
         await client.query(`UPDATE marketplace_escrows SET status='REFUNDED',refunded_at=COALESCE(refunded_at,NOW()),updated_at=NOW() WHERE id=$1 AND status='REFUND_PENDING'`, [escrow.id]);
-        await client.query(`UPDATE marketplace_orders SET status='REFUNDED',updated_at=NOW() WHERE id=$1 AND status NOT IN ('COMPLETED','REFUNDED')`, [op.order_id]);
-        await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'buyer_refund','REFUND',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, op.order_id, escrow.amount, escrow.currency, `REFUND-${op.order_id}`, JSON.stringify({ source: 'terminal-financial-recovery', caseId: op.metadata?.caseId || null })]);
+        await client.query(`UPDATE marketplace_orders SET status='REFUNDED',updated_at=NOW() WHERE id=$1 AND status <> 'REFUNDED'`, [op.order_id]);
+        const caseId = op.metadata?.caseId ? String(op.metadata.caseId) : null;
+        if (caseId) {
+          await client.query(`UPDATE marketplace_protection_cases SET status='REFUNDED',updated_at=NOW() WHERE id=$1 AND status IN ('OPEN','UNDER_REVIEW')`, [caseId]);
+        }
+        // Keep recovery behaviour equivalent to the normal processed-refund webhook.
+        await client.query(`UPDATE marketplace_order_disputes SET status='RESOLVED_BUYER',updated_at=NOW() WHERE order_id=$1 AND status IN ('OPEN','UNDER_REVIEW')`, [op.order_id]);
+        const previousOrderStatus = String(op.metadata?.previousOrderStatus || op.order_status || '').toUpperCase();
+        if (['PAID','SHIPPED','DELIVERED','INSPECTION'].includes(previousOrderStatus)
+          && op.listing_id && Number.isInteger(Number(op.quantity)) && Number(op.quantity) > 0) {
+          await client.query(`UPDATE marketplace_listings SET reserved_quantity=GREATEST(0,reserved_quantity-$1),updated_at=NOW() WHERE id=$2`, [Number(op.quantity), op.listing_id]);
+        }
+        await client.query(`INSERT INTO marketplace_ledger_entries (escrow_id,order_id,account,entry_type,amount,currency,idempotency_key,metadata) VALUES ($1,$2,'buyer_refund','REFUND',$3,$4,$5,$6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [escrow.id, op.order_id, escrow.amount, escrow.currency, `REFUND-${op.order_id}`, JSON.stringify({ source: 'terminal-financial-recovery', caseId })]);
         repaired += 1;
       }
       await client.query('COMMIT');
