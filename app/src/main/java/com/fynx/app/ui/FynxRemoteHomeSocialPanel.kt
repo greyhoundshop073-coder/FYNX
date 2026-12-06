@@ -762,7 +762,7 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
         FynxHomeDiscoveryViewer(context = context, videos = discoveryVideos, initialIndex = homeDiscoveryViewerIndex, onLoadMore = { loadDiscoveryVideos() }, onDismiss = { homeDiscoveryViewerOpen = false }, onOpenAuthorProfile = onOpenAuthorProfile)
     }
     if (videoDiscoveryOpen) {
-        VideoDiscoveryDialog(context = context, sourcePostId = videoDiscoverySourcePostId, onDismiss = { videoDiscoveryOpen = false; videoDiscoverySourcePostId = null })
+        VideoDiscoveryDialog(context = context, sourcePostId = videoDiscoverySourcePostId, onDismiss = { videoDiscoveryOpen = false; videoDiscoverySourcePostId = null }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
     }
 }
 
@@ -841,7 +841,7 @@ private fun reactionEmoji(reaction: String): String = when (reaction.uppercase()
 }
 
 @Composable
-private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDismiss: () -> Unit) {
+private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDismiss: () -> Unit, onOpenAuthorProfile: (String) -> Unit, onOpenHashtag: (String) -> Unit) {
     var videos by remember { mutableStateOf<List<FynxDiscoveryClient.TrendingPost>>(emptyList()) }
     var selectedVideo by remember { mutableStateOf<FynxDiscoveryClient.TrendingPost?>(null) }
     var loading by remember { mutableStateOf(true) }
