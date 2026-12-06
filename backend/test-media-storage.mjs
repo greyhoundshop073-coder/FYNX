@@ -21,6 +21,7 @@ const common = {
   FYNX_NEON_S3_SECRET_ACCESS_KEY: "nsk_test_secret_access_key",
   FYNX_NEON_STORAGE_BUCKET: "fynx-media",
   FYNX_R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+  FYNX_R2_JURISDICTION: "eu",
   FYNX_R2_ACCESS_KEY_ID: "test-r2-access-key",
   FYNX_R2_SECRET_ACCESS_KEY: "test-r2-secret-access-key-value",
   FYNX_R2_BUCKET: "fynx-r2-media"
@@ -96,7 +97,7 @@ await storage.getMediaObjectBytes("media/" + UUID, "r2");
 await storage.deleteMediaObject("media/" + UUID, "r2");
 assert.deepEqual(optionsSeen[2], {
   region: "auto",
-  endpoint: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+  endpoint: "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com",
   credentials: { accessKeyId: common.FYNX_R2_ACCESS_KEY_ID, secretAccessKey: common.FYNX_R2_SECRET_ACCESS_KEY }
 });
 
