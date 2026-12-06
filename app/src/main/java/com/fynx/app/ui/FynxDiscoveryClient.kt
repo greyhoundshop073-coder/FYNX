@@ -25,6 +25,13 @@ object FynxDiscoveryClient {
     }
 
     suspend fun recordView(context: Context, postId: String): Result<Unit> = recordEvent(context, "VIEW", postId = postId)
+    suspend fun recordWatchTime(context: Context, postId: String, sessionId: String, durationMs: Long): Result<Unit> =
+        recordEvent(context, "WATCH_TIME", postId = postId, sessionId = sessionId,
+            metadata = JSONObject().put("durationMs", durationMs.coerceIn(250L, 10000L)))
+    suspend fun recordPlaybackSignal(context: Context, eventType: String, postId: String, sessionId: String): Result<Unit> {
+        require(eventType == "VIDEO_COMPLETE" || eventType == "REPLAY")
+        return recordEvent(context, eventType, postId = postId, sessionId = sessionId)
+    }
 
     suspend fun setPostSaved(context: Context, postId: String, saved: Boolean): Result<Pair<Boolean, Int>> {
         val numericId = postId.toLongOrNull() ?: return Result.failure(IllegalArgumentException("invalid post id"))
@@ -116,5 +123,5 @@ object FynxDiscoveryClient {
     data class TrendingPost(val id: String, val authorUsername: String, val authorDisplayName: String, val text: String, val mediaId: String?, val mediaType: String?, val timestamp: Long, val likeCount: Int, val commentCount: Int, val shareCount: Int, val saveCount: Int, val score: Double, val authorId: String = "", val visibility: String = "PUBLIC", val likedByCurrentUser: Boolean = false, val savedByCurrentUser: Boolean = false, val followedByCurrentUser: Boolean = false)
 
     private fun encode(value: String): String = URLEncoder.encode(value.trim(), "UTF-8")
-    private val EVENT_TYPES = setOf("VIEW", "LIKE", "COMMENT", "SHARE", "SAVE", "FOLLOW", "PROFILE_VIEW", "PRODUCT_CLICK", "MESSAGE", "PURCHASE", "INTERESTED", "NOT_INTERESTED", "REPORT")
+    private val EVENT_TYPES = setOf("VIEW", "LIKE", "COMMENT", "SHARE", "SAVE", "FOLLOW", "PROFILE_VIEW", "PRODUCT_CLICK", "MESSAGE", "PURCHASE", "INTERESTED", "NOT_INTERESTED", "REPORT", "WATCH_TIME", "VIDEO_COMPLETE", "REPLAY")
 }

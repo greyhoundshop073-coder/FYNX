@@ -181,6 +181,24 @@ checks = [
         and "followedByCurrentUser = o.optBoolean" in client,
     ),
     (
+        "Discovery playback emits bounded watch-time, completion and replay telemetry only while active and playing",
+        "recordWatchTime" in client
+        and '"WATCH_TIME"' in client
+        and '"VIDEO_COMPLETE"' in client
+        and '"REPLAY"' in client
+        and "currentCoroutineContext().isActive" in discovery
+        and "view.isPlaying" in discovery
+        and "delay(5000)" in discovery,
+    ),
+    (
+        "backend validates playback telemetry, rate limits sessions and ranks bounded watch/completion/replay signals with report penalties",
+        "'WATCH_TIME','VIDEO_COMPLETE','REPLAY'" in backend
+        and "durationMs > 10000" in backend
+        and "watch event rate exceeded" in backend
+        and "daily_user_watch_ms" in backend
+        and "COUNT(DISTINCT user_id)" in backend
+        and "LEAST(COALESCE(report.reporters,0), 20) * 8" in backend,
+    ),
         "Discovery captions can expand and collapse accessibly",
         "Expand video caption" in discovery
         and "Collapse video caption" in discovery
