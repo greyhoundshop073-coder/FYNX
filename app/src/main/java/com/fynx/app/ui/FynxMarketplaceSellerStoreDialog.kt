@@ -314,12 +314,17 @@ internal fun FynxMarketplaceSellerStoreDialog(
                                     Modifier.size(36.dp),
                                     onlineDotSize = 9.dp
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Column(
+                                    Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
                                     Text("Seller account", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         profileName.ifBlank { "@" + username.removePrefix("@") },
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     MarketplaceSellerOnlineLabel(sellerUserId)
                                 }
