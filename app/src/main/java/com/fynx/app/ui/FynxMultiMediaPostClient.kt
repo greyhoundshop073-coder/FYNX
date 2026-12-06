@@ -5,6 +5,9 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Shared Home post attachment ceiling across picker, drafts, upload and viewer. */
+internal const val FYNX_MAX_POST_MEDIA_ITEMS = 10
+
 /** Videos recorded for posts and chats stop just under the 12 MB upload limit, leaving room for container overhead. */
 internal const val FYNX_UPLOAD_SAFE_VIDEO_BYTES = 11L * 1024L * 1024L
 
@@ -13,7 +16,6 @@ internal const val FYNX_UPLOAD_SAFE_VIDEO_BITRATE = 2_000_000
 
 /** Uploads selected assets through the existing authenticated media path, then creates one real post. */
 object FynxMultiMediaPostClient {
-    private const val MAX_MEDIA = 4
     private const val MAX_SINGLE_MEDIA_BYTES = 12L * 1024L * 1024L
     private const val MAX_TOTAL_MEDIA_BYTES = 48L * 1024L * 1024L
 
@@ -39,7 +41,8 @@ object FynxMultiMediaPostClient {
         catalogueMusic: FynxMusicCatalogueTrack? = null,
         feelingActivity: FynxFeelingActivityOption? = null
     ): Result<String> = runCatching {
-        val selected = uris.distinct().take(MAX_MEDIA)
+        val selected = uris.distinct()
+        require(selected.size <= FYNX_MAX_POST_MEDIA_ITEMS) { "A post can contain up to $FYNX_MAX_POST_MEDIA_ITEMS photos or videos." }
         val caption = text.trim().take(4000)
         if (caption.isBlank() && selected.isEmpty() && catalogueMusic == null) {
             throw IllegalArgumentException("Add a caption, media item or official FYNX music track.")

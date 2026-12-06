@@ -25,6 +25,23 @@ object FynxDiscoveryClient {
     }
 
     suspend fun recordView(context: Context, postId: String): Result<Unit> = recordEvent(context, "VIEW", postId = postId)
+    suspend fun recordWatchTime(context: Context, postId: String, sessionId: String, durationMs: Long): Result<Unit> =
+        recordEvent(context, "WATCH_TIME", postId = postId, sessionId = sessionId,
+            metadata = JSONObject().put("durationMs", durationMs.coerceIn(250L, 10000L)))
+    suspend fun recordPlaybackSignal(context: Context, eventType: String, postId: String, sessionId: String): Result<Unit> {
+        require(eventType == "VIDEO_COMPLETE" || eventType == "REPLAY")
+        return recordEvent(context, eventType, postId = postId, sessionId = sessionId)
+    }
+
+    suspend fun setPostSaved(context: Context, postId: String, saved: Boolean): Result<Pair<Boolean, Int>> {
+        val numericId = postId.toLongOrNull() ?: return Result.failure(IllegalArgumentException("invalid post id"))
+        val response = if (saved) FynxBackendClient.postJson(context, "/api/social/posts/$numericId/save", "{}")
+        else FynxBackendClient.delete(context, "/api/social/posts/$numericId/save")
+        return response.mapCatching { raw ->
+            val json = JSONObject(raw)
+            json.optBoolean("saved", saved) to json.optInt("savedCount", 0).coerceAtLeast(0)
+        }
+    }
     suspend fun recordEngagement(context: Context, eventType: String, postId: String): Result<Unit> = recordEvent(context, eventType, postId = postId)
     suspend fun recordProfileView(context: Context, targetUserId: String): Result<Unit> = recordEvent(context, "PROFILE_VIEW", targetUserId = targetUserId)
     suspend fun recordProductClick(context: Context, listingId: String): Result<Unit> = recordEvent(context, "PRODUCT_CLICK", listingId = listingId)
@@ -85,7 +102,7 @@ object FynxDiscoveryClient {
             buildList {
                 for (i in 0 until array.length()) {
                     val o = array.getJSONObject(i)
-                    add(TrendingPost(o.optString("id"), o.optString("authorUsername"), o.optString("authorDisplayName"), o.optString("text"), o.optString("mediaId").takeIf { it.isNotBlank() && it != "null" }, o.optString("mediaType").takeIf { it.isNotBlank() && it != "null" }, o.optDouble("timestamp").toLong(), o.optInt("likeCount"), o.optInt("commentCount"), o.optInt("shareCount"), o.optInt("saveCount"), o.optDouble("discoveryScore"), authorId = o.optString("authorId"), visibility = o.optString("visibility", "PUBLIC"), likedByCurrentUser = o.optBoolean("likedByCurrentUser")))
+                    add(TrendingPost(o.optString("id"), o.optString("authorUsername"), o.optString("authorDisplayName"), o.optString("text"), o.optString("mediaId").takeIf { it.isNotBlank() && it != "null" }, o.optString("mediaType").takeIf { it.isNotBlank() && it != "null" }, o.optDouble("timestamp").toLong(), o.optInt("likeCount"), o.optInt("commentCount"), o.optInt("shareCount"), o.optInt("saveCount"), o.optDouble("discoveryScore"), authorId = o.optString("authorId"), visibility = o.optString("visibility", "PUBLIC"), likedByCurrentUser = o.optBoolean("likedByCurrentUser"), savedByCurrentUser = o.optBoolean("savedByCurrentUser"), followedByCurrentUser = o.optBoolean("followedByCurrentUser")))
                 }
             }
         }
@@ -103,8 +120,8 @@ object FynxDiscoveryClient {
     suspend fun marketplaceDiscovery(context: Context, query: String = "", category: String = "All", limit: Int = 30, location: String = ""): Result<List<FynxMarketplaceClient.Listing>> =
         marketplaceDiscoveryPage(context, query, category, limit, 0, location).map { it.items }
 
-    data class TrendingPost(val id: String, val authorUsername: String, val authorDisplayName: String, val text: String, val mediaId: String?, val mediaType: String?, val timestamp: Long, val likeCount: Int, val commentCount: Int, val shareCount: Int, val saveCount: Int, val score: Double, val authorId: String = "", val visibility: String = "PUBLIC", val likedByCurrentUser: Boolean = false)
+    data class TrendingPost(val id: String, val authorUsername: String, val authorDisplayName: String, val text: String, val mediaId: String?, val mediaType: String?, val timestamp: Long, val likeCount: Int, val commentCount: Int, val shareCount: Int, val saveCount: Int, val score: Double, val authorId: String = "", val visibility: String = "PUBLIC", val likedByCurrentUser: Boolean = false, val savedByCurrentUser: Boolean = false, val followedByCurrentUser: Boolean = false)
 
     private fun encode(value: String): String = URLEncoder.encode(value.trim(), "UTF-8")
-    private val EVENT_TYPES = setOf("VIEW", "LIKE", "COMMENT", "SHARE", "SAVE", "FOLLOW", "PROFILE_VIEW", "PRODUCT_CLICK", "MESSAGE", "PURCHASE", "INTERESTED", "NOT_INTERESTED", "REPORT")
+    private val EVENT_TYPES = setOf("VIEW", "LIKE", "COMMENT", "SHARE", "SAVE", "FOLLOW", "PROFILE_VIEW", "PRODUCT_CLICK", "MESSAGE", "PURCHASE", "INTERESTED", "NOT_INTERESTED", "REPORT", "WATCH_TIME", "VIDEO_COMPLETE", "REPLAY")
 }

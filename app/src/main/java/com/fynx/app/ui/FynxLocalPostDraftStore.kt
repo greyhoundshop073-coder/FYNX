@@ -156,7 +156,7 @@ object FynxLocalPostDraftStore {
         require(caption.isNotBlank() || media.isNotEmpty() || music != null) {
             "Add a caption, photo, video or music before saving a draft."
         }
-        require(media.size <= 4) { "A post draft can contain up to four media items." }
+        require(media.size <= FYNX_MAX_POST_MEDIA_ITEMS) { "A post draft can contain up to $FYNX_MAX_POST_MEDIA_ITEMS media items." }
 
         val previous = existingId?.let { id -> list(context).firstOrNull { it.id == id } }
         val draftId = existingId ?: UUID.randomUUID().toString()

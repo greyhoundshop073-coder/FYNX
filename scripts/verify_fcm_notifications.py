@@ -44,7 +44,12 @@ check("Home reply push hook", "type:'COMMENT'" in bootstrap and ('reply-${row.id
 # Reply notification code is injected into the runtime file by notificationBootstrap.js.
 # Verify the authoritative bootstrap patch rather than requiring generated runtime text
 # to already exist in the source file before startup.
-check("reply notification runtime import", 'marker: \'import { installSocialPostReactions } from "./socialPostReactionBootstrap.js";\'' in bootstrap and 'import { queueFynxNotification } from "./notificationPush.js";' in bootstrap)
+check("reply notification runtime import", 'marker: \'import { installSocialPostReactions } from "./socialPostReactionBootstrap.js";\'' in bootstrap and 'import { queueFynxNotification, notifySocialMentions } from "./notificationPush.js";' in bootstrap)
+check("public mention notification resolver", "export async function notifySocialMentions" in push)
+check("mention resolver matches real usernames only", "lower(u.username)=ANY($1::text[])" in push)
+check("mention resolver excludes blocks in both directions", "b.blocker_id=$2 AND b.blocked_id=u.id" in push)
+check("mention resolver does not disclose private posts", "visibility='PUBLIC'" in push)
+check("mention notifications honor comment preference", 'case "MENTION": return "comments_enabled"' in push)
 check("reply recipients exclude actor", 'String(parentAuthorId) !== String(req.user.sub)' in bootstrap and 'String(postOwnerId) !== String(req.user.sub)' in bootstrap)
 check("reply can notify parent commenter and post owner", 'replyRecipients.add(String(parentAuthorId))' in bootstrap and 'replyRecipients.add(String(postOwnerId))' in bootstrap)
 check("follow push hook", 'queueFynxNotification' in follow and 'type: "FOLLOW"' in follow and 'follow-${viewerId}-${targetId}' in follow)

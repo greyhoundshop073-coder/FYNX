@@ -4,6 +4,7 @@ ROOT = Path(__file__).resolve().parents[1]
 discovery = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxHomeDiscoverySection.kt").read_text(encoding="utf-8")
 home = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxRemoteHomeSocialPanel.kt").read_text(encoding="utf-8")
 client = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxDiscoveryClient.kt").read_text(encoding="utf-8")
+remote_social_client = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxRemoteSocialClient.kt").read_text(encoding="utf-8")
 backend = (ROOT / "backend/discoveryRoutes.js").read_text(encoding="utf-8")
 navigation = (ROOT / "scripts/verify_authenticated_runtime_navigation.py").read_text(encoding="utf-8")
 comments = (ROOT / "app/src/main/java/com/fynx/app/ui/FynxHomeCommentsPanel.kt").read_text(encoding="utf-8")
@@ -145,9 +146,71 @@ checks = [
         "likedByCurrentUser = o.optBoolean(\"likedByCurrentUser\")" in client,
     ),
     (
+        "Discovery includes mixed-media posts when a later ordered attachment is a video",
+        "LEFT JOIN LATERAL (" in backend
+        and "FROM social_post_media spm" in backend
+        and "ORDER BY spm.position ASC" in backend
+        and "COALESCE(discovery_video.media_id, p.media_id) AS media_id" in backend
+        and "p.media_type='video' OR discovery_video.media_id IS NOT NULL" in backend,
+    ),
+    (
         "Discovery backend derives current-account like state from social_post_likes",
         "EXISTS (SELECT 1 FROM social_post_likes mine WHERE mine.post_id=p.id AND mine.user_id=$1) AS liked_by_current_user" in backend
         and "likedByCurrentUser: Boolean(row.liked_by_current_user)" in backend,
+    ),
+    (
+        "Discovery loads authoritative saved and followed state for the signed-in account",
+        "await ensureSocialInteractionSchema();" in backend
+        and "saved_by_current_user" in backend
+        and "followed_by_current_user" in backend
+        and "savedByCurrentUser: Boolean(row.saved_by_current_user)" in backend
+        and "followedByCurrentUser: Boolean(row.followed_by_current_user)" in backend
+        and "NOT EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id)" not in backend
+        and "LEFT JOIN (SELECT post_id,COUNT(*)::int AS saves FROM social_saved_posts GROUP BY post_id) saved" in backend
+        and "COALESCE(saved.saves,0) AS save_count" in backend,
+    ),
+    (
+        "full-screen Discovery exposes real save and follow actions with rollback on failure",
+        "FynxDiscoveryClient.setPostSaved(context, video.id, desired)" in discovery
+        and "FynxRemoteSocialClient.follow(context, video.authorUsername, before.followedByCurrentUser)" in discovery
+        and 'if (following) FynxBackendClient.delete(context, "/api/social/follow/$encoded")' in remote_social_client
+        and 'else FynxBackendClient.postJson(context, "/api/social/follow/$encoded", "{}")' in remote_social_client
+        and "Save video" in discovery
+        and "Follow creator" in discovery
+        and "savedByCurrentUser = o.optBoolean" in client
+        and "followedByCurrentUser = o.optBoolean" in client,
+    ),
+    (
+        "Discovery playback emits bounded watch-time, completion and replay telemetry only while active and playing",
+        "recordWatchTime" in client
+        and '"WATCH_TIME"' in client
+        and '"VIDEO_COMPLETE"' in client
+        and '"REPLAY"' in client
+        and "currentCoroutineContext().isActive" in discovery
+        and "view.isPlaying" in discovery
+        and "delay(5000)" in discovery,
+    ),
+    (
+        "backend validates playback telemetry, rate limits sessions and ranks bounded watch/completion/replay signals with report penalties",
+        "'WATCH_TIME','VIDEO_COMPLETE','REPLAY'" in backend
+        and "durationMs > 10000" in backend
+        and "watch event rate exceeded" in backend
+        and "daily_user_watch_ms" in backend
+        and "COUNT(DISTINCT user_id)" in backend
+        and "LEAST(COALESCE(report.reporters,0), 20) * 8" in backend,
+    ),
+    (
+        "Discovery captions can expand and collapse accessibly",
+        "FynxExpandableCaption(" in discovery
+        and 'Text(if (expanded) "Less" else "More")' in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxExpandableCaption.kt").read_text(encoding="utf-8")
+        and "hasOverflow || expanded" in (ROOT / "app/src/main/java/com/fynx/app/ui/FynxExpandableCaption.kt").read_text(encoding="utf-8")
+        and "savedByCurrentUser = current.savedByCurrentUser" in discovery
+        and "followedByCurrentUser = current.followedByCurrentUser" in discovery
+        and "saveCount = current.saveCount" in discovery
+        and "Not interested in this video" in discovery
+        and "NOT_INTERESTED" in discovery
+        and "onOpenAuthorProfile(video.authorUsername.removePrefix" in discovery
+        and "onOpenAuthorProfile = onOpenAuthorProfile" in home,
     ),
     (
         "runtime navigation scrolls Home fully to its first sections before tapping the collapsing header",
@@ -290,6 +353,27 @@ checks = [
         "FynxFeedTextureVideo(" in home
         and "RemotePostCard(" in home
         and "FynxHomeCommentsPanel(" in home,
+    ),
+    (
+        "Home feed viewport reserves space above floating navigation",
+        ".padding(bottom = 88.dp)" in home
+        and "contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)" in home,
+    ),
+    (
+        "creator caption colors are corrected when contrast falls below WCAG AA",
+        "captionContrastRatio(backgroundColor, requestedForeground) < 4.5f" in home
+        and "captionContrastRatio(backgroundColor, Color.White)" in home,
+    ),
+    (
+        "full-screen Discovery captions navigate hashtags and mentions",
+        "FynxExpandableCaption(" in discovery and "onOpenHashtag = onOpenHashtag" in discovery,
+    ),
+    (
+        "Home comments and replies navigate hashtags and mentions",
+        "FynxExpandableCaption(comment.text" in comments
+        and "FynxExpandableCaption(reply.text" in comments
+        and "onOpenHashtag: (String) -> Unit = {}" in comments,
+
     ),
 ]
 

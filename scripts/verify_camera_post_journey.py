@@ -362,9 +362,9 @@ checks = [
     ("Gallery selection preserves existing media, deduplicates new picks and enforces the four-item cap",
      "uris.distinct().filterNot { it in capturedUris }" in home
      and "selected.take(availableSlots)" in home
-     and "val nextUris = (capturedUris + accepted).take(4)" in home
+     and "val nextUris = (capturedUris + accepted).take(FYNX_MAX_POST_MEDIA_ITEMS)" in home
      and "capturedTypes = nextUris.map" in home),
-    ("Combined camera and gallery media remains capped at four", "(capturedUris + uri).distinct().take(4)" in home),
+    ("Combined camera and gallery media remains capped at the shared ten-item ceiling", "(capturedUris + uri).distinct().take(FYNX_MAX_POST_MEDIA_ITEMS)" in home),
     ("Composer camera returns to the same draft when cancelled", "cameraOpenedFromComposer = true" in home and "showComposer = true" in home),
     ("Publish button is locked while a post is being submitted", "enabled = !posting" in home and "posting = true" in home),
     ("Successful publish requires a real server post ID", 'optString("postId")' in client and "server did not return its post ID" in client),

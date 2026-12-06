@@ -68,7 +68,7 @@ private const val FEED_REFRESH_DEBOUNCE_MS = 1000L
 private data class HomePeopleRecommendation(val username: String, val displayName: String, val verified: Boolean, val reason: String, val photoId: String?)
 
 @Composable
-fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: String, initialPostId: String? = null, initialCommentId: String? = null, onInitialPostConsumed: () -> Unit = {}, onOpenFindPeople: () -> Unit, onOpenMarketplace: () -> Unit = {}, onOpenMarketplaceListing: (String) -> Unit = {}, onCreatePost: () -> Unit = {}, onOpenAuthorProfile: (String) -> Unit = {}, onOpenStatusOwner: (String) -> Unit = { onOpenAuthorProfile(it) }, header: (@Composable () -> Unit)? = null, networkReady: Boolean? = null) {
+fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: String, initialPostId: String? = null, initialCommentId: String? = null, onInitialPostConsumed: () -> Unit = {}, onOpenFindPeople: () -> Unit, onOpenMarketplace: () -> Unit = {}, onOpenMarketplaceListing: (String) -> Unit = {}, onCreatePost: () -> Unit = {}, onOpenAuthorProfile: (String) -> Unit = {}, onOpenHashtag: (String) -> Unit = {}, onOpenStatusOwner: (String) -> Unit = { onOpenAuthorProfile(it) }, header: (@Composable () -> Unit)? = null, networkReady: Boolean? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val publishRefreshKey = FynxHomeLifecycleRefreshBus.currentVersion()
@@ -578,9 +578,11 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
                     }
                 )
             )
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            // Keep feed content above the floating app navigation overlay.
+            .padding(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
     ) {
         header?.let { content -> item(key = "home_ai_status") { content() } }
         item(key = "feed_header") {
@@ -612,7 +614,7 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
         posts.forEachIndexed { postIndex, post ->
             item(key = post.id) {
             val photoId = authorPhotos[post.authorUsername.removePrefix("@").trim().lowercase()]; val state = interactionStates[post.id] ?: FynxRemoteSocialClient.SocialInteractionState(false, false, 0, 0); val reaction = reactionStates[post.id] ?: FynxHomePostReactionsClient.ReactionState(); val busy = post.id in interactionBusy || "follow:${post.authorUsername.removePrefix("@").trim().lowercase()}" in interactionBusy
-            RemotePostCard(post, currentUsername, photoId, activeStatusOwners.contains(post.authorUsername.removePrefix("@").trim().lowercase()), state, reaction, busy, postMedia[post.id].orEmpty(), playbackActive = focusedVideoPostId == post.id && !feedListState.isScrollInProgress, onOpenProfile = { onOpenAuthorProfile(post.authorUsername.removePrefix("@").trim()) }, onOpenStatus = { openAuthorStatus(post.authorUsername.removePrefix("@").trim()) }, onLike = { runLike(it) }, onComment = { commentsPost = post }, onFollow = { runFollow(post.authorUsername, it) }, onDelete = { deletePost = post }, onOpenAudienceEditor = { audiencePost = post }, onReport = { reportPost = post }, onInterested = { id -> scope.launch { FynxDiscoveryClient.recordInterested(context, id) } }, onNotInterested = { id -> scope.launch { FynxDiscoveryClient.recordNotInterested(context, id) } }, onSave = { id, saved -> runInteraction(id, saved, { it.saved }, { it.savedCount }, { FynxRemoteSocialClient.save(context, id, saved) }) { current, value, count -> current.copy(saved = value, savedCount = count) } }, onRepost = { id, reposted -> runInteraction(id, reposted, { it.reposted }, { it.repostCount }, { FynxRemoteSocialClient.repost(context, id, reposted) }) { current, value, count -> current.copy(reposted = value, repostCount = count) } }, onQuote = { quotePost = post; quoteText = "" }, onShare = { runShare(post) }, onOpenReactionPicker = { reactionPickerPostId = if (reactionPickerPostId == post.id) null else post.id }, onReact = { id, selected -> runReaction(id, selected) }, reactionPickerOpen = reactionPickerPostId == post.id, onOpenReactionUsers = { reactionUsersPostId = post.id }, onOpenMarketplace = onOpenMarketplace, onOpenVideoDiscovery = { openVideoDiscovery(post.id) }, onOpenMediaViewer = { items, index -> mediaViewerPost = post; mediaViewerItems = items; mediaViewerIndex = index })
+            RemotePostCard(post, currentUsername, photoId, activeStatusOwners.contains(post.authorUsername.removePrefix("@").trim().lowercase()), state, reaction, busy, postMedia[post.id].orEmpty(), playbackActive = focusedVideoPostId == post.id && !feedListState.isScrollInProgress, onOpenProfile = { onOpenAuthorProfile(post.authorUsername.removePrefix("@").trim()) }, onOpenMention = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag, onOpenStatus = { openAuthorStatus(post.authorUsername.removePrefix("@").trim()) }, onLike = { runLike(it) }, onComment = { commentsPost = post }, onFollow = { runFollow(post.authorUsername, it) }, onDelete = { deletePost = post }, onOpenAudienceEditor = { audiencePost = post }, onReport = { reportPost = post }, onInterested = { id -> scope.launch { FynxDiscoveryClient.recordInterested(context, id) } }, onNotInterested = { id -> scope.launch { FynxDiscoveryClient.recordNotInterested(context, id) } }, onSave = { id, saved -> runInteraction(id, saved, { it.saved }, { it.savedCount }, { FynxRemoteSocialClient.save(context, id, saved) }) { current, value, count -> current.copy(saved = value, savedCount = count) } }, onRepost = { id, reposted -> runInteraction(id, reposted, { it.reposted }, { it.repostCount }, { FynxRemoteSocialClient.repost(context, id, reposted) }) { current, value, count -> current.copy(reposted = value, repostCount = count) } }, onQuote = { quotePost = post; quoteText = "" }, onShare = { runShare(post) }, onOpenReactionPicker = { reactionPickerPostId = if (reactionPickerPostId == post.id) null else post.id }, onReact = { id, selected -> runReaction(id, selected) }, reactionPickerOpen = reactionPickerPostId == post.id, onOpenReactionUsers = { reactionUsersPostId = post.id }, onOpenMarketplace = onOpenMarketplace, onOpenVideoDiscovery = { openVideoDiscovery(post.id) }, onOpenMediaViewer = { items, index -> mediaViewerPost = post; mediaViewerItems = items; mediaViewerIndex = index })
             if (post.id != posts.lastOrNull()?.id) {
                 HorizontalDivider(
                     modifier = Modifier.fillMaxWidth(),
@@ -737,7 +739,7 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
             dismissButton = { TextButton(onClick = { quotePost = null; quoteText = "" }, enabled = !quoteBusy) { Text("Cancel") } }
         )
     }
-    commentsPost?.let { post -> FynxHomeCommentsPanel(post = post, initialCommentId = initialCommentId, onClose = { commentsPost = null }, onCommentCountChanged = { newCount -> posts = posts.map { if (it.id == post.id) it.copy(commentCount = newCount) else it } }) }
+    commentsPost?.let { post -> FynxHomeCommentsPanel(post = post, initialCommentId = initialCommentId, onClose = { commentsPost = null }, onCommentCountChanged = { newCount -> posts = posts.map { if (it.id == post.id) it.copy(commentCount = newCount) else it } }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag) }
     reactionUsersPostId?.let { postId -> ReactionUsersDialog(context = context, postId = postId, onDismiss = { reactionUsersPostId = null }) }
     authorStatusViewer?.let { HomeAuthorStatusDialog(it, onDismiss = { authorStatusViewer = null }) }
     deletePost?.let { post -> AlertDialog(onDismissRequest = { if (post.id !in interactionBusy) deletePost = null }, title = { Text("Delete post?") }, text = { Text("This will permanently remove your post from FYNX. This action cannot be undone.") }, confirmButton = { TextButton(onClick = { runDelete(post.id) }, enabled = post.id !in interactionBusy) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deletePost = null }, enabled = post.id !in interactionBusy) { Text("Cancel") } }) }
@@ -759,10 +761,10 @@ fun FynxRemoteHomeSocialPanel(modifier: Modifier = Modifier, currentUsername: St
         )
     }
     if (homeDiscoveryViewerOpen && discoveryVideos.isNotEmpty()) {
-        FynxHomeDiscoveryViewer(context = context, videos = discoveryVideos, initialIndex = homeDiscoveryViewerIndex, onLoadMore = { loadDiscoveryVideos() }, onDismiss = { homeDiscoveryViewerOpen = false })
+        FynxHomeDiscoveryViewer(context = context, videos = discoveryVideos, initialIndex = homeDiscoveryViewerIndex, onLoadMore = { loadDiscoveryVideos() }, onDismiss = { homeDiscoveryViewerOpen = false }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
     }
     if (videoDiscoveryOpen) {
-        VideoDiscoveryDialog(context = context, sourcePostId = videoDiscoverySourcePostId, onDismiss = { videoDiscoveryOpen = false; videoDiscoverySourcePostId = null })
+        VideoDiscoveryDialog(context = context, sourcePostId = videoDiscoverySourcePostId, onDismiss = { videoDiscoveryOpen = false; videoDiscoverySourcePostId = null }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
     }
 }
 
@@ -841,7 +843,7 @@ private fun reactionEmoji(reaction: String): String = when (reaction.uppercase()
 }
 
 @Composable
-private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDismiss: () -> Unit) {
+private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDismiss: () -> Unit, onOpenAuthorProfile: (String) -> Unit, onOpenHashtag: (String) -> Unit) {
     var videos by remember { mutableStateOf<List<FynxDiscoveryClient.TrendingPost>>(emptyList()) }
     var selectedVideo by remember { mutableStateOf<FynxDiscoveryClient.TrendingPost?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -869,7 +871,7 @@ private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDism
                     videos.isEmpty() -> Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) { Text("No discoverable videos are available yet.") }
                     else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(videos, key = { it.id }) { video ->
-                            VideoDiscoveryCard(video = video, isSource = video.id == sourcePostId, onOpen = { selectedVideo = video })
+                            VideoDiscoveryCard(video = video, isSource = video.id == sourcePostId, onOpen = { selectedVideo = video }, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
                         }
                     }
                 }
@@ -903,7 +905,7 @@ private fun VideoDiscoveryDialog(context: Context, sourcePostId: String?, onDism
 }
 
 @Composable
-private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource: Boolean, onOpen: () -> Unit) {
+private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource: Boolean, onOpen: () -> Unit, onOpenAuthorProfile: (String) -> Unit, onOpenHashtag: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mediaPath = video.mediaId?.let { "/api/social/media/$it" }
@@ -916,7 +918,7 @@ private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource
                 }
                 if (isSource) Text("From your feed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
-            if (video.text.isNotBlank()) Text(video.text, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 4)
+            if (video.text.isNotBlank()) FynxExpandableCaption(video.text, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), collapsedMaxLines = 4, textStyle = MaterialTheme.typography.bodyMedium, onOpenAuthorProfile = onOpenAuthorProfile, onOpenHashtag = onOpenHashtag)
             mediaPath?.let { path ->
                 RemoteSocialMedia(path, video.mediaType, onOpenMarketplace = null, onOpenMedia = { scope.launch { runCatching { FynxDiscoveryClient.recordView(context, video.id) } }; onOpen() })
             }
@@ -929,8 +931,14 @@ private fun VideoDiscoveryCard(video: FynxDiscoveryClient.TrendingPost, isSource
     }
 }
 
+private fun captionContrastRatio(background: Color, foreground: Color): Float {
+    val lighter = maxOf(background.luminance(), foreground.luminance())
+    val darker = minOf(background.luminance(), foreground.luminance())
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
 @Composable
-private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsername: String, profilePhotoMediaId: String?, hasActiveStatus: Boolean, interactionState: FynxRemoteSocialClient.SocialInteractionState, reactionState: FynxHomePostReactionsClient.ReactionState, interactionBusy: Boolean, mediaItems: List<FynxHomePostMediaClient.PostMediaItem>, playbackActive: Boolean, onOpenProfile: () -> Unit, onOpenStatus: () -> Unit, onLike: (String) -> Unit, onComment: () -> Unit, onFollow: (Boolean) -> Unit, onDelete: () -> Unit, onReport: () -> Unit, onInterested: (String) -> Unit, onNotInterested: (String) -> Unit, onSave: (String, Boolean) -> Unit, onRepost: (String, Boolean) -> Unit, onQuote: () -> Unit, onShare: () -> Unit, onOpenReactionPicker: () -> Unit, onReact: (String, String) -> Unit, onOpenAudienceEditor: () -> Unit, reactionPickerOpen: Boolean, onOpenReactionUsers: () -> Unit, onOpenMarketplace: () -> Unit, onOpenVideoDiscovery: () -> Unit, onOpenMediaViewer: (List<FynxHomePostMediaClient.PostMediaItem>, Int) -> Unit) {
+private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsername: String, profilePhotoMediaId: String?, hasActiveStatus: Boolean, interactionState: FynxRemoteSocialClient.SocialInteractionState, reactionState: FynxHomePostReactionsClient.ReactionState, interactionBusy: Boolean, mediaItems: List<FynxHomePostMediaClient.PostMediaItem>, playbackActive: Boolean, onOpenProfile: () -> Unit, onOpenMention: (String) -> Unit, onOpenHashtag: (String) -> Unit, onOpenStatus: () -> Unit, onLike: (String) -> Unit, onComment: () -> Unit, onFollow: (Boolean) -> Unit, onDelete: () -> Unit, onReport: () -> Unit, onInterested: (String) -> Unit, onNotInterested: (String) -> Unit, onSave: (String, Boolean) -> Unit, onRepost: (String, Boolean) -> Unit, onQuote: () -> Unit, onShare: () -> Unit, onOpenReactionPicker: () -> Unit, onReact: (String, String) -> Unit, onOpenAudienceEditor: () -> Unit, reactionPickerOpen: Boolean, onOpenReactionUsers: () -> Unit, onOpenMarketplace: () -> Unit, onOpenVideoDiscovery: () -> Unit, onOpenMediaViewer: (List<FynxHomePostMediaClient.PostMediaItem>, Int) -> Unit) {
     val context = LocalContext.current
     var menuOpen by remember(post.id) { mutableStateOf(false) }
     var repostMenuOpen by remember(post.id) { mutableStateOf(false) }
@@ -1020,7 +1028,10 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
         if (marketplaceAd) Text("MARKETPLACE", Modifier.padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         if (displayText.isNotBlank()) {
             val backgroundColor = post.textBackgroundColor?.let { Color(it) }
-            val foregroundColor = post.textForegroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onBackground
+            val requestedForeground = post.textForegroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onBackground
+            val foregroundColor = if (backgroundColor != null && captionContrastRatio(backgroundColor, requestedForeground) < 4.5f) {
+                if (captionContrastRatio(backgroundColor, Color.White) >= captionContrastRatio(backgroundColor, Color.Black)) Color.White else Color.Black
+            } else requestedForeground
             if (backgroundColor != null && !post.textBackground.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1028,10 +1039,10 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
                     color = backgroundColor,
                     tonalElevation = 0.dp
                 ) {
-                    FynxExpandableCaption(displayText, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), textStyle = MaterialTheme.typography.bodyLarge.copy(color = foregroundColor))
+                    FynxExpandableCaption(displayText, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), textStyle = MaterialTheme.typography.bodyLarge.copy(color = foregroundColor), onOpenAuthorProfile = onOpenMention, onOpenHashtag = onOpenHashtag)
                 }
             } else {
-                FynxExpandableCaption(displayText, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp))
+                FynxExpandableCaption(displayText, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), onOpenAuthorProfile = onOpenMention, onOpenHashtag = onOpenHashtag)
             }
         }
         post.quotedPost?.let { quoted ->
@@ -1088,11 +1099,18 @@ private fun RemotePostCard(post: FynxRemoteSocialClient.RemotePost, currentUsern
 
 @Composable
 private fun PostMediaGrid(items: List<FynxHomePostMediaClient.PostMediaItem>, playbackActive: Boolean, onOpenMedia: (Int) -> Unit, onOpenVideoDiscovery: (() -> Unit)?, postId: String, musicMediaId: String?, musicTitle: String, musicArtist: String, musicDurationMs: Long) {
-    val visual = items.filter { it.mediaType.equals("image", true) || it.mediaType.equals("video", true) }.take(4)
+    val visualItems = items.filter { it.mediaType.equals("image", true) || it.mediaType.equals("video", true) }
+    val visual = visualItems.take(4)
+    val totalVisualCount = visualItems.size
     if (visual.isEmpty()) return
-    @Composable fun Cell(item: FynxHomePostMediaClient.PostMediaItem, index: Int, modifier: Modifier = Modifier) {
+    @Composable fun Cell(item: FynxHomePostMediaClient.PostMediaItem, index: Int, modifier: Modifier = Modifier, overflowCount: Int = 0) {
         Box(modifier.clip(RoundedCornerShape(4.dp)).clickable { onOpenMedia(index) }) {
             RemoteSocialMedia(item.mediaUrl, item.mediaType, onOpenMedia = { onOpenMedia(index) }, playbackActive = playbackActive && index == visual.indexOfFirst { it.mediaType.equals("video", true) }, soundtrackPostId = postId.takeIf { index == 0 }, soundtrackMediaId = musicMediaId.takeIf { index == 0 }, soundtrackTitle = musicTitle, soundtrackArtist = musicArtist, soundtrackDurationMs = musicDurationMs)
+            if (overflowCount > 0) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)), contentAlignment = Alignment.Center) {
+                    Text("+$overflowCount", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                }
+            }
         }
     }
     when (visual.size) {
@@ -1102,9 +1120,9 @@ private fun PostMediaGrid(items: List<FynxHomePostMediaClient.PostMediaItem>, pl
             Cell(visual[1], 1, Modifier.weight(1f))
         }
         3 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Cell(visual[1], 1); Cell(visual[2], 2) } }
-        else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Box(Modifier.weight(1f)) { Cell(visual[1], 1) } }; Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[2], 2) }; Box(Modifier.weight(1f)) { Cell(visual[3], 3) } } }
+        else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[0], 0) }; Box(Modifier.weight(1f)) { Cell(visual[1], 1) } }; Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.weight(1f)) { Cell(visual[2], 2) }; Box(Modifier.weight(1f)) { Cell(visual[3], 3, overflowCount = (totalVisualCount - 4).coerceAtLeast(0)) } } }
     }
-    if (visual.size > 1) Text(visual.size.toString() + " media", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
+    if (totalVisualCount > 1) Text(totalVisualCount.toString() + " media", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = FynxDesign.TextSecondary)
 }
 
 @Composable

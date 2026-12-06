@@ -32,7 +32,7 @@ checks = [
     ("Music reaches the real post client", "selectedCatalogueMusic" in composer and "catalogueMusic" in client and '"musicMediaId"' in client and '"musicDurationMs"' in client),
     ("Feeling and Activity reach the real post client", "selectedFeelingActivity" in composer and '"feelingActivityType"' in client and '"feelingActivity"' in client),
     ("Text-only and multi-media endpoints both exist", '"/api/social/posts"' in client and '"/api/social/posts/multi"' in client),
-    ("Multi-media limits protect the existing upload architecture", "MAX_MEDIA = 4" in client and "MAX_SINGLE_MEDIA_BYTES" in client and "MAX_TOTAL_MEDIA_BYTES" in client),
+    ("Multi-media limits protect the existing upload architecture", "FYNX_MAX_POST_MEDIA_ITEMS = 10" in client and "MAX_SINGLE_MEDIA_BYTES" in client and "MAX_TOTAL_MEDIA_BYTES" in client),
     ("Backend single-post schema includes all Create Post metadata", "feeling_activity_type" in routes and "music_media_id" in routes and "location" in routes and "text_background" in routes),
     ("Backend multi-media route includes all Create Post metadata", "feelingActivityType" in bootstrap and "musicMediaId" in bootstrap and "location" in bootstrap and "social_post_media" in bootstrap),
     ("Backend multi-media bootstrap preserves the same metadata", "feeling_activity_type" in bootstrap and "music_media_id" in bootstrap and "location" in bootstrap),

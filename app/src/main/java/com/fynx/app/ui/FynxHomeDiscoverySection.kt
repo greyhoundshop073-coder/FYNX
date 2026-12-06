@@ -18,6 +18,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
@@ -51,6 +56,10 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import java.util.UUID
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -272,7 +281,9 @@ fun FynxHomeDiscoveryViewer(
     videos: List<FynxDiscoveryClient.TrendingPost>,
     initialIndex: Int,
     onLoadMore: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenAuthorProfile: (String) -> Unit = {},
+    onOpenHashtag: (String) -> Unit = {}
 ) {
     var viewerVideos by remember { mutableStateOf(videos) }
     LaunchedEffect(videos) {
@@ -281,7 +292,10 @@ fun FynxHomeDiscoveryViewer(
             val current = currentById[incoming.id] ?: incoming
             incoming.copy(
                 likedByCurrentUser = current.likedByCurrentUser,
+                savedByCurrentUser = current.savedByCurrentUser,
+                followedByCurrentUser = current.followedByCurrentUser,
                 likeCount = current.likeCount,
+                saveCount = current.saveCount,
                 commentCount = current.commentCount,
                 shareCount = current.shareCount
             )
@@ -317,6 +331,42 @@ fun FynxHomeDiscoveryViewer(
             }.onFailure { failure ->
                 updateVideo(video.id) { it.copy(likedByCurrentUser = before.likedByCurrentUser, likeCount = before.likeCount) }
                 actionNotice = failure.message ?: "Unable to update this like."
+            }
+            busyPostIds = busyPostIds - video.id
+        }
+    }
+
+    fun save(video: FynxDiscoveryClient.TrendingPost) {
+        if (video.id in busyPostIds) return
+        val before = viewerVideos.firstOrNull { it.id == video.id } ?: video
+        val desired = !before.savedByCurrentUser
+        updateVideo(video.id) { it.copy(savedByCurrentUser = desired) }
+        busyPostIds = busyPostIds + video.id
+        scope.launch {
+            FynxDiscoveryClient.setPostSaved(context, video.id, desired).onSuccess { (saved, count) ->
+                updateVideo(video.id) { it.copy(savedByCurrentUser = saved, saveCount = count) }
+                if (saved) FynxDiscoveryClient.recordEngagement(context, "SAVE", video.id)
+            }.onFailure { failure ->
+                updateVideo(video.id) { it.copy(savedByCurrentUser = before.savedByCurrentUser, saveCount = before.saveCount) }
+                actionNotice = failure.message ?: "Unable to save this video."
+            }
+            busyPostIds = busyPostIds - video.id
+        }
+    }
+
+    fun follow(video: FynxDiscoveryClient.TrendingPost) {
+        if (video.id in busyPostIds) return
+        val before = viewerVideos.firstOrNull { it.id == video.id } ?: video
+        val desired = !before.followedByCurrentUser
+        updateVideo(video.id) { it.copy(followedByCurrentUser = desired) }
+        busyPostIds = busyPostIds + video.id
+        scope.launch {
+            FynxRemoteSocialClient.follow(context, video.authorUsername, before.followedByCurrentUser).onSuccess { following ->
+                updateVideo(video.id) { it.copy(followedByCurrentUser = following) }
+                if (following) FynxDiscoveryClient.recordEngagement(context, "FOLLOW", video.id)
+            }.onFailure { failure ->
+                updateVideo(video.id) { it.copy(followedByCurrentUser = before.followedByCurrentUser) }
+                actionNotice = failure.message ?: "Unable to update this follow."
             }
             busyPostIds = busyPostIds - video.id
         }
@@ -398,10 +448,48 @@ fun FynxHomeDiscoveryViewer(
                         onClick = { commentsVideo = video }
                     )
                     DiscoveryActionButton(
+                        icon = if (video.savedByCurrentUser) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        label = if (video.savedByCurrentUser) "Remove saved video" else "Save video",
+                        count = null,
+                        active = video.savedByCurrentUser,
+                        enabled = video.id !in busyPostIds,
+                        onClick = { save(video) }
+                    )
+                    DiscoveryActionButton(
+                        icon = if (video.followedByCurrentUser) Icons.Default.Person else Icons.Default.PersonAdd,
+                        label = if (video.followedByCurrentUser) "Unfollow creator" else "Follow creator",
+                        count = null,
+                        active = video.followedByCurrentUser,
+                        enabled = video.id !in busyPostIds,
+                        onClick = { follow(video) }
+                    )
+                    DiscoveryActionButton(
                         icon = Icons.Default.Share,
                         label = "Share video",
                         count = video.shareCount,
                         onClick = { share(video) }
+                    )
+                    DiscoveryActionButton(
+                        icon = Icons.Default.ThumbDown,
+                        label = "Not interested in this video",
+                        count = null,
+                        enabled = video.id !in busyPostIds,
+                        onClick = {
+                            busyPostIds = busyPostIds + video.id
+                            scope.launch {
+                                FynxDiscoveryClient.recordEngagement(context, "NOT_INTERESTED", video.id)
+                                    .onSuccess {
+                                        viewerVideos = viewerVideos.filterNot { it.id == video.id }
+
+                                        if (viewerVideos.isEmpty()) onDismiss()
+                                        else pagerState.scrollToPage(pagerState.currentPage.coerceAtMost(viewerVideos.lastIndex))
+                                    }
+                                    .onFailure { failure ->
+                                        actionNotice = failure.message ?: "Unable to update your recommendations."
+                                    }
+                                busyPostIds = busyPostIds - video.id
+                            }
+                        }
                     )
                 }
                 Column(
@@ -413,14 +501,20 @@ fun FynxHomeDiscoveryViewer(
                     Text(
                         video.authorDisplayName.ifBlank { video.authorUsername },
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
+                        color = Color.White,
+                        modifier = Modifier.clickable(role = Role.Button) {
+                            onOpenAuthorProfile(video.authorUsername.removePrefix("@").trim())
+                            scope.launch { FynxDiscoveryClient.recordEngagement(context, "PROFILE_VIEW", video.id) }
+                        }.semantics { contentDescription = "Open @${video.authorUsername} profile" }
                     )
                     if (video.text.isNotBlank()) {
-                        Text(
-                            video.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White,
-                            maxLines = 3
+                        FynxExpandableCaption(
+                            text = video.text,
+                            modifier = Modifier.fillMaxWidth(),
+                            collapsedMaxLines = 3,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                            onOpenAuthorProfile = onOpenAuthorProfile,
+                            onOpenHashtag = onOpenHashtag
                         )
                     }
                 }
@@ -438,6 +532,8 @@ fun FynxHomeDiscoveryViewer(
                 FynxHomeCommentsPanel(
                     post = video.toRemotePost(),
                     onClose = { commentsVideo = null },
+                    onOpenAuthorProfile = onOpenAuthorProfile,
+                    onOpenHashtag = onOpenHashtag,
                     onCommentCountChanged = { count ->
                         updateVideo(video.id) { it.copy(commentCount = count) }
                         scope.launch { FynxDiscoveryClient.recordEngagement(context, "COMMENT", video.id) }
@@ -452,7 +548,7 @@ fun FynxHomeDiscoveryViewer(
 private fun DiscoveryActionButton(
     icon: ImageVector,
     label: String,
-    count: Int,
+    count: Int?,
     active: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit
@@ -472,7 +568,7 @@ private fun DiscoveryActionButton(
                 )
             }
         }
-        Text(count.coerceAtLeast(0).toString(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+        count?.let { Text(it.coerceAtLeast(0).toString(), style = MaterialTheme.typography.labelSmall, color = Color.White) }
     }
 }
 
@@ -491,7 +587,7 @@ private fun FynxDiscoveryClient.TrendingPost.toRemotePost(): FynxRemoteSocialCli
         likeCount = likeCount,
         commentCount = commentCount,
         likedByCurrentUser = likedByCurrentUser,
-        followedByCurrentUser = false,
+        followedByCurrentUser = followedByCurrentUser,
         isDiscovery = true,
         discoveryScore = score
     )
@@ -512,6 +608,7 @@ private fun FynxDiscoveryFullscreenVideo(video: FynxDiscoveryClient.TrendingPost
     var muted by remember(video.id) { mutableStateOf(true) }
     val mutedState = rememberUpdatedState(muted)
     val activeState = rememberUpdatedState(isActive)
+    val playbackSessionId = remember(video.id) { UUID.randomUUID().toString() }
 
     LaunchedEffect(video.id, retryNonce) {
         mediaLoading = true
@@ -561,6 +658,25 @@ private fun FynxDiscoveryFullscreenVideo(video: FynxDiscoveryClient.TrendingPost
             } else if (!isActive && view.isPlaying) {
                 view.pause()
                 playing = false
+            }
+        }
+    }
+    LaunchedEffect(video.id, isActive, prepared, playing, viewState.value) {
+        val view = viewState.value ?: return@LaunchedEffect
+        if (!isActive || !prepared || !playing || !runCatching { view.isPlaying }.getOrDefault(false)) return@LaunchedEffect
+        var previousPosition = runCatching { view.currentPosition }.getOrDefault(0)
+        while (currentCoroutineContext().isActive && isActive && prepared && playing) {
+            delay(5000)
+            if (!runCatching { view.isPlaying }.getOrDefault(false)) break
+            val currentPosition = runCatching { view.currentPosition }.getOrDefault(previousPosition)
+            if (currentPosition + 1500 < previousPosition) {
+                FynxDiscoveryClient.recordPlaybackSignal(context, "VIDEO_COMPLETE", video.id, playbackSessionId)
+                FynxDiscoveryClient.recordPlaybackSignal(context, "REPLAY", video.id, playbackSessionId)
+                previousPosition = currentPosition
+            } else {
+                val watched = (currentPosition - previousPosition).coerceIn(0, 10000)
+                if (watched >= 1000) FynxDiscoveryClient.recordWatchTime(context, video.id, playbackSessionId, watched.toLong())
+                previousPosition = currentPosition
             }
         }
     }

@@ -8,9 +8,9 @@ def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
 checks = [
-    ("Home feed reserves bottom scroll space and system navigation inset",
+    ("Home feed viewport clears floating navigation and retains system inset",
      "app/src/main/java/com/fynx/app/ui/FynxRemoteHomeSocialPanel.kt",
-     ("navigationBarsPadding()", "bottom = 96.dp")),
+     ("navigationBarsPadding()", ".padding(bottom = 88.dp)", "contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)")),
     ("Create Post composer is IME-aware",
      "app/src/main/java/com/fynx/app/ui/FynxHomeSocialHubPanel.kt",
      ("imePadding()",)),

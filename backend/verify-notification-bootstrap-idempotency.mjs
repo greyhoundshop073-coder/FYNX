@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { applyNotificationBootstrapPatch } from "./notificationBootstrapPatch.js";
 
 const marker = "export function registerSocialRoutes({ app, pool, auth, findUserByUsername }) {";
-const importLine = 'import { queueFynxNotification } from "./notificationPush.js";';
+const importLine = 'import { queueFynxNotification, notifySocialMentions } from "./notificationPush.js";';
 const replacement = importLine + "\n\n" + marker;
 const patch = { marker, replacement, already: importLine, required: true };
 
@@ -36,7 +36,7 @@ assert.throws(() => applyNotificationBootstrapPatch("const untouched = true;", {
 const bootstrap = await readFile(new URL("./notificationBootstrap.js", import.meta.url), "utf8");
 const socialRoutes = await readFile(new URL("./socialRoutes.js", import.meta.url), "utf8");
 
-const commentRouteMarker = "const u=await pool.query('SELECT username,display_name FROM users WHERE id=$1',[req.user.sub]);res.status(201).json({comment:{id:String(r.rows[0].id),text,timestamp:Number(r.rows[0].timestamp),authorId:String(req.user.sub),authorUsername:u.rows[0]?.username||'',authorDisplayName:u.rows[0]?.display_name||''}})";
+const commentRouteMarker = "const u=await pool.query('SELECT username,display_name FROM users WHERE id=$1',[req.user.sub]);await notifySocialMentions(pool,{postId:id,contentId:r.rows[0].id,contentKind:'COMMENT',authorId:req.user.sub,text}).catch(error=>console.error('comment mention notification failed',error));res.status(201).json({comment:{id:String(r.rows[0].id),text,timestamp:Number(r.rows[0].timestamp),authorId:String(req.user.sub),authorUsername:u.rows[0]?.username||'',authorDisplayName:u.rows[0]?.display_name||''}})";
 const commentRouteReplacement = "const u=await pool.query('SELECT username,display_name FROM users WHERE id=$1',[req.user.sub]);const postOwner=await pool.query('SELECT author_id FROM social_posts WHERE id=$1',[id]);if(postOwner.rows[0]&&String(postOwner.rows[0].author_id)!==String(req.user.sub)){await queueFynxNotification(pool,{userId:postOwner.rows[0].author_id,type:'COMMENT',title:'@'+(u.rows[0]?.username||'A FYNX user')+' commented on your post',message:text,targetId:id,sourceUsername:u.rows[0]?.username||null,route:'fynx://post/'+id+'?comment='+r.rows[0].id,notificationId:'comment-'+r.rows[0].id});}res.status(201).json({comment:{id:String(r.rows[0].id),text,timestamp:Number(r.rows[0].timestamp),authorId:String(req.user.sub),authorUsername:u.rows[0]?.username||'',authorDisplayName:u.rows[0]?.display_name||''}})";
 const commentRouteFixture = commentRouteMarker;
 const commentRoutePatch = { marker: commentRouteMarker, replacement: commentRouteReplacement };
@@ -63,7 +63,7 @@ assert.ok(commentPatch.includes("r.rows[0].id") && !commentPatch.includes("resul
 
 assert.ok(bootstrap.includes('import { applyNotificationBootstrapPatch } from "./notificationBootstrapPatch.js";'),
   "the live bootstrap must use the tested patch helper");
-assert.ok(bootstrap.includes("already: 'import { queueFynxNotification } from \"./notificationPush.js\";'"),
+assert.ok(bootstrap.includes("already: 'import { queueFynxNotification, notifySocialMentions } from \"./notificationPush.js\";'"),
   "the social route import patch must declare its already-present equivalent import");
 assert.equal(socialRoutes.split(importLine).length - 1, 1,
   "the actual canonical social routes file should have a single notification import");
