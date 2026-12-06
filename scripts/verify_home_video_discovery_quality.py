@@ -354,7 +354,6 @@ checks = [
         and "RemotePostCard(" in home
         and "FynxHomeCommentsPanel(" in home,
     ),
-,
     (
         "Home feed viewport reserves space above floating navigation",
         ".padding(bottom = 88.dp)" in home
@@ -374,7 +373,9 @@ checks = [
         "FynxExpandableCaption(comment.text" in comments
         and "FynxExpandableCaption(reply.text" in comments
         and "onOpenHashtag: (String) -> Unit = {}" in comments,
-    ),]
+
+    ),
+]
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:
