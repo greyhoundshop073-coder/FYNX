@@ -1,6 +1,9 @@
 package com.fynx.app.ui
 
 import androidx.activity.ComponentActivity
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -520,13 +523,44 @@ class FynxMarketplaceScreensComposeTest {
                 "External app files directory is unavailable for instrumentation screenshots."
             }
             val directory = File(externalFiles, "marketplace-test-fixtures")
-            android.util.Log.i("FYNX_MARKETPLACE_TEST_SCREENSHOT", "directory=${directory.absolutePath}")
             check(directory.mkdirs() || directory.isDirectory)
             val file = File(directory, name)
             compose.waitForIdle()
             val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             check(device.takeScreenshot(file)) { "Android could not capture the full device display." }
             check(file.isFile && file.length() > 0L)
+
+            // Keep CI evidence outside app-scoped storage: Android/emulator test teardown
+            // can remove app-specific external files before the workflow's adb pull step.
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_PICTURES}/FYNX Marketplace Test"
+                )
+            }
+            val published = requireNotNull(
+                compose.activity.contentResolver.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values
+                )
+            ) { "Android could not publish the Marketplace screenshot for CI collection." }
+            try {
+                val output = requireNotNull(compose.activity.contentResolver.openOutputStream(published)) {
+                    "Android could not open the published Marketplace screenshot."
+                }
+                output.use { stream ->
+                    file.inputStream().use { input -> input.copyTo(stream) }
+                }
+            } catch (error: Throwable) {
+                compose.activity.contentResolver.delete(published, null, null)
+                throw error
+            }
+            android.util.Log.i(
+                "FYNX_MARKETPLACE_TEST_SCREENSHOT",
+                "directory=/sdcard/Pictures/FYNX Marketplace Test"
+            )
             true
         }
         result.onFailure { error ->
