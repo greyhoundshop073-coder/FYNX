@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -316,26 +317,35 @@ internal fun MarketplaceReferenceProductCard(
 
     Surface(
         onClick = onOpen,
-        modifier = Modifier.fillMaxWidth().semantics {
-            contentDescription = "Shop this product: ${listing.title}"
-        },
-        shape = RoundedCornerShape(16.dp),
-        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+                RoundedCornerShape(14.dp)
+            )
+            .semantics {
+                contentDescription = "Shop this product: ${listing.title}"
+            },
+        shape = RoundedCornerShape(14.dp),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        tonalElevation = 1.dp,
+        shadowElevation = 3.dp
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1.42f)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .aspectRatio(4f / 3f)
+                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
             ) {
                 if (listing.mediaIds.isNotEmpty()) {
                     RemoteMarketMedia(
                         context,
                         listing.mediaIds.first(),
                         Modifier.fillMaxSize(),
-                        listing.mediaTypes.firstOrNull()
+                        listing.mediaTypes.firstOrNull(),
+                        ContentScale.Crop
                     )
                 } else {
                     Box(
@@ -352,8 +362,8 @@ internal fun MarketplaceReferenceProductCard(
                 }
 
                 Column(
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.align(Alignment.TopStart).padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     prominentBadges.forEach { (label, fill) -> MarketplaceProductCardBadge(label, fill) }
                 }
@@ -367,7 +377,7 @@ internal fun MarketplaceReferenceProductCard(
                         IconButton(
                             onClick = favorite,
                             enabled = !isFavoriteBusy,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             if (isFavoriteBusy) {
                                 CircularProgressIndicator(
@@ -389,14 +399,15 @@ internal fun MarketplaceReferenceProductCard(
             }
 
             Column(
-                Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     listing.title,
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -625,7 +636,18 @@ internal fun MarketplaceReferenceDealBanner(
 }
 
 @Composable
-private fun RemoteMarketMedia(context: android.content.Context, mediaId: String, modifier: Modifier, mimeType: String? = null) {
+private fun RemoteMarketMedia(
+    context: android.content.Context,
+    mediaId: String,
+    modifier: Modifier,
+    mimeType: String? = null,
+    contentScale: ContentScale = ContentScale.Fit
+) {
     val mediaUrl = remember(mediaId) { FynxMarketplaceClient.mediaUrl(context, mediaId) }
-    FynxRemoteMedia(mediaUrl, FynxMarketplaceClient.mediaDisplayType(mimeType), modifier)
+    FynxRemoteMedia(
+        mediaUrl,
+        FynxMarketplaceClient.mediaDisplayType(mimeType),
+        modifier,
+        contentScale = contentScale
+    )
 }
