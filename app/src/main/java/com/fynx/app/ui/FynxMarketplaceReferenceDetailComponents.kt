@@ -41,13 +41,15 @@ internal fun MarketplaceReferenceProductSummary(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(listing.title, color = FynxMarketplaceReferenceStyle.text, fontWeight = FontWeight.Bold, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+        Text(listing.title, color = FynxMarketplaceReferenceStyle.text, fontWeight = FontWeight.Bold, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 listing.currency.uppercase(Locale.US) + " " + String.format(Locale.US, "%,.2f", listing.price),
                 color = FynxMarketplaceReferenceStyle.primarySoft,
                 fontWeight = FontWeight.Bold,
-                style = androidx.compose.material3.MaterialTheme.typography.headlineMedium
+                style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             marketplaceDiscountPercent(listing.price, listing.originalPrice)?.let {
                 Text(
@@ -67,14 +69,14 @@ internal fun MarketplaceReferenceProductSummary(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (listing.condition.isNotBlank()) {
                 Surface(shape = RoundedCornerShape(10.dp), color = FynxMarketplaceReferenceStyle.surfaceRaised) {
-                    Text(listing.condition, color = FynxMarketplaceReferenceStyle.text, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    Text(listing.condition, color = FynxMarketplaceReferenceStyle.text, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (listing.location.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.LocationOn, null, tint = FynxMarketplaceReferenceStyle.textMuted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text(listing.location, color = FynxMarketplaceReferenceStyle.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listing.location, modifier = Modifier.weight(1f), color = FynxMarketplaceReferenceStyle.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             IconButton(onClick = onShare) { Icon(Icons.Default.Share, "Share", tint = FynxMarketplaceReferenceStyle.text) }
@@ -83,12 +85,12 @@ internal fun MarketplaceReferenceProductSummary(
             OutlinedButton(onClick = onMessageSeller, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.ChatBubbleOutline, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Message seller")
+                Text("Message seller", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Button(onClick = onBuyNow, enabled = canPurchase && listing.quantity > 0, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.ShoppingBag, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (!canPurchase) "Your listing" else if (listing.quantity > 0) "Buy now" else "Out of stock")
+                Text(if (!canPurchase) "Your listing" else if (listing.quantity > 0) "Buy now" else "Out of stock", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
